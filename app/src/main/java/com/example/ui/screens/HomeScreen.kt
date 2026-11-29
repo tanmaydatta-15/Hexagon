@@ -15,15 +15,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,10 +33,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,10 +47,9 @@ import com.example.R
 import com.example.data.model.MediaSource
 import com.example.data.model.MediaTrack
 import com.example.ui.EchoTopSheetType
-import com.example.ui.components.EchoQuickAccessCard
 import com.example.ui.components.EchoTopBar
-import com.example.ui.components.GroupedTrackRow
 import com.example.ui.components.SectionHeaderWithPlayAll
+import com.example.ui.components.groupedTrackItems
 
 @Composable
 fun HomeScreen(
@@ -67,69 +69,71 @@ fun HomeScreen(
     onShowSongInfo: (MediaTrack) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val downloadedAndExported = tracks.filter {
-        it.source == MediaSource.DOWNLOADED || it.source == MediaSource.EXPORTED
+    val downloadedAndExported = remember(tracks) {
+        tracks.filter {
+            it.source == MediaSource.DOWNLOADED || it.source == MediaSource.EXPORTED
+        }
     }
-    val localTracks = tracks.filter {
-        it.source != MediaSource.DOWNLOADED && it.source != MediaSource.EXPORTED
+    val downloadedPreview = remember(downloadedAndExported) {
+        downloadedAndExported.take(8)
+    }
+    val localTracks = remember(tracks) {
+        tracks.filter {
+            it.source != MediaSource.DOWNLOADED && it.source != MediaSource.EXPORTED
+        }
+    }
+    val localPreview = remember(localTracks) {
+        localTracks.take(12)
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("home_screen"),
-        contentPadding = PaddingValues(bottom = 24.dp)
-    ) {
-        item {
+    if (tracks.isEmpty()) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("home_screen")
+        ) {
             EchoTopBar(
                 title = stringResource(R.string.app_name),
                 onActionClick = onTopBarAction,
                 onLogoClick = onLogoClick,
-                onMenuClick = onOpenDrawer
+                onMenuClick = onOpenDrawer,
+                showActions = false
             )
-        }
 
-        // Quick-Action Strip: Fast URL Download + Live Codec Diagnostics
-        item {
-            Row(
+            Box(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                contentAlignment = Alignment.Center
             ) {
-                EchoQuickAccessCard(
-                    title = "Fast Download",
-                    subtitle = "Parallel 8× • AV1 • MKV",
-                    icon = Icons.Rounded.Bolt,
-                    onClick = onOpenDownloader,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("home_quick_download_card")
-                )
-                EchoQuickAccessCard(
-                    title = "Codec Diagnostics",
-                    subtitle = "AV1 • VP9 • HEVC • H.264",
-                    icon = Icons.Rounded.DeveloperBoard,
-                    onClick = onOpenCodecDiagnostics,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("home_quick_codecs_card")
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        if (tracks.isEmpty()) {
-            item {
                 EmptyHomeWorkspaceCard(
                     onOpenDownloader = onOpenDownloader,
                     onRescanMedia = onRescanMedia,
                     onOpenCodecDiagnostics = onOpenCodecDiagnostics
                 )
             }
-        } else {
-            if (downloadedAndExported.isNotEmpty()) {
-                item {
+        }
+    } else {
+        LazyColumn(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("home_screen"),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            item(key = "home_topbar", contentType = "topbar") {
+                EchoTopBar(
+                    title = stringResource(R.string.app_name),
+                    onActionClick = onTopBarAction,
+                    onLogoClick = onLogoClick,
+                    onMenuClick = onOpenDrawer,
+                    showActions = false
+                )
+            }
+
+            if (downloadedPreview.isNotEmpty()) {
+                item(key = "header_downloads", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
                         title = "DOWNLOADS & EXPORTS",
                         onPlayAll = {
@@ -137,35 +141,25 @@ fun HomeScreen(
                         }
                     )
                 }
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        val preview = downloadedAndExported.take(8)
-                        preview.forEachIndexed { index, track ->
-                            GroupedTrackRow(
-                                track = track,
-                                index = index,
-                                totalCount = preview.size,
-                                isActive = track.id == currentTrackId,
-                                onClick = { onPlayTrack(track, downloadedAndExported) },
-                                onPlayNext = { onPlayNext(track) },
-                                onAddToPlaylist = { onAddToPlaylist(track) },
-                                onToggleLike = { onToggleLike(track) },
-                                onConvertOrExtract = { onConvertOrExtract(track) },
-                                onSongInfo = { onShowSongInfo(track) }
-                            )
-                        }
-                    }
+                groupedTrackItems(
+                    tracks = downloadedPreview,
+                    queueContext = downloadedAndExported,
+                    currentTrackId = currentTrackId,
+                    keyPrefix = "home_dl",
+                    onPlayTrack = onPlayTrack,
+                    onPlayNext = onPlayNext,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onToggleLike = onToggleLike,
+                    onConvertOrExtract = onConvertOrExtract,
+                    onShowSongInfo = onShowSongInfo
+                )
+                item(key = "spacer_downloads", contentType = "spacer") {
                     Spacer(modifier = Modifier.height(14.dp))
                 }
             }
 
-            if (localTracks.isNotEmpty()) {
-                item {
+            if (localPreview.isNotEmpty()) {
+                item(key = "header_device", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
                         title = "DEVICE MEDIA",
                         onPlayAll = {
@@ -173,30 +167,18 @@ fun HomeScreen(
                         }
                     )
                 }
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        val preview = localTracks.take(12)
-                        preview.forEachIndexed { index, track ->
-                            GroupedTrackRow(
-                                track = track,
-                                index = index,
-                                totalCount = preview.size,
-                                isActive = track.id == currentTrackId,
-                                onClick = { onPlayTrack(track, localTracks) },
-                                onPlayNext = { onPlayNext(track) },
-                                onAddToPlaylist = { onAddToPlaylist(track) },
-                                onToggleLike = { onToggleLike(track) },
-                                onConvertOrExtract = { onConvertOrExtract(track) },
-                                onSongInfo = { onShowSongInfo(track) }
-                            )
-                        }
-                    }
-                }
+                groupedTrackItems(
+                    tracks = localPreview,
+                    queueContext = localTracks,
+                    currentTrackId = currentTrackId,
+                    keyPrefix = "home_local",
+                    onPlayTrack = onPlayTrack,
+                    onPlayNext = onPlayNext,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onToggleLike = onToggleLike,
+                    onConvertOrExtract = onConvertOrExtract,
+                    onShowSongInfo = onShowSongInfo
+                )
             }
         }
     }
@@ -208,101 +190,155 @@ private fun EmptyHomeWorkspaceCard(
     onRescanMedia: () -> Unit,
     onOpenCodecDiagnostics: () -> Unit
 ) {
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val cardColor = if (isLight) {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("home_empty_state"),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        shape = RoundedCornerShape(32.dp),
+        color = cardColor,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLight) 0.72f else 0.45f)
+        ),
+        shadowElevation = if (isLight) 6.dp else 2.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Soft peach circular icon badge
             Box(
                 modifier = Modifier
                     .size(64.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.20f)
-                            )
-                        )
-                    ),
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (isLight) 0.78f else 0.90f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.LibraryMusic,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp)
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(28.dp)
                 )
             }
 
+            Spacer(modifier = Modifier.height(22.dp))
+
             Text(
                 text = "Clean Slate, Zero Clutter",
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
 
+            Spacer(modifier = Modifier.height(10.dp))
+
             Text(
                 text = "Download videos & audio at multi-connection speed or scan local files on your device. Only your own media appears here.",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(26.dp))
 
+            // Full-width dark espresso primary pill button
             Button(
                 onClick = onOpenDownloader,
                 shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.onSurface,
+                    contentColor = MaterialTheme.colorScheme.surface
+                ),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(52.dp)
                     .testTag("home_empty_download_btn")
             ) {
-                Icon(Icons.Rounded.Download, contentDescription = null)
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Download from URL", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Download from URL",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Side-by-side Scan Media (soft blush fill) & Codecs (subtle outlined pill)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 FilledTonalButton(
                     onClick = onRescanMedia,
                     shape = CircleShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                         .testTag("home_empty_scan_btn")
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Scan Media")
+                    Text(
+                        text = "Scan Media",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
+
                 OutlinedButton(
                     onClick = onOpenCodecDiagnostics,
                     shape = CircleShape,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                         .testTag("home_empty_codecs_btn")
                 ) {
-                    Icon(Icons.Rounded.DeveloperBoard, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.DeveloperBoard,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Codecs")
+                    Text(
+                        text = "Codecs",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
             }
         }

@@ -59,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -84,10 +85,12 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.MediaTrack
 import com.example.data.repository.ArtistArtworkManager
+import com.example.ui.components.rememberSizedImageRequest
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
+@Immutable
 data class ArtistGroupItem(
     val name: String,
     val tracks: List<MediaTrack>,
@@ -645,11 +648,9 @@ fun ArtistCircularAvatar(
         contentAlignment = Alignment.Center
     ) {
         if (model != null && !failedToLoad) {
+            val req = rememberSizedImageRequest(model, 320)
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(model)
-                    .crossfade(true)
-                    .build(),
+                model = req,
                 contentDescription = artistName,
                 contentScale = ContentScale.Crop,
                 onError = { failedToLoad = true },

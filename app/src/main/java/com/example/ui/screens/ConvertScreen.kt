@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -76,6 +77,7 @@ import com.example.ui.components.EchoQuickAccessCard
 import com.example.ui.components.EchoTopBar
 import com.example.ui.components.formatBytes
 import com.example.ui.components.groupedCardShape
+import com.example.ui.components.rememberSizedImageRequest
 import kotlin.math.roundToInt
 
 @Composable
@@ -97,6 +99,12 @@ fun ConvertScreen(
     modifier: Modifier = Modifier
 ) {
     var jobForComparison by remember { mutableStateOf<ConversionJobUi?>(null) }
+    val failedCount = remember(conversionJobs) {
+        conversionJobs.count { it.status == JobStatus.FAILED }
+    }
+    val finishedCount = remember(conversionJobs) {
+        conversionJobs.count { it.status == JobStatus.COMPLETED || it.status == JobStatus.FAILED }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -181,41 +189,35 @@ fun ConvertScreen(
 
         // Active & Completed Downloads
         if (downloads.isNotEmpty()) {
-            item {
+            item(key = "downloads_header", contentType = "section_header") {
                 Text(
                     text = "DOWNLOAD QUEUE",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                 )
             }
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    downloads.forEachIndexed { index, task ->
-                        DownloadProgressRow(
-                            task = task,
-                            index = index,
-                            totalCount = downloads.size,
-                            onRetry = { onRetryDownload(task) },
-                            onDismiss = { onDismissDownload(task.id) }
-                        )
-                    }
+            itemsIndexed(
+                items = downloads,
+                key = { _, task -> "dl_${task.id}" },
+                contentType = { _, _ -> "download_row" }
+            ) { index, task ->
+                val bottomSpacing = if (index < downloads.lastIndex) 2.dp else 0.dp
+                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = bottomSpacing)) {
+                    DownloadProgressRow(
+                        task = task,
+                        index = index,
+                        totalCount = downloads.size,
+                        onRetry = { onRetryDownload(task) },
+                        onDismiss = { onDismissDownload(task.id) }
+                    )
                 }
             }
         }
 
         // Conversion Progress & Export History + Queue Controls
-        item {
-            val failedCount = conversionJobs.count { it.status == JobStatus.FAILED }
-            val finishedCount = conversionJobs.count {
-                it.status == JobStatus.COMPLETED || it.status == JobStatus.FAILED
-            }
+        item(key = "conversions_header", contentType = "section_header") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -224,7 +226,7 @@ fun ConvertScreen(
             ) {
                 Text(
                     text = "CONVERSION PROGRESS & EXPORTED",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -282,13 +284,13 @@ fun ConvertScreen(
             }
         }
 
-        item {
-            if (conversionJobs.isEmpty()) {
+        if (conversionJobs.isEmpty()) {
+            item(key = "conversions_empty", contentType = "empty_card") {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Column(
@@ -309,25 +311,25 @@ fun ConvertScreen(
                         )
                     }
                 }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    conversionJobs.forEachIndexed { index, job ->
-                        ConversionJobRow(
-                            job = job,
-                            index = index,
-                            totalCount = conversionJobs.size,
-                            onCompareClick = {
-                                if (job.status == JobStatus.COMPLETED && !job.inputUriString.isNullOrBlank() && !job.outputUriString.isNullOrBlank()) {
-                                    jobForComparison = job
-                                }
+            }
+        } else {
+            itemsIndexed(
+                items = conversionJobs,
+                key = { _, job -> "conv_${job.id}" },
+                contentType = { _, _ -> "conversion_row" }
+            ) { index, job ->
+                val bottomSpacing = if (index < conversionJobs.lastIndex) 2.dp else 0.dp
+                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = bottomSpacing)) {
+                    ConversionJobRow(
+                        job = job,
+                        index = index,
+                        totalCount = conversionJobs.size,
+                        onCompareClick = {
+                            if (job.status == JobStatus.COMPLETED && !job.inputUriString.isNullOrBlank() && !job.outputUriString.isNullOrBlank()) {
+                                jobForComparison = job
                             }
-                        )
-                    }
+                        }
+                    )
                 }
             }
         }
@@ -480,9 +482,11 @@ private fun BeforeAfterComparisonDialog(
                         .background(Color.Black)
                 ) {
                     val fullWidthPx = constraints.maxWidth.toFloat()
+                    val afterReq = rememberSizedImageRequest(job.outputUriString, 1080)
+                    val beforeReq = rememberSizedImageRequest(job.inputUriString, 1080)
                     // Compressed ("After") full background
                     AsyncImage(
-                        model = job.outputUriString,
+                        model = afterReq,
                         contentDescription = "Compressed output",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -496,7 +500,7 @@ private fun BeforeAfterComparisonDialog(
                             .clipToBounds()
                     ) {
                         AsyncImage(
-                            model = job.inputUriString,
+                            model = beforeReq,
                             contentDescription = "Original input",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()

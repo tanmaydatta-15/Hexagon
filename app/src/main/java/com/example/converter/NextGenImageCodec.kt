@@ -18,6 +18,10 @@ import com.awxkee.jxlcoder.JxlEffort
 import com.radzivon.bartoshyk.avif.coder.HeifCoder
 import okio.BufferedSource
 
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
+import java.io.File
+
 /**
  * Local next-generation image codec bridge for AVIF (`image/avif`) and JPEG XL (`image/jxl`),
  * providing both encoding for [MediaConverterEngine] and a Coil 2 [Decoder.Factory] so
@@ -34,6 +38,20 @@ object NextGenImageCodec {
             if (coilConfigured) return
             val appContext = context.applicationContext
             val imageLoader = ImageLoader.Builder(appContext)
+                .memoryCache {
+                    MemoryCache.Builder(appContext)
+                        .maxSizePercent(0.20)
+                        .build()
+                }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(File(appContext.cacheDir, "zero_play_image_cache"))
+                        .maxSizeBytes(50L * 1024L * 1024L)
+                        .build()
+                }
+                .allowRgb565(true)
+                .crossfade(120)
+                .respectCacheHeaders(false)
                 .components {
                     add(NextGenImageDecoderFactory())
                 }

@@ -183,7 +183,7 @@ fun SettingsScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFF0F4FF),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier.size(54.dp)
                         ) {
                             Image(
@@ -216,7 +216,7 @@ fun SettingsScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(SettingsCategory.entries) { category ->
+                    items(SettingsCategory.entries, key = { it.name }) { category ->
                         val selected = selectedCategory == category
                         FilterChip(
                             selected = selected,

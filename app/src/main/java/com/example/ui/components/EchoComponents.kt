@@ -16,12 +16,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeveloperBoard
@@ -60,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -72,13 +74,34 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import com.example.R
 import com.example.data.model.MediaSource
 import com.example.data.model.MediaTrack
 import com.example.data.model.MediaType
 import com.example.playback.PlaybackUiState
 import com.example.ui.EchoTopSheetType
+import com.example.ui.theme.ZeroPlayBrandCoral
+import com.example.ui.theme.ZeroPlayBrandCoralEnd
 import java.util.Locale
+
+@Composable
+fun rememberSizedImageRequest(
+    data: Any?,
+    sizePx: Int = 192
+): ImageRequest {
+    val context = LocalContext.current
+    return remember(context, data, sizePx) {
+        ImageRequest.Builder(context)
+            .data(data)
+            .size(sizePx, sizePx)
+            .precision(Precision.INEXACT)
+            .allowRgb565(true)
+            .crossfade(120)
+            .build()
+    }
+}
 
 @Composable
 fun safeDrawableResId(
@@ -99,7 +122,50 @@ fun safeDrawableResId(
 }
 
 /**
- * Exact 1:1 Echo Music grouped card shape:
+ * Stitch circular coral-terracotta music badge (`#E2725B`) used in the minimal Top App Bar
+ * and brand headers across Zero Play.
+ */
+@Composable
+fun ZeroPlayBrandBadge(
+    size: Dp = 34.dp,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val clickableModifier = if (onClick != null) {
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(ZeroPlayBrandCoral, ZeroPlayBrandCoralEnd)
+                )
+            )
+            .clickable(onClick = onClick)
+    } else {
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(ZeroPlayBrandCoral, ZeroPlayBrandCoralEnd)
+                )
+            )
+    }
+    Box(
+        modifier = clickableModifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.MusicNote,
+            contentDescription = "Zero Play",
+            tint = Color.White,
+            modifier = Modifier.size(size * 0.56f)
+        )
+    }
+}
+
+/**
+ * Exact grouped card shape:
  * - First item: 20.dp top corners, 4.dp bottom corners
  * - Middle items: 4.dp corners
  * - Last item: 4.dp top corners, 20.dp bottom corners
@@ -127,15 +193,16 @@ fun groupedCardShape(index: Int, totalCount: Int): Shape {
 @Composable
 fun EchoTopBar(
     title: String,
-    onActionClick: (EchoTopSheetType) -> Unit,
+    onActionClick: (EchoTopSheetType) -> Unit = {},
     onLogoClick: () -> Unit = {},
     onMenuClick: (() -> Unit)? = null,
+    showActions: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onMenuClick != null) {
@@ -151,79 +218,70 @@ fun EchoTopBar(
             }
             Spacer(modifier = Modifier.width(4.dp))
         }
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFF0F4FF))
-                .clickable(onClick = onLogoClick)
-                .testTag("topbar_zero_play_logo"),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_zero_play_logo),
-                contentDescription = "About Zero Play",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        ZeroPlayBrandBadge(
+            size = 34.dp,
+            onClick = onLogoClick,
+            modifier = Modifier.testTag("topbar_zero_play_logo")
+        )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        IconButton(
-            onClick = { onActionClick(EchoTopSheetType.CODECS) },
-            modifier = Modifier.testTag("topbar_codecs_btn")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.DeveloperBoard,
-                contentDescription = "Codec Diagnostics",
-                tint = MaterialTheme.colorScheme.onBackground
-            )
-        }
-        IconButton(
-            onClick = { onActionClick(EchoTopSheetType.DOWNLOAD) },
-            modifier = Modifier.testTag("topbar_download_btn")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Download,
-                contentDescription = stringResource(R.string.action_download),
-                tint = MaterialTheme.colorScheme.onBackground
-            )
-        }
-        IconButton(
-            onClick = { onActionClick(EchoTopSheetType.HISTORY) },
-            modifier = Modifier.testTag("topbar_history_btn")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.History,
-                contentDescription = stringResource(R.string.action_history),
-                tint = MaterialTheme.colorScheme.onBackground
-            )
-        }
-        Box(
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(CircleShape)
-                .clickable { onActionClick(EchoTopSheetType.PROFILE) }
-                .padding(6.dp)
-                .testTag("topbar_profile_btn"),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_cover_aurora_1794995218098),
-                contentDescription = stringResource(R.string.action_profile),
-                contentScale = ContentScale.Crop,
+        if (showActions) {
+            IconButton(
+                onClick = { onActionClick(EchoTopSheetType.CODECS) },
+                modifier = Modifier.testTag("topbar_codecs_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DeveloperBoard,
+                    contentDescription = "Codec Diagnostics",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(
+                onClick = { onActionClick(EchoTopSheetType.DOWNLOAD) },
+                modifier = Modifier.testTag("topbar_download_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = stringResource(R.string.action_download),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(
+                onClick = { onActionClick(EchoTopSheetType.HISTORY) },
+                modifier = Modifier.testTag("topbar_history_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = stringResource(R.string.action_history),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .minimumInteractiveComponentSize()
                     .clip(CircleShape)
-            )
+                    .clickable { onActionClick(EchoTopSheetType.PROFILE) }
+                    .padding(6.dp)
+                    .testTag("topbar_profile_btn"),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_cover_aurora_1794995218098),
+                    contentDescription = stringResource(R.string.action_profile),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                )
+            }
         }
     }
 }
@@ -232,7 +290,8 @@ fun EchoTopBar(
 fun TrackArtwork(
     track: MediaTrack,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 10.dp
+    cornerRadius: Dp = 12.dp,
+    decodeSizePx: Int = 192
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val fallbackRes = if (track.mediaType == MediaType.VIDEO) {
@@ -248,8 +307,12 @@ fun TrackArtwork(
         contentAlignment = Alignment.Center
     ) {
         if (!track.artworkUriString.isNullOrBlank()) {
+            val request = rememberSizedImageRequest(
+                data = track.artworkUriString,
+                sizePx = decodeSizePx
+            )
             AsyncImage(
-                model = track.artworkUriString,
+                model = request,
                 contentDescription = track.title,
                 contentScale = ContentScale.Crop,
                 error = painterResource(id = resolvedResId),
@@ -277,7 +340,7 @@ fun TrackArtwork(
                     .align(Alignment.BottomEnd)
                     .padding(3.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.7f))
+                    .background(Color.Black.copy(alpha = 0.72f))
                     .padding(horizontal = 4.dp, vertical = 1.dp)
             ) {
                 Icon(
@@ -300,12 +363,12 @@ fun SectionHeaderWithPlayAll(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
@@ -323,8 +386,82 @@ fun SectionHeaderWithPlayAll(
         ) {
             Text(
                 text = stringResource(R.string.play_all),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+/**
+ * True lazy grouped track list emitter for [LazyColumn] to guarantee 60fps scrolling on large libraries.
+ */
+fun LazyListScope.groupedTrackItems(
+    tracks: List<MediaTrack>,
+    queueContext: List<MediaTrack> = tracks,
+    currentTrackId: String?,
+    keyPrefix: String,
+    onPlayTrack: (MediaTrack, List<MediaTrack>) -> Unit,
+    onPlayNext: (MediaTrack) -> Unit,
+    onAddToPlaylist: (MediaTrack) -> Unit,
+    onToggleLike: (MediaTrack) -> Unit,
+    onConvertOrExtract: (MediaTrack) -> Unit,
+    onShowSongInfo: (MediaTrack) -> Unit = {},
+    onRemoveTrack: ((MediaTrack) -> Unit)? = null
+) {
+    val total = tracks.size
+    itemsIndexed(
+        items = tracks,
+        key = { _, track -> "${keyPrefix}_${track.id}" },
+        contentType = { _, _ -> "grouped_track_row" }
+    ) { index, track ->
+        val bottomSpacing = if (index < total - 1) 2.dp else 0.dp
+        if (onRemoveTrack != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 8.dp, bottom = bottomSpacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    GroupedTrackRow(
+                        track = track,
+                        index = index,
+                        totalCount = total,
+                        isActive = track.id == currentTrackId,
+                        onClick = { onPlayTrack(track, queueContext) },
+                        onPlayNext = { onPlayNext(track) },
+                        onAddToPlaylist = { onAddToPlaylist(track) },
+                        onToggleLike = { onToggleLike(track) },
+                        onConvertOrExtract = { onConvertOrExtract(track) },
+                        onSongInfo = { onShowSongInfo(track) }
+                    )
+                }
+                IconButton(
+                    onClick = { onRemoveTrack(track) },
+                    modifier = Modifier.testTag("playlist_remove_track_${track.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Remove from playlist",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        } else {
+            GroupedTrackRow(
+                track = track,
+                index = index,
+                totalCount = total,
+                isActive = track.id == currentTrackId,
+                onClick = { onPlayTrack(track, queueContext) },
+                onPlayNext = { onPlayNext(track) },
+                onAddToPlaylist = { onAddToPlaylist(track) },
+                onToggleLike = { onToggleLike(track) },
+                onConvertOrExtract = { onConvertOrExtract(track) },
+                onSongInfo = { onShowSongInfo(track) },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = bottomSpacing)
             )
         }
     }
@@ -347,15 +484,24 @@ fun GroupedTrackRow(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val shape = remember(index, totalCount) { groupedCardShape(index, totalCount) }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(groupedCardShape(index, totalCount))
+            .clip(shape)
             .clickable(onClick = onClick)
             .testTag("track_row_${track.id}"),
-        shape = groupedCardShape(index, totalCount),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = shape,
+        color = if (isActive) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        )
     ) {
         Row(
             modifier = Modifier
@@ -368,7 +514,7 @@ fun GroupedTrackRow(
                     text = leadingRank.toString(),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (leadingRank <= 3) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (leadingRank <= 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(26.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -377,14 +523,15 @@ fun GroupedTrackRow(
             Box(contentAlignment = Alignment.Center) {
                 TrackArtwork(
                     track = track,
-                    cornerRadius = 10.dp,
+                    cornerRadius = 12.dp,
+                    decodeSizePx = 160,
                     modifier = Modifier.size(48.dp)
                 )
                 if (isActive) {
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(Color.Black.copy(alpha = 0.45f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -403,9 +550,9 @@ fun GroupedTrackRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -416,7 +563,7 @@ fun GroupedTrackRow(
                 ) {
                     Text(
                         text = subtitleOverride ?: cleanArtistLabel(track),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -435,7 +582,7 @@ fun GroupedTrackRow(
                     badges.forEach { badge ->
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)
                         ) {
                             Text(
                                 text = badge,
@@ -534,28 +681,37 @@ fun EchoQuickAccessCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 16.dp),
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -564,7 +720,7 @@ fun EchoQuickAccessCard(
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -590,42 +746,31 @@ fun EchoMiniPlayerBar(
         (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    val pillShape = RoundedCornerShape(26.dp)
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val pillShape = RoundedCornerShape(28.dp)
+    val containerColor = if (isLight) {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(pillShape)
             .clickable(onClick = onExpand)
             .testTag("mini_player_bar"),
         shape = pillShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
+        color = containerColor,
         border = BorderStroke(
             1.dp,
-            Brush.horizontalGradient(
-                colors = listOf(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
-                )
-            )
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLight) 0.8f else 0.55f)
         ),
-        tonalElevation = 10.dp,
-        shadowElevation = 12.dp
+        tonalElevation = if (isLight) 0.dp else 6.dp,
+        shadowElevation = if (isLight) 8.dp else 10.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.98f)
-                        )
-                    )
-                )
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -636,6 +781,7 @@ fun EchoMiniPlayerBar(
                     TrackArtwork(
                         track = track,
                         cornerRadius = 14.dp,
+                        decodeSizePx = 144,
                         modifier = Modifier.size(44.dp)
                     )
                     if (playbackState.isBuffering && !playbackState.isPlaying) {
@@ -669,8 +815,11 @@ fun EchoMiniPlayerBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val subtitleText = remember(track.id, track.artist, track.mimeType, track.uriString) {
+                        "${cleanArtistLabel(track)} • ${formatTrackQualityBadge(track)}"
+                    }
                     Text(
-                        text = "${cleanArtistLabel(track)} • ${formatTrackQualityBadge(track)}",
+                        text = subtitleText,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -680,7 +829,7 @@ fun EchoMiniPlayerBar(
 
                 Spacer(modifier = Modifier.width(6.dp))
 
-                // Primary Play / Pause inside a sleek tonal circular button
+                // Primary Play / Pause circular button
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -691,14 +840,14 @@ fun EchoMiniPlayerBar(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = stringResource(R.string.action_play_pause),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier.size(21.dp)
                             )
                         }
@@ -732,7 +881,6 @@ fun EchoMiniPlayerBar(
             }
 
             if (showProgressBar) {
-                // Inset rounded progress track so it aligns gracefully with the pill corners
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -746,14 +894,7 @@ fun EchoMiniPlayerBar(
                             .fillMaxWidth(progress)
                             .height(2.5.dp)
                             .clip(CircleShape)
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.secondary
-                                    )
-                                )
-                            )
+                            .background(MaterialTheme.colorScheme.primary)
                     )
                 }
             }

@@ -123,7 +123,7 @@ class PreferencesManager(private val context: Context) {
 
     val settings: Flow<EchoSettings> = context.echoDataStore.data.map { prefs ->
         EchoSettings(
-            themeMode = parseEnum(prefs[Keys.THEME_MODE], ThemeModePref.DARK),
+            themeMode = parseEnum(prefs[Keys.THEME_MODE], ThemeModePref.LIGHT),
             pureBlackAmoled = prefs[Keys.PURE_BLACK_AMOLED] ?: false,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             showMiniProgressBar = prefs[Keys.SHOW_MINI_PROGRESS] ?: true,

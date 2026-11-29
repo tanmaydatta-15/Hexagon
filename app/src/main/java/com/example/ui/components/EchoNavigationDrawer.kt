@@ -87,20 +87,7 @@ fun EchoNavigationDrawerSheet(
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFFF0F4FF),
-                    modifier = Modifier.size(46.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_zero_play_logo),
-                        contentDescription = "Zero Play",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                    )
-                }
+                ZeroPlayBrandBadge(size = 44.dp)
                 Spacer(modifier = Modifier.width(14.dp))
                 Column {
                     Text(

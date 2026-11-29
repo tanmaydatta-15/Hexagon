@@ -67,6 +67,7 @@ import com.example.R
 import com.example.data.model.MediaTrack
 import com.example.data.model.MediaType
 import com.example.data.model.PlaylistUi
+import com.example.ui.components.rememberSizedImageRequest
 import com.example.ui.components.safeDrawableResId
 
 private enum class PlaylistMediaFilter(val label: String) {
@@ -370,8 +371,9 @@ fun PlaylistEditorSheet(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (!track.artworkUriString.isNullOrBlank()) {
+                                        val req = rememberSizedImageRequest(track.artworkUriString, 144)
                                         AsyncImage(
-                                            model = track.artworkUriString,
+                                            model = req,
                                             contentDescription = track.title,
                                             contentScale = ContentScale.Crop,
                                             error = painterResource(id = fallbackArt),

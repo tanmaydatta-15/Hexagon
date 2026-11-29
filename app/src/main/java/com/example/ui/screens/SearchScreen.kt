@@ -46,9 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -56,7 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.MediaTrack
-import com.example.ui.components.GroupedTrackRow
+import com.example.ui.components.ZeroPlayBrandBadge
+import com.example.ui.components.groupedTrackItems
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -87,18 +87,21 @@ fun SearchScreen(
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         // Top Stadium-Pill Search & URL Bar
-        item {
+        item(key = "search_bar", contentType = "search_bar") {
+            val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                color = if (isLight) MaterialTheme.colorScheme.surfaceContainerLowest else MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
+                shadowElevation = if (isLight) 3.dp else 0.dp
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (onOpenDrawer != null) {
@@ -116,22 +119,11 @@ fun SearchScreen(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFF0F4FF))
-                            .clickable(onClick = onLogoClick)
-                            .testTag("search_zero_play_logo"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_zero_play_logo),
-                            contentDescription = "About Zero Play",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    ZeroPlayBrandBadge(
+                        size = 32.dp,
+                        onClick = onLogoClick,
+                        modifier = Modifier.testTag("search_zero_play_logo")
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Box(
                         modifier = Modifier.weight(1f),
@@ -197,8 +189,8 @@ fun SearchScreen(
                     onClick = { onOpenDownloaderSheet(searchQuery.trim()) },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = MaterialTheme.colorScheme.onSurface,
+                        contentColor = MaterialTheme.colorScheme.surface
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -272,6 +264,10 @@ fun SearchScreen(
                             Button(
                                 onClick = { onOpenDownloaderSheet(searchQuery.trim()) },
                                 shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.onSurface,
+                                    contentColor = MaterialTheme.colorScheme.surface
+                                ),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -284,6 +280,7 @@ fun SearchScreen(
                             OutlinedButton(
                                 onClick = onOpenCodecDiagnostics,
                                 shape = CircleShape,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -298,42 +295,31 @@ fun SearchScreen(
                 }
             }
         } else {
-            item {
+            item(key = "search_results_header", contentType = "section_header") {
                 Text(
                     text = if (searchQuery.isBlank() || isUrlInput) {
                         "YOUR MEDIA (${matchingTracks.size})"
                     } else {
                         "SEARCH RESULTS (${matchingTracks.size})"
                     },
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                 )
             }
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    matchingTracks.forEachIndexed { index, track ->
-                        GroupedTrackRow(
-                            track = track,
-                            index = index,
-                            totalCount = matchingTracks.size,
-                            isActive = track.id == currentTrackId,
-                            onClick = { onPlayTrack(track, matchingTracks) },
-                            onPlayNext = { onPlayNext(track) },
-                            onAddToPlaylist = { onAddToPlaylist(track) },
-                            onToggleLike = { onToggleLike(track) },
-                            onConvertOrExtract = { onConvertOrExtract(track) },
-                            onSongInfo = { onShowSongInfo(track) }
-                        )
-                    }
-                }
-            }
+            groupedTrackItems(
+                tracks = matchingTracks,
+                queueContext = matchingTracks,
+                currentTrackId = currentTrackId,
+                keyPrefix = "search",
+                onPlayTrack = onPlayTrack,
+                onPlayNext = onPlayNext,
+                onAddToPlaylist = onAddToPlaylist,
+                onToggleLike = onToggleLike,
+                onConvertOrExtract = onConvertOrExtract,
+                onShowSongInfo = onShowSongInfo
+            )
         }
     }
 }

@@ -215,7 +215,7 @@ fun AboutScreen(
                                 modifier = Modifier
                                     .size(88.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFF0F4FF)),
+                                    .background(MaterialTheme.colorScheme.secondaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Image(

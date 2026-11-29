@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.compose.runtime.Immutable
 import com.example.converter.PhotoTargetFormat
 import com.example.converter.VideoCodecOption
 import com.example.converter.VideoCompressionPreset
@@ -139,9 +140,10 @@ enum class CacheLimitPref(val label: String, val maxMb: Int) {
     UNLIMITED("Unlimited", -1)
 }
 
+@Immutable
 data class EchoSettings(
     // Appearance
-    val themeMode: ThemeModePref = ThemeModePref.DARK,
+    val themeMode: ThemeModePref = ThemeModePref.LIGHT,
     val pureBlackAmoled: Boolean = false,
     val dynamicColor: Boolean = false,
     val showMiniProgressBar: Boolean = true,

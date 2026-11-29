@@ -1,6 +1,7 @@
 package com.example.data.model
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Immutable
 
 enum class MediaType {
     AUDIO,
@@ -37,11 +38,13 @@ enum class Mp3BitrateOption(val label: String, val kbps: Int?, val ytDlpQuality:
     V0("V0 (VBR ~245k)", null, "0", listOf("-q:a", "0"))
 }
 
+@Immutable
 data class LyricLine(
     val timeMs: Long,
     val text: String
 )
 
+@Immutable
 data class MediaTrack(
     val id: String,
     val title: String,
@@ -109,6 +112,7 @@ data class MediaTrack(
         }
 }
 
+@Immutable
 data class ArtistChartItem(
     val rank: Int,
     val name: String,
@@ -117,6 +121,7 @@ data class ArtistChartItem(
     @DrawableRes val artworkResId: Int
 )
 
+@Immutable
 data class PlaylistUi(
     val id: Long,
     val name: String,
@@ -138,6 +143,7 @@ enum class JobStatus {
     FAILED
 }
 
+@Immutable
 data class ConversionJobUi(
     val id: String,
     val title: String,
@@ -172,6 +178,7 @@ enum class DownloadFormatPreset(
     AUDIO_FLAC_LOSSLESS("Audio FLAC • Lossless", "24-bit Lossless • .flac", "flac", false)
 }
 
+@Immutable
 data class DownloadTaskUi(
     val id: String,
     val downloadManagerId: Long,

@@ -70,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -136,7 +137,10 @@ fun EchoMusicApp(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val conversionJobs by viewModel.conversionJobs.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
-    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val currentTrackId by viewModel.currentTrackId.collectAsStateWithLifecycle()
+    val hasActiveTrack by viewModel.hasActiveTrack.collectAsStateWithLifecycle()
+    val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
+    val isCurrentTrackVideo by viewModel.isCurrentTrackVideo.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
     val systemInDark = isSystemInDarkTheme()
@@ -150,7 +154,9 @@ fun EchoMusicApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
+    val openDrawer: () -> Unit = remember(scope, drawerState) {
+        { scope.launch { drawerState.open() } }
+    }
     val folderCount = remember(tracks) {
         tracks.map { it.folderPath.trimEnd('/').ifBlank { "Internal Storage" } }.distinct().size
     }
@@ -163,7 +169,7 @@ fun EchoMusicApp(
         else -> DrawerDestination.LIBRARY
     }
 
-    val shouldKeepScreenOn = settings.keepScreenOn && playbackState.isPlaying
+    val shouldKeepScreenOn = settings.keepScreenOn && isPlaying
     DisposableEffect(view, shouldKeepScreenOn) {
         view.keepScreenOn = shouldKeepScreenOn
         onDispose { view.keepScreenOn = false }
@@ -234,7 +240,7 @@ fun EchoMusicApp(
                         }
                         DrawerDestination.FOLDERS -> viewModel.openFolders(true)
                         DrawerDestination.QUEUE -> {
-                            if (playbackState.currentTrack != null) {
+                            if (hasActiveTrack) {
                                 viewModel.setPlayerExpanded(true)
                             } else {
                                 viewModel.showStatus("Start playing a track to view the queue")
@@ -287,20 +293,17 @@ fun EchoMusicApp(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .padding(bottom = 8.dp)
+                                .padding(bottom = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             AnimatedVisibility(
-                                visible = playbackState.currentTrack != null,
+                                visible = hasActiveTrack,
                                 enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
                                 exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
                             ) {
-                                EchoMiniPlayerBar(
-                                    playbackState = playbackState,
-                                    showProgressBar = settings.showMiniProgressBar,
-                                    onExpand = { viewModel.setPlayerExpanded(true) },
-                                    onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
-                                    onSkipNext = { viewModel.playbackController.skipNext() },
-                                    onDismiss = viewModel::dismissPlayback
+                                EchoMiniPlayerBarHost(
+                                    viewModel = viewModel,
+                                    showProgressBar = settings.showMiniProgressBar
                                 )
                             }
                             if (!useNavigationRail) {
@@ -395,7 +398,7 @@ fun EchoMusicApp(
                             when (currentTab) {
                             EchoTab.HOME -> HomeScreen(
                                 tracks = tracks,
-                                currentTrackId = playbackState.currentTrack?.id,
+                                currentTrackId = currentTrackId,
                                 onTopBarAction = viewModel::openTopSheet,
                                 onLogoClick = { viewModel.openAbout(true) },
                                 onOpenDrawer = openDrawer,
@@ -421,7 +424,7 @@ fun EchoMusicApp(
                             EchoTab.SEARCH -> SearchScreen(
                                 searchQuery = uiState.searchQuery,
                                 matchingTracks = chartTracks,
-                                currentTrackId = playbackState.currentTrack?.id,
+                                currentTrackId = currentTrackId,
                                 onSearchQueryChange = viewModel::updateSearchQuery,
                                 onOpenDownloaderSheet = viewModel::openDownloadSheet,
                                 onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
@@ -465,7 +468,7 @@ fun EchoMusicApp(
                                 tracks = tracks,
                                 playlists = playlists,
                                 artistArtworks = artistArtworks,
-                                currentTrackId = playbackState.currentTrack?.id,
+                                currentTrackId = currentTrackId,
                                 selectedChip = uiState.selectedLibraryChip,
                                 sortOption = uiState.librarySortOption,
                                 sortAscending = uiState.librarySortAscending,
@@ -510,79 +513,21 @@ fun EchoMusicApp(
 
         // Full-Screen Dedicated Video Player or Music Now Playing Overlay
         AnimatedVisibility(
-            visible = (uiState.isPlayerExpanded || uiState.isInPipMode) && playbackState.currentTrack != null,
+            visible = (uiState.isPlayerExpanded || uiState.isInPipMode) && hasActiveTrack,
             enter = slideInVertically(initialOffsetY = { it }),
             exit = slideOutVertically(targetOffsetY = { it }),
             modifier = Modifier.fillMaxSize()
         ) {
-            if (playbackState.currentTrack?.mediaType == MediaType.VIDEO) {
-                val videoLibrary = remember(tracks) {
-                    tracks.filter { it.mediaType == MediaType.VIDEO }
-                }
-                VideoPlayerScreen(
-                    playbackState = playbackState,
-                    player = viewModel.playbackController.playerOrNull,
-                    allVideos = videoLibrary,
-                    isFullScreen = uiState.isFullScreenVideo,
-                    isInPipMode = uiState.isInPipMode,
-                    onBack = { viewModel.setPlayerExpanded(false) },
-                    onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
-                    onPause = { viewModel.playbackController.pause() },
-                    onSeekTo = { viewModel.playbackController.seekTo(it) },
-                    onSkipNext = { viewModel.playbackController.skipNext() },
-                    onSkipPrevious = { viewModel.playbackController.skipPrevious() },
-                    onSetSpeed = { viewModel.playbackController.setPlaybackSpeed(it) },
-                    onSetRepeatMode = { viewModel.playbackController.setRepeatMode(it) },
-                    onToggleLike = viewModel::toggleLike,
-                    onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-                    onSelectVideo = { selectedVideo ->
-                        viewModel.playTrack(selectedVideo, videoLibrary.ifEmpty { listOf(selectedVideo) })
-                    },
-                    onToggleFullScreen = { viewModel.setFullScreenVideo(!uiState.isFullScreenVideo) },
-                    onEnterPipMode = onEnterPipMode
-                )
-            } else {
-                NowPlayingScreen(
-                    playbackState = playbackState,
-                    isFullBleedMode = settings.fullBleedPlayer,
-                    playerBlurBackground = settings.playerBlurBackground,
-                    showQualityBadge = settings.showQualityBadge,
-                    showSongDnaBadge = settings.showSongDnaBadge,
-                    wordByWordLyrics = settings.wordByWordLyrics,
-                    onCollapse = { viewModel.setPlayerExpanded(false) },
-                    onToggleFullBleed = viewModel::toggleFullBleedPlayer,
-                    onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
-                    onSeekTo = { viewModel.playbackController.seekTo(it) },
-                    onSkipNext = { viewModel.playbackController.skipNext() },
-                    onSkipPrevious = { viewModel.playbackController.skipPrevious() },
-                    onToggleLike = viewModel::toggleLike,
-                    onDownloadTrack = { track ->
-                        viewModel.openDownloadSheet(
-                            if (track.uriString.startsWith("http")) track.uriString else ""
-                        )
-                    },
-                    onSetSpeed = { viewModel.playbackController.setPlaybackSpeed(it) },
-                    onToggleShuffle = { viewModel.playbackController.toggleShuffle() },
-                    onCycleRepeat = { viewModel.playbackController.cycleRepeatMode() },
-                    onConvertOrExtract = { track ->
-                        viewModel.setPlayerExpanded(false)
-                        currentTab = EchoTab.CONVERT
-                        viewModel.openAudioExtractor()
-                    },
-                    onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-                    onSelectQueueTrack = { track ->
-                        viewModel.playTrack(track, playbackState.queue)
-                    },
-                    onOpenEqualizer = {
-                        viewModel.openEqualizer(true)
-                    },
-                    onOpenSongInfo = viewModel::openSongInfo,
-                    onOpenSettings = {
-                        viewModel.setPlayerExpanded(false)
-                        viewModel.openSettings(true)
-                    }
-                )
-            }
+            ExpandedPlayerOverlayHost(
+                viewModel = viewModel,
+                tracks = tracks,
+                isVideo = isCurrentTrackVideo,
+                isFullScreenVideo = uiState.isFullScreenVideo,
+                isInPipMode = uiState.isInPipMode,
+                settings = settings,
+                onSwitchToConvertTab = { currentTab = EchoTab.CONVERT },
+                onEnterPipMode = onEnterPipMode
+            )
         }
 
         // Full-Screen Folders Overlay
@@ -593,7 +538,7 @@ fun EchoMusicApp(
         ) {
             FoldersScreen(
                 tracks = tracks,
-                currentTrackId = playbackState.currentTrack?.id,
+                currentTrackId = currentTrackId,
                 onPlayTrack = viewModel::playTrack,
                 onPlayNext = viewModel::playNextInQueue,
                 onToggleLike = viewModel::toggleLike,
@@ -611,7 +556,7 @@ fun EchoMusicApp(
         ) {
             ListeningStatsScreen(
                 tracks = tracks,
-                currentTrackId = playbackState.currentTrack?.id,
+                currentTrackId = currentTrackId,
                 onPlayTrack = viewModel::playTrack,
                 onShowSongInfo = viewModel::openSongInfo,
                 onBack = { viewModel.openListeningStats(false) }
@@ -843,25 +788,134 @@ fun EchoMusicApp(
 }
 
 @Composable
+private fun EchoMiniPlayerBarHost(
+    viewModel: EchoViewModel,
+    showProgressBar: Boolean
+) {
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    EchoMiniPlayerBar(
+        playbackState = playbackState,
+        showProgressBar = showProgressBar,
+        onExpand = { viewModel.setPlayerExpanded(true) },
+        onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
+        onSkipNext = { viewModel.playbackController.skipNext() },
+        onDismiss = viewModel::dismissPlayback
+    )
+}
+
+@Composable
+private fun ExpandedPlayerOverlayHost(
+    viewModel: EchoViewModel,
+    tracks: List<com.example.data.model.MediaTrack>,
+    isVideo: Boolean,
+    isFullScreenVideo: Boolean,
+    isInPipMode: Boolean,
+    settings: com.example.data.local.EchoSettings,
+    onSwitchToConvertTab: () -> Unit,
+    onEnterPipMode: () -> Unit
+) {
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    if (isVideo) {
+        val videoLibrary = remember(tracks) {
+            tracks.filter { it.mediaType == MediaType.VIDEO }
+        }
+        VideoPlayerScreen(
+            playbackState = playbackState,
+            player = viewModel.playbackController.playerOrNull,
+            allVideos = videoLibrary,
+            isFullScreen = isFullScreenVideo,
+            isInPipMode = isInPipMode,
+            onBack = { viewModel.setPlayerExpanded(false) },
+            onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
+            onPause = { viewModel.playbackController.pause() },
+            onSeekTo = { viewModel.playbackController.seekTo(it) },
+            onSkipNext = { viewModel.playbackController.skipNext() },
+            onSkipPrevious = { viewModel.playbackController.skipPrevious() },
+            onSetSpeed = { viewModel.playbackController.setPlaybackSpeed(it) },
+            onSetRepeatMode = { viewModel.playbackController.setRepeatMode(it) },
+            onToggleLike = viewModel::toggleLike,
+            onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
+            onSelectVideo = { selectedVideo ->
+                viewModel.playTrack(selectedVideo, videoLibrary.ifEmpty { listOf(selectedVideo) })
+            },
+            onToggleFullScreen = { viewModel.setFullScreenVideo(!isFullScreenVideo) },
+            onEnterPipMode = onEnterPipMode
+        )
+    } else {
+        NowPlayingScreen(
+            playbackState = playbackState,
+            isFullBleedMode = settings.fullBleedPlayer,
+            playerBlurBackground = settings.playerBlurBackground,
+            showQualityBadge = settings.showQualityBadge,
+            showSongDnaBadge = settings.showSongDnaBadge,
+            wordByWordLyrics = settings.wordByWordLyrics,
+            onCollapse = { viewModel.setPlayerExpanded(false) },
+            onToggleFullBleed = viewModel::toggleFullBleedPlayer,
+            onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
+            onSeekTo = { viewModel.playbackController.seekTo(it) },
+            onSkipNext = { viewModel.playbackController.skipNext() },
+            onSkipPrevious = { viewModel.playbackController.skipPrevious() },
+            onToggleLike = viewModel::toggleLike,
+            onDownloadTrack = { track ->
+                viewModel.openDownloadSheet(
+                    if (track.uriString.startsWith("http")) track.uriString else ""
+                )
+            },
+            onSetSpeed = { viewModel.playbackController.setPlaybackSpeed(it) },
+            onToggleShuffle = { viewModel.playbackController.toggleShuffle() },
+            onCycleRepeat = { viewModel.playbackController.cycleRepeatMode() },
+            onConvertOrExtract = {
+                viewModel.setPlayerExpanded(false)
+                onSwitchToConvertTab()
+                viewModel.openAudioExtractor()
+            },
+            onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
+            onSelectQueueTrack = { track ->
+                viewModel.playTrack(track, playbackState.queue)
+            },
+            onOpenEqualizer = {
+                viewModel.openEqualizer(true)
+            },
+            onOpenSongInfo = viewModel::openSongInfo,
+            onOpenSettings = {
+                viewModel.setPlayerExpanded(false)
+                viewModel.openSettings(true)
+            }
+        )
+    }
+}
+
+@Composable
 private fun EchoFloatingPillNavBar(
     currentTab: EchoTab,
     onSelectTab: (EchoTab) -> Unit
 ) {
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val dockColor = if (isLight) {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .widthIn(max = 390.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        tonalElevation = 8.dp,
-        shadowElevation = 10.dp
+        color = dockColor,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLight) 0.80f else 0.55f)
+        ),
+        tonalElevation = if (isLight) 0.dp else 6.dp,
+        shadowElevation = if (isLight) 10.dp else 12.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             EchoTab.entries.forEach { tab ->
@@ -869,7 +923,7 @@ private fun EchoFloatingPillNavBar(
                 Surface(
                     shape = CircleShape,
                     color = if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.80f)
+                        MaterialTheme.colorScheme.secondaryContainer
                     } else {
                         Color.Transparent
                     },
@@ -881,7 +935,7 @@ private fun EchoFloatingPillNavBar(
                         .testTag(tab.testTag)
                 ) {
                     Column(
-                        modifier = Modifier.padding(vertical = 6.dp),
+                        modifier = Modifier.padding(vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -893,12 +947,12 @@ private fun EchoFloatingPillNavBar(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(tab.labelRes),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) {
                                 MaterialTheme.colorScheme.onSecondaryContainer

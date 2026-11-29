@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,9 +88,10 @@ import com.example.data.model.PlaylistUi
 import com.example.ui.EchoTopSheetType
 import com.example.ui.components.EchoQuickAccessCard
 import com.example.ui.components.EchoTopBar
-import com.example.ui.components.GroupedTrackRow
 import com.example.ui.components.cleanArtistLabel
 import com.example.ui.components.groupedCardShape
+import com.example.ui.components.groupedTrackItems
+import com.example.ui.components.rememberSizedImageRequest
 import com.example.ui.components.safeDrawableResId
 
 private val libraryFilterChips = listOf("Playlists", "Songs", "Albums", "Artists", "Local")
@@ -142,14 +145,16 @@ fun LibraryScreen(
     if (selectedArtistName != null) {
         val artistName = selectedArtistName!!
         BackHandler { selectedArtistName = null }
-        val artistTracks = sortTracks(
-            tracks.filter {
-                it.artist.trim().ifBlank { "Unknown Artist" } == artistName ||
-                    cleanArtistLabel(it) == artistName
-            },
-            sortOption,
-            sortAscending
-        )
+        val artistTracks = remember(tracks, artistName, sortOption, sortAscending) {
+            sortTracks(
+                tracks.filter {
+                    it.artist.trim().ifBlank { "Unknown Artist" } == artistName ||
+                        cleanArtistLabel(it) == artistName
+                },
+                sortOption,
+                sortAscending
+            )
+        }
         LibraryDetailList(
             title = artistName,
             tracks = artistTracks,
@@ -184,15 +189,18 @@ fun LibraryScreen(
 
     if (selectedQuickCategory != null) {
         BackHandler { onOpenQuickCategory(null) }
-        val categoryTracks = when (selectedQuickCategory) {
-            LibraryQuickCategory.LIKED -> tracks.filter { it.isLiked }
-            LibraryQuickCategory.DOWNLOADED -> tracks.filter { it.source == MediaSource.DOWNLOADED }
-            LibraryQuickCategory.EXPORTED -> tracks.filter { it.source == MediaSource.EXPORTED }
-            LibraryQuickCategory.CACHED -> tracks.filter { it.source == MediaSource.CACHED }
-            LibraryQuickCategory.TOP_50 -> tracks.sortedByDescending { it.playCount }.take(50)
-            LibraryQuickCategory.BOTTOM_50 -> tracks.sortedBy { it.playCount }.take(50)
-            LibraryQuickCategory.LOCAL -> tracks.filter { it.source == MediaSource.LOCAL }
-        }.let { list -> sortTracks(list, sortOption, sortAscending) }
+        val categoryTracks = remember(tracks, selectedQuickCategory, sortOption, sortAscending) {
+            val filtered = when (selectedQuickCategory) {
+                LibraryQuickCategory.LIKED -> tracks.filter { it.isLiked }
+                LibraryQuickCategory.DOWNLOADED -> tracks.filter { it.source == MediaSource.DOWNLOADED }
+                LibraryQuickCategory.EXPORTED -> tracks.filter { it.source == MediaSource.EXPORTED }
+                LibraryQuickCategory.CACHED -> tracks.filter { it.source == MediaSource.CACHED }
+                LibraryQuickCategory.TOP_50 -> tracks.sortedByDescending { it.playCount }.take(50)
+                LibraryQuickCategory.BOTTOM_50 -> tracks.sortedBy { it.playCount }.take(50)
+                LibraryQuickCategory.LOCAL -> tracks.filter { it.source == MediaSource.LOCAL }
+            }
+            sortTracks(filtered, sortOption, sortAscending)
+        }
 
         LibraryDetailList(
             title = selectedQuickCategory.title,
@@ -297,14 +305,45 @@ fun LibraryScreen(
         }
     }
 
-    val sortedTracks = sortTracks(tracks, sortOption, sortAscending)
+    val sortedTracks = remember(tracks, sortOption, sortAscending) {
+        sortTracks(tracks, sortOption, sortAscending)
+    }
+
+    val quickCounts = remember(tracks) {
+        var liked = 0
+        var downloaded = 0
+        var exported = 0
+        var cached = 0
+        var local = 0
+        for (t in tracks) {
+            if (t.isLiked) liked++
+            when (t.source) {
+                MediaSource.DOWNLOADED -> downloaded++
+                MediaSource.EXPORTED -> exported++
+                MediaSource.CACHED -> cached++
+                MediaSource.LOCAL -> local++
+                MediaSource.CURATED -> Unit
+            }
+        }
+        intArrayOf(liked, downloaded, exported, cached, local)
+    }
+
+    val playlistRows = remember(playlists) { playlists.chunked(2) }
+    val albums = remember(sortedTracks) {
+        sortedTracks.groupBy {
+            it.album.takeIf { a -> a.isNotBlank() && !a.equals("<unknown>", true) } ?: "Zero Play"
+        }.entries.toList()
+    }
+    val localTracks = remember(sortedTracks) {
+        sortedTracks.filter { it.source == MediaSource.LOCAL }
+    }
 
     val libraryChipsRow: @Composable () -> Unit = {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(libraryFilterChips) { chip ->
+            items(libraryFilterChips, key = { it }) { chip ->
                 val selected = selectedChip == chip
                 FilterChip(
                     selected = selected,
@@ -320,8 +359,8 @@ fun LibraryScreen(
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         labelColor = MaterialTheme.colorScheme.onSurface,
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+                        selectedLabelColor = MaterialTheme.colorScheme.surface
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
@@ -492,7 +531,7 @@ fun LibraryScreen(
             when (selectedChip) {
                 "Playlists" -> {
                     // 2-Column Quick-Access Grid (Zero Play layout)
-                    item {
+                    item(key = "library_quick_grid", contentType = "quick_grid") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -505,7 +544,7 @@ fun LibraryScreen(
                             ) {
                                 EchoQuickAccessCard(
                                     title = "Liked",
-                                    subtitle = "${tracks.count { it.isLiked }} tracks",
+                                    subtitle = "${quickCounts[0]} tracks",
                                     icon = Icons.Rounded.Favorite,
                                     onClick = { onOpenQuickCategory(LibraryQuickCategory.LIKED) },
                                     modifier = Modifier
@@ -514,7 +553,7 @@ fun LibraryScreen(
                                 )
                                 EchoQuickAccessCard(
                                     title = "Downloaded",
-                                    subtitle = "${tracks.count { it.source == MediaSource.DOWNLOADED }} tracks",
+                                    subtitle = "${quickCounts[1]} tracks",
                                     icon = Icons.Rounded.CheckCircle,
                                     onClick = { onOpenQuickCategory(LibraryQuickCategory.DOWNLOADED) },
                                     modifier = Modifier
@@ -528,7 +567,7 @@ fun LibraryScreen(
                             ) {
                                 EchoQuickAccessCard(
                                     title = "Exported",
-                                    subtitle = "${tracks.count { it.source == MediaSource.EXPORTED }} files",
+                                    subtitle = "${quickCounts[2]} files",
                                     icon = Icons.Rounded.Outbox,
                                     onClick = { onOpenQuickCategory(LibraryQuickCategory.EXPORTED) },
                                     modifier = Modifier
@@ -537,7 +576,7 @@ fun LibraryScreen(
                                 )
                                 EchoQuickAccessCard(
                                     title = "Cached",
-                                    subtitle = "${tracks.count { it.source == MediaSource.CACHED }} tracks",
+                                    subtitle = "${quickCounts[3]} tracks",
                                     icon = Icons.Rounded.Sync,
                                     onClick = { onOpenQuickCategory(LibraryQuickCategory.CACHED) },
                                     modifier = Modifier
@@ -574,7 +613,7 @@ fun LibraryScreen(
                             ) {
                                 EchoQuickAccessCard(
                                     title = "Local",
-                                    subtitle = "${tracks.count { it.source == MediaSource.LOCAL }} device",
+                                    subtitle = "${quickCounts[4]} device",
                                     icon = Icons.Rounded.Folder,
                                     onClick = { onOpenQuickCategory(LibraryQuickCategory.LOCAL) },
                                     modifier = Modifier
@@ -587,7 +626,7 @@ fun LibraryScreen(
                     }
 
                     // Playlists Section
-                    item {
+                    item(key = "playlists_header", contentType = "section_header") {
                         Text(
                             text = stringResource(R.string.playlists_section),
                             style = MaterialTheme.typography.titleLarge,
@@ -597,40 +636,131 @@ fun LibraryScreen(
                         )
                     }
 
-                    item {
-                        val rows = playlists.chunked(2)
-                        Column(
+                    itemsIndexed(
+                        items = playlistRows,
+                        key = { rowIdx, row -> "pl_row_${rowIdx}_${row.first().id}" },
+                        contentType = { _, _ -> "playlist_grid_row" }
+                    ) { rowIndex, rowItems ->
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    bottom = if (rowIndex < playlistRows.lastIndex) 12.dp else 0.dp
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            rows.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    rowItems.forEach { playlist ->
-                                        PlaylistSquareCard(
-                                            playlist = playlist,
-                                            onClick = { onOpenPlaylist(playlist.id) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    if (rowItems.size == 1) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
+                            rowItems.forEach { playlist ->
+                                PlaylistSquareCard(
+                                    playlist = playlist,
+                                    onClick = { onOpenPlaylist(playlist.id) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
                 }
 
                 "Songs" -> {
-                    item {
-                        GroupedTrackSectionList(
-                            tracks = sortedTracks,
+                    groupedTrackItems(
+                        tracks = sortedTracks,
+                        queueContext = sortedTracks,
+                        currentTrackId = currentTrackId,
+                        keyPrefix = "lib_songs",
+                        onPlayTrack = onPlayTrack,
+                        onPlayNext = onPlayNext,
+                        onAddToPlaylist = onAddToPlaylist,
+                        onToggleLike = onToggleLike,
+                        onConvertOrExtract = onConvertOrExtract,
+                        onShowSongInfo = onShowSongInfo
+                    )
+                }
+
+                "Albums" -> {
+                    itemsIndexed(
+                        items = albums,
+                        key = { _, entry -> "album_${entry.key}" },
+                        contentType = { _, _ -> "album_row" }
+                    ) { index, (albumName, albumTracks) ->
+                        val rep = albumTracks.first()
+                        val shape = remember(index, albums.size) { groupedCardShape(index, albums.size) }
+                        val bottomSpacing = if (index < albums.lastIndex) 2.dp else 0.dp
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = bottomSpacing)
+                                .clip(shape)
+                                .clickable { onPlayTrack(rep, albumTracks) },
+                            shape = shape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val safeAlbumArt = safeDrawableResId(rep.artworkResId, R.drawable.img_cover_velvet_1794995218473)
+                                if (!rep.artworkUriString.isNullOrBlank()) {
+                                    val req = rememberSizedImageRequest(rep.artworkUriString, 160)
+                                    AsyncImage(
+                                        model = req,
+                                        contentDescription = albumName,
+                                        contentScale = ContentScale.Crop,
+                                        error = painterResource(id = safeAlbumArt),
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                } else {
+                                    Image(
+                                        painter = painterResource(id = safeAlbumArt),
+                                        contentDescription = albumName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = albumName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${cleanArtistLabel(rep)} • ${albumTracks.size} tracks",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "Local" -> {
+                    if (localTracks.isEmpty()) {
+                        item(key = "local_empty", contentType = "empty_notice") {
+                            EmptyLibraryNotice(
+                                message = "No device audio or video files discovered yet. Tap refresh to scan MediaStore.",
+                                onAction = onRescanMedia
+                            )
+                        }
+                    } else {
+                        groupedTrackItems(
+                            tracks = localTracks,
+                            queueContext = localTracks,
                             currentTrackId = currentTrackId,
+                            keyPrefix = "lib_local",
                             onPlayTrack = onPlayTrack,
                             onPlayNext = onPlayNext,
                             onAddToPlaylist = onAddToPlaylist,
@@ -640,205 +770,15 @@ fun LibraryScreen(
                         )
                     }
                 }
-
-                "Albums" -> {
-                    val albums = sortedTracks.groupBy {
-                        it.album.takeIf { a -> a.isNotBlank() && !a.equals("<unknown>", true) } ?: "Zero Play"
-                    }.entries.toList()
-                    item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            albums.forEachIndexed { index, (albumName, albumTracks) ->
-                                val rep = albumTracks.first()
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(groupedCardShape(index, albums.size))
-                                        .clickable { onPlayTrack(rep, albumTracks) },
-                                    shape = groupedCardShape(index, albums.size),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        val safeAlbumArt = safeDrawableResId(rep.artworkResId, R.drawable.img_cover_velvet_1794995218473)
-                                        if (!rep.artworkUriString.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = rep.artworkUriString,
-                                                contentDescription = albumName,
-                                                contentScale = ContentScale.Crop,
-                                                error = painterResource(id = safeAlbumArt),
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                            )
-                                        } else {
-                                            Image(
-                                                painter = painterResource(id = safeAlbumArt),
-                                                contentDescription = albumName,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = albumName,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "${cleanArtistLabel(rep)} • ${albumTracks.size} tracks",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                "Artists" -> {
-                    val artists = sortedTracks
-                        .groupBy { cleanArtistLabel(it) }
-                        .entries
-                        .sortedBy { it.key.lowercase() }
-                        .toList()
-                    item {
-                        if (isGridView) {
-                            // 2-Column Circular Artist Portrait Grid (Screenshot 9)
-                            val rows = artists.chunked(2)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(18.dp)
-                            ) {
-                                rows.forEach { pair ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        pair.forEach { (artistName, artistTracks) ->
-                                            val rep = artistTracks.first()
-                                            CircularArtistGridCard(
-                                                artistName = artistName,
-                                                representative = rep,
-                                                onClick = { selectedArtistName = artistName },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                        if (pair.size == 1) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                artists.forEachIndexed { index, (artistName, artistTracks) ->
-                                    val rep = artistTracks.first()
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(groupedCardShape(index, artists.size))
-                                            .clickable { selectedArtistName = artistName },
-                                        shape = groupedCardShape(index, artists.size),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            val safeArtistArt = safeDrawableResId(rep.artworkResId, R.drawable.img_cover_midnight_1794995218900)
-                                            if (!rep.artworkUriString.isNullOrBlank()) {
-                                                AsyncImage(
-                                                    model = rep.artworkUriString,
-                                                    contentDescription = artistName,
-                                                    contentScale = ContentScale.Crop,
-                                                    error = painterResource(id = safeArtistArt),
-                                                    modifier = Modifier
-                                                        .size(48.dp)
-                                                        .clip(CircleShape)
-                                                )
-                                            } else {
-                                                Image(
-                                                    painter = painterResource(id = safeArtistArt),
-                                                    contentDescription = artistName,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier
-                                                        .size(48.dp)
-                                                        .clip(CircleShape)
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.width(12.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = artistName,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                Text(
-                                                    text = "${artistTracks.size} tracks",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                "Local" -> {
-                    val localTracks = sortedTracks.filter { it.source == MediaSource.LOCAL }
-                    item {
-                        if (localTracks.isEmpty()) {
-                            EmptyLibraryNotice(
-                                message = "No device audio or video files discovered yet. Tap refresh to scan MediaStore.",
-                                onAction = onRescanMedia
-                            )
-                        } else {
-                            GroupedTrackSectionList(
-                                tracks = localTracks,
-                                currentTrackId = currentTrackId,
-                                onPlayTrack = onPlayTrack,
-                                onPlayNext = onPlayNext,
-                                onAddToPlaylist = onAddToPlaylist,
-                                onToggleLike = onToggleLike,
-                                onConvertOrExtract = onConvertOrExtract,
-                                onShowSongInfo = onShowSongInfo
-                            )
-                        }
-                    }
-                }
             }
         }
 
-        // Dark Circular + FAB in bottom-right corner
+        // Espresso Circular + FAB in bottom-right corner
         FloatingActionButton(
             onClick = onCreatePlaylistClick,
             shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = 20.dp)
@@ -1007,94 +947,28 @@ private fun LibraryDetailList(
                 trailingHeaderAction?.invoke()
             }
         }
-        item {
-            if (tracks.isEmpty()) {
+        if (tracks.isEmpty()) {
+            item(key = "detail_empty", contentType = "empty_notice") {
                 EmptyLibraryNotice(
                     message = "No tracks or videos in $title yet.",
                     actionLabel = emptyActionLabel,
                     onAction = onEmptyAction
                 )
-            } else {
-                GroupedTrackSectionList(
-                    tracks = tracks,
-                    currentTrackId = currentTrackId,
-                    onPlayTrack = onPlayTrack,
-                    onPlayNext = onPlayNext,
-                    onAddToPlaylist = onAddToPlaylist,
-                    onToggleLike = onToggleLike,
-                    onConvertOrExtract = onConvertOrExtract,
-                    onShowSongInfo = onShowSongInfo,
-                    onRemoveTrack = onRemoveTrack
-                )
             }
-        }
-    }
-}
-
-@Composable
-private fun GroupedTrackSectionList(
-    tracks: List<MediaTrack>,
-    currentTrackId: String?,
-    onPlayTrack: (MediaTrack, List<MediaTrack>) -> Unit,
-    onPlayNext: (MediaTrack) -> Unit,
-    onAddToPlaylist: (MediaTrack) -> Unit,
-    onToggleLike: (MediaTrack) -> Unit,
-    onConvertOrExtract: (MediaTrack) -> Unit,
-    onShowSongInfo: (MediaTrack) -> Unit = {},
-    onRemoveTrack: ((MediaTrack) -> Unit)? = null
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        tracks.forEachIndexed { index, track ->
-            if (onRemoveTrack != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        GroupedTrackRow(
-                            track = track,
-                            index = index,
-                            totalCount = tracks.size,
-                            isActive = track.id == currentTrackId,
-                            onClick = { onPlayTrack(track, tracks) },
-                            onPlayNext = { onPlayNext(track) },
-                            onAddToPlaylist = { onAddToPlaylist(track) },
-                            onToggleLike = { onToggleLike(track) },
-                            onConvertOrExtract = { onConvertOrExtract(track) },
-                            onSongInfo = { onShowSongInfo(track) }
-                        )
-                    }
-                    IconButton(
-                        onClick = { onRemoveTrack(track) },
-                        modifier = Modifier.testTag("playlist_remove_track_${track.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Remove from playlist",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            } else {
-                GroupedTrackRow(
-                    track = track,
-                    index = index,
-                    totalCount = tracks.size,
-                    isActive = track.id == currentTrackId,
-                    onClick = { onPlayTrack(track, tracks) },
-                    onPlayNext = { onPlayNext(track) },
-                    onAddToPlaylist = { onAddToPlaylist(track) },
-                    onToggleLike = { onToggleLike(track) },
-                    onConvertOrExtract = { onConvertOrExtract(track) },
-                    onSongInfo = { onShowSongInfo(track) }
-                )
-            }
+        } else {
+            groupedTrackItems(
+                tracks = tracks,
+                queueContext = tracks,
+                currentTrackId = currentTrackId,
+                keyPrefix = "detail_$title",
+                onPlayTrack = onPlayTrack,
+                onPlayNext = onPlayNext,
+                onAddToPlaylist = onAddToPlaylist,
+                onToggleLike = onToggleLike,
+                onConvertOrExtract = onConvertOrExtract,
+                onShowSongInfo = onShowSongInfo,
+                onRemoveTrack = onRemoveTrack
+            )
         }
     }
 }

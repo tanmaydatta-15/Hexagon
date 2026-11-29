@@ -19,6 +19,7 @@ import com.example.data.model.PlaylistUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -28,7 +29,7 @@ class EchoRepository(
 ) {
     val allTracks: Flow<List<MediaTrack>> = dao.observeAllTracks().map { entities ->
         entities.map { it.toDomain() }
-    }
+    }.flowOn(Dispatchers.Default)
 
     val playlists: Flow<List<PlaylistUi>> = combine(
         dao.observePlaylists(),
@@ -50,7 +51,7 @@ class EchoRepository(
                 createdAt = entity.createdAt
             )
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     val conversionJobs: Flow<List<ConversionJobUi>> = dao.observeConversionJobs().map { entities ->
         entities.map { entity ->
@@ -69,7 +70,7 @@ class EchoRepository(
                 createdAt = entity.createdAt
             )
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     suspend fun initializeSeedData() = withContext(Dispatchers.IO) {
         MediaCatalogSeed.cleanupLegacySeedFiles(context)

@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.converter.MediaConverterEngine
@@ -59,12 +60,16 @@ import com.example.updater.AppReleaseInfo
 import com.example.updater.AppUpdateManager
 import com.example.updater.UpdateCheckOutcome
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -76,6 +81,7 @@ enum class EchoTopSheetType {
     PROFILE
 }
 
+@Immutable
 data class EchoAppUiState(
     val selectedMood: String? = null,
     val searchQuery: String = "",
@@ -159,13 +165,36 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.uiState
 
+    val currentTrackId: StateFlow<String?> = playbackState
+        .map { it.currentTrack?.id }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val hasActiveTrack: StateFlow<Boolean> = playbackState
+        .map { it.currentTrack != null }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val isPlaying: StateFlow<Boolean> = playbackState
+        .map { it.isPlaying }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val isCurrentTrackVideo: StateFlow<Boolean> = playbackState
+        .map { it.currentTrack?.mediaType == MediaType.VIDEO }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val settings: StateFlow<EchoSettings> = preferences.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), EchoSettings())
 
     val trendingArtists: List<ArtistChartItem> = MediaCatalogSeed.trendingArtists
 
-    val filteredCharts: StateFlow<List<MediaTrack>> = combine(allTracks, _uiState) { tracks, state ->
-        val query = state.searchQuery.trim().lowercase()
+    val filteredCharts: StateFlow<List<MediaTrack>> = combine(
+        allTracks,
+        _uiState.map { it.searchQuery }.distinctUntilChanged()
+    ) { tracks, rawQuery ->
+        val query = rawQuery.trim().lowercase()
         val base = tracks.sortedByDescending { it.playCount }
         if (query.isEmpty() || query.startsWith("http://") || query.startsWith("https://")) {
             base
@@ -176,7 +205,9 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
                     it.album.lowercase().contains(query)
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         playbackController.connect()

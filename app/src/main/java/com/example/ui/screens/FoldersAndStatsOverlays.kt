@@ -337,7 +337,7 @@ fun ListeningStatsScreen(
                             modifier = Modifier.padding(top = 8.dp)
                         )
                     }
-                    items(topArtists) { (artist, plays) ->
+                    items(topArtists, key = { it.first }) { (artist, plays) ->
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,

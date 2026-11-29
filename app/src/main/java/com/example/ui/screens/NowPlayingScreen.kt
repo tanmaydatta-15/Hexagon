@@ -112,6 +112,7 @@ import com.example.ui.components.formatDuration
 import com.example.ui.components.formatPlayCount
 import com.example.ui.components.formatTrackQualityBadge
 import com.example.ui.components.groupedCardShape
+import com.example.ui.components.rememberSizedImageRequest
 import com.example.ui.components.safeDrawableResId
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -120,16 +121,22 @@ import kotlin.math.min
 import kotlin.math.sin
 
 private val Cookie9SidedShape = object : Shape {
+    private var cachedSize: Size = Size.Unspecified
+    private var cachedOutline: Outline? = null
+
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density
     ): Outline {
+        if (size == cachedSize) {
+            cachedOutline?.let { return it }
+        }
         val path = Path()
         val cx = size.width / 2f
         val cy = size.height / 2f
         val maxRadius = min(cx, cy)
-        val steps = 180
+        val steps = 90
         for (i in 0..steps) {
             val angle = (2.0 * PI * i) / steps - PI / 2.0
             val r = maxRadius * (0.905f + 0.095f * cos(9.0 * angle).toFloat())
@@ -138,7 +145,10 @@ private val Cookie9SidedShape = object : Shape {
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
-        return Outline.Generic(path)
+        return Outline.Generic(path).also {
+            cachedSize = size
+            cachedOutline = it
+        }
     }
 }
 
@@ -206,17 +216,18 @@ fun NowPlayingScreen(
             .background(Color(0xFF0A0A0E))
             .testTag("now_playing_screen")
     ) {
-        // Blurred Album Artwork Background
+        // Blurred Album Artwork Background (pre-downscaled to 128px for 60fps GPU rendering)
         val safeArtId = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
         if (playerBlurBackground) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(60.dp)
+                    .blur(28.dp)
             ) {
                 if (!track.artworkUriString.isNullOrBlank()) {
+                    val blurRequest = rememberSizedImageRequest(track.artworkUriString, 128)
                     AsyncImage(
-                        model = track.artworkUriString,
+                        model = blurRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         error = painterResource(id = safeArtId),
@@ -438,8 +449,9 @@ private fun PlayerMainPage(
                         .aspectRatio(0.95f)
                 ) {
                     if (!track.artworkUriString.isNullOrBlank()) {
+                        val fullBleedReq = rememberSizedImageRequest(track.artworkUriString, 1080)
                         AsyncImage(
-                            model = track.artworkUriString,
+                            model = fullBleedReq,
                             contentDescription = track.title,
                             contentScale = ContentScale.Crop,
                             error = painterResource(id = safeFullBleedArt),
@@ -852,50 +864,58 @@ private fun SynchronizedLyricsPage(
             contentPadding = PaddingValues(vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            itemsIndexed(lyrics) { index, line ->
+            itemsIndexed(
+                items = lyrics,
+                key = { index, line -> "${index}_${line.timeMs}" },
+                contentType = { _, _ -> "lyric_line" }
+            ) { index, line ->
                 val isCurrent = index == activeIndex
-                val lineEndMs = lyrics.getOrNull(index + 1)?.timeMs ?: playbackState.durationMs.coerceAtLeast(line.timeMs + 3500L)
-                val lineSpan = (lineEndMs - line.timeMs).coerceAtLeast(500L)
-                val wordProgress = if (isCurrent) {
-                    ((playbackState.positionMs - line.timeMs).toFloat() / lineSpan.toFloat()).coerceIn(0f, 1f)
-                } else 0f
+                val words = remember(line.text) { line.text.split(" ") }
+                val highlightedCount = if (isCurrent && wordByWordLyrics) {
+                    val lineEndMs = lyrics.getOrNull(index + 1)?.timeMs ?: playbackState.durationMs.coerceAtLeast(line.timeMs + 3500L)
+                    val lineSpan = (lineEndMs - line.timeMs).coerceAtLeast(500L)
+                    val wordProgress = ((playbackState.positionMs - line.timeMs).toFloat() / lineSpan.toFloat()).coerceIn(0f, 1f)
+                    ((words.size * wordProgress) + 1).toInt().coerceIn(1, words.size)
+                } else {
+                    0
+                }
 
-                val annotated = if (isCurrent && wordByWordLyrics) {
-                    val words = line.text.split(" ")
-                    val highlightedCount = ((words.size * wordProgress) + 1).toInt().coerceIn(1, words.size)
-                    buildAnnotatedString {
-                        words.forEachIndexed { wIdx, word ->
+                val annotated = remember(line.text, isCurrent, wordByWordLyrics, highlightedCount) {
+                    if (isCurrent && wordByWordLyrics) {
+                        buildAnnotatedString {
+                            words.forEachIndexed { wIdx, word ->
+                                withStyle(
+                                    SpanStyle(
+                                        color = if (wIdx < highlightedCount) Color.White else Color.White.copy(alpha = 0.58f),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                ) {
+                                    append(word)
+                                }
+                                if (wIdx < words.lastIndex) append(" ")
+                            }
+                        }
+                    } else if (isCurrent) {
+                        buildAnnotatedString {
                             withStyle(
                                 SpanStyle(
-                                    color = if (wIdx < highlightedCount) Color.White else Color.White.copy(alpha = 0.58f),
+                                    color = Color.White,
                                     fontWeight = FontWeight.Bold
                                 )
                             ) {
-                                append(word)
+                                append(line.text)
                             }
-                            if (wIdx < words.lastIndex) append(" ")
                         }
-                    }
-                } else if (isCurrent) {
-                    buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        ) {
-                            append(line.text)
-                        }
-                    }
-                } else {
-                    buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = Color.White.copy(alpha = 0.40f),
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        ) {
-                            append(line.text)
+                    } else {
+                        buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    color = Color.White.copy(alpha = 0.40f),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            ) {
+                                append(line.text)
+                            }
                         }
                     }
                 }
@@ -1111,7 +1131,11 @@ private fun MusicFlowQueuePage(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             contentPadding = PaddingValues(bottom = 20.dp)
         ) {
-            itemsIndexed(queue) { index, item ->
+            itemsIndexed(
+                items = queue,
+                key = { index, item -> "${index}_${item.id}" },
+                contentType = { _, _ -> "queue_row" }
+            ) { index, item ->
                 val isCurrent = item.id == currentTrack.id
                 Surface(
                     modifier = Modifier
