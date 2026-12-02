@@ -386,12 +386,13 @@ fun MediaDownloaderSheet(
                             index = index,
                             count = SealConfigureType.entries.size
                         ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                         icon = {
                             if (selected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         },
@@ -399,7 +400,10 @@ fun MediaDownloaderSheet(
                     ) {
                         Text(
                             text = type.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -499,7 +503,7 @@ fun MediaDownloaderSheet(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Format preference row
+                // Format preference card (wrapping FlowRow prevents right-edge clipping)
                 Text(
                     text = "Format preference",
                     style = MaterialTheme.typography.labelLarge,
@@ -507,57 +511,65 @@ fun MediaDownloaderSheet(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                 ) {
-                    if (downloadType == SealConfigureType.VIDEO) {
-                        SealActionChip(
-                            icon = Icons.Outlined.VideoFile,
-                            label = preferredVideoFormat.label,
-                            onClick = { showPreferredVideoDialog = true },
-                            testTag = "seal_chip_preferred_video"
-                        )
-                        SealActionChip(
-                            icon = Icons.Outlined.Hd,
-                            label = videoQualityLimit.label,
-                            onClick = { showVideoQualityDialog = true },
-                            testTag = "seal_chip_video_quality"
-                        )
-                        SealActionChip(
-                            icon = Icons.Outlined.AudioFile,
-                            label = if (audioFormat == SealAudioFormatPref.NOT_SPECIFIED) {
-                                "Audio format"
-                            } else {
-                                "Audio: ${audioFormat.ext.uppercase()}"
-                            },
-                            onClick = { showAudioFormatDialog = true },
-                            testTag = "seal_chip_audio_format"
-                        )
-                    } else {
-                        SealActionChip(
-                            icon = Icons.Outlined.AudioFile,
-                            label = if (audioFormat == SealAudioFormatPref.NOT_SPECIFIED) {
-                                "Audio format"
-                            } else {
-                                audioFormat.label
-                            },
-                            onClick = { showAudioFormatDialog = true },
-                            testTag = "seal_chip_audio_format"
-                        )
-                        SealActionChip(
-                            icon = Icons.Rounded.Autorenew,
-                            label = if (convertAudio) {
-                                "Convert (${audioFormat.ext.uppercase()})"
-                            } else {
-                                "Unconverted"
-                            },
-                            selected = convertAudio,
-                            onClick = { convertAudio = !convertAudio },
-                            testTag = "seal_chip_convert_audio"
-                        )
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (downloadType == SealConfigureType.VIDEO) {
+                            SealActionChip(
+                                icon = Icons.Outlined.VideoFile,
+                                label = preferredVideoFormat.label,
+                                onClick = { showPreferredVideoDialog = true },
+                                testTag = "seal_chip_preferred_video"
+                            )
+                            SealActionChip(
+                                icon = Icons.Outlined.Hd,
+                                label = videoQualityLimit.label,
+                                onClick = { showVideoQualityDialog = true },
+                                testTag = "seal_chip_video_quality"
+                            )
+                            SealActionChip(
+                                icon = Icons.Outlined.AudioFile,
+                                label = if (audioFormat == SealAudioFormatPref.NOT_SPECIFIED) {
+                                    "Audio format"
+                                } else {
+                                    "Audio: ${audioFormat.ext.uppercase()}"
+                                },
+                                onClick = { showAudioFormatDialog = true },
+                                testTag = "seal_chip_audio_format"
+                            )
+                        } else {
+                            SealActionChip(
+                                icon = Icons.Outlined.AudioFile,
+                                label = if (audioFormat == SealAudioFormatPref.NOT_SPECIFIED) {
+                                    "Audio format"
+                                } else {
+                                    audioFormat.label
+                                },
+                                onClick = { showAudioFormatDialog = true },
+                                testTag = "seal_chip_audio_format"
+                            )
+                            SealActionChip(
+                                icon = Icons.Rounded.Autorenew,
+                                label = if (convertAudio) {
+                                    "Convert (${audioFormat.ext.uppercase()})"
+                                } else {
+                                    "Unconverted"
+                                },
+                                selected = convertAudio,
+                                onClick = { convertAudio = !convertAudio },
+                                testTag = "seal_chip_convert_audio"
+                            )
+                        }
                     }
                 }
 
@@ -568,38 +580,47 @@ fun MediaDownloaderSheet(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                     ) {
-                        SealVideoContainerPref.entries.forEach { cont ->
-                            FilterChip(
-                                selected = videoContainer == cont,
-                                onClick = { videoContainer = cont },
-                                label = { Text(cont.ext.uppercase()) },
-                                shape = CircleShape,
-                                modifier = Modifier.testTag("dl_container_${cont.ext}")
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        VideoCodecPreference.entries.forEach { codecOpt ->
-                            FilterChip(
-                                selected = preferredCodec == codecOpt,
-                                onClick = { preferredCodec = codecOpt },
-                                label = { Text(codecOpt.shortBadge) },
-                                shape = CircleShape,
-                                modifier = Modifier.testTag("dl_codec_${codecOpt.name.lowercase()}")
-                            )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                SealVideoContainerPref.entries.forEach { cont ->
+                                    FilterChip(
+                                        selected = videoContainer == cont,
+                                        onClick = { videoContainer = cont },
+                                        label = { Text(cont.ext.uppercase(), maxLines = 1) },
+                                        shape = CircleShape,
+                                        modifier = Modifier.testTag("dl_container_${cont.ext}")
+                                    )
+                                }
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                VideoCodecPreference.entries.forEach { codecOpt ->
+                                    FilterChip(
+                                        selected = preferredCodec == codecOpt,
+                                        onClick = { preferredCodec = codecOpt },
+                                        label = { Text(codecOpt.shortBadge, maxLines = 1) },
+                                        shape = CircleShape,
+                                        modifier = Modifier.testTag("dl_codec_${codecOpt.name.lowercase()}")
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -617,20 +638,28 @@ fun MediaDownloaderSheet(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                     ) {
-                        Mp3BitrateOption.entries.forEach { rate ->
-                            FilterChip(
-                                selected = mp3Bitrate == rate,
-                                onClick = { mp3Bitrate = rate },
-                                label = { Text(rate.label) },
-                                shape = CircleShape
-                            )
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Mp3BitrateOption.entries.forEach { rate ->
+                                FilterChip(
+                                    selected = mp3Bitrate == rate,
+                                    onClick = { mp3Bitrate = rate },
+                                    label = { Text(rate.label, maxLines = 1) },
+                                    shape = CircleShape
+                                )
+                            }
                         }
                     }
                 }
@@ -638,7 +667,7 @@ fun MediaDownloaderSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Additional settings row
+            // Additional settings wrapped cleanly inside rounded container card (fixes Save thumbnail clipping)
             Text(
                 text = "Additional settings",
                 style = MaterialTheme.typography.labelLarge,
@@ -646,60 +675,68 @@ fun MediaDownloaderSheet(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
             ) {
-                FilterChip(
-                    selected = downloadPlaylist,
-                    onClick = { downloadPlaylist = !downloadPlaylist },
-                    label = { Text("Download playlist") },
-                    leadingIcon = if (downloadPlaylist) {
-                        {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    } else null,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.testTag("seal_chip_playlist")
-                )
-                FilterChip(
-                    selected = downloadSubtitles,
-                    onClick = { downloadSubtitles = !downloadSubtitles },
-                    label = { Text("Download subtitles") },
-                    leadingIcon = if (downloadSubtitles) {
-                        {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    } else null,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.testTag("seal_chip_subtitles")
-                )
-                FilterChip(
-                    selected = saveThumbnail,
-                    onClick = { saveThumbnail = !saveThumbnail },
-                    label = { Text("Save thumbnail") },
-                    leadingIcon = if (saveThumbnail) {
-                        {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    } else null,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.testTag("seal_chip_thumbnail")
-                )
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = downloadPlaylist,
+                        onClick = { downloadPlaylist = !downloadPlaylist },
+                        label = { Text("Download playlist", maxLines = 1) },
+                        leadingIcon = if (downloadPlaylist) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("seal_chip_playlist")
+                    )
+                    FilterChip(
+                        selected = downloadSubtitles,
+                        onClick = { downloadSubtitles = !downloadSubtitles },
+                        label = { Text("Download subtitles", maxLines = 1) },
+                        leadingIcon = if (downloadSubtitles) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("seal_chip_subtitles")
+                    )
+                    FilterChip(
+                        selected = saveThumbnail,
+                        onClick = { saveThumbnail = !saveThumbnail },
+                        label = { Text("Save thumbnail", maxLines = 1) },
+                        leadingIcon = if (saveThumbnail) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("seal_chip_thumbnail")
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -1636,20 +1673,34 @@ fun AudioExtractorSheet(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            Text("Target Audio Format", style = MaterialTheme.typography.labelLarge)
-            Spacer(modifier = Modifier.height(6.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Text(
+                text = "Target Audio Format",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
             ) {
-                AudioTargetFormat.entries.forEach { fmt ->
-                    FilterChip(
-                        selected = targetFormat == fmt,
-                        onClick = { targetFormat = fmt },
-                        label = { Text(fmt.label) },
-                        shape = CircleShape,
-                        modifier = Modifier.testTag("audio_fmt_${fmt.ext}")
-                    )
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    AudioTargetFormat.entries.forEach { fmt ->
+                        FilterChip(
+                            selected = targetFormat == fmt,
+                            onClick = { targetFormat = fmt },
+                            label = { Text(fmt.label, maxLines = 1) },
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("audio_fmt_${fmt.ext}")
+                        )
+                    }
                 }
             }
 
@@ -1658,27 +1709,39 @@ fun AudioExtractorSheet(
                 targetFormat == AudioTargetFormat.OPUS
             AnimatedVisibility(visible = supportsBitrate) {
                 Column {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     val bitrateHeading = when (targetFormat) {
                         AudioTargetFormat.IAMF -> "IAMF Audio Bitrate (AOMedia Opus)"
                         AudioTargetFormat.OPUS -> "Opus Bitrate (libopus)"
                         else -> "MP3 Bitrate (libmp3lame)"
                     }
-                    Text(bitrateHeading, style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Text(
+                        text = bitrateHeading,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
                     ) {
-                        Mp3BitrateOption.entries.forEach { rate ->
-                            FilterChip(
-                                selected = mp3Bitrate == rate,
-                                onClick = { mp3Bitrate = rate },
-                                label = { Text(rate.label) },
-                                shape = CircleShape
-                            )
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Mp3BitrateOption.entries.forEach { rate ->
+                                FilterChip(
+                                    selected = mp3Bitrate == rate,
+                                    onClick = { mp3Bitrate = rate },
+                                    label = { Text(rate.label, maxLines = 1) },
+                                    shape = CircleShape
+                                )
+                            }
                         }
                     }
                 }

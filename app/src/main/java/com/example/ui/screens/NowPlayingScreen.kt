@@ -1,8 +1,15 @@
+/*
+ * Zero Play — Unified Android Media Suite
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Now Playing ambient gradient & spring artwork layout inspired by BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.example.ui.screens
 
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -101,6 +108,7 @@ import com.example.ui.components.formatTrackQualityBadge
 import com.example.ui.components.rememberSizedImageRequest
 import com.example.ui.components.safeDrawableResId
 import com.example.ui.theme.ArtworkPaletteColors
+import com.example.ui.theme.LocalReduceDynamicBlur
 import com.example.ui.theme.TabularMonoTextStyle
 import com.example.ui.theme.rememberArtworkPalette
 import kotlinx.coroutines.launch
@@ -181,15 +189,28 @@ fun NowPlayingScreen(
         }
     }
 
+    val reduceDynamicBlur = LocalReduceDynamicBlur.current
+    val canApplyBackdropBlur = playerBlurBackground && !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0A0A0E))
             .testTag("now_playing_screen")
     ) {
-        // Optional subtle blurred static backdrop (single hero image, zero scrolling blur overhead)
-        if (playerBlurBackground) {
+        // Optional subtle blurred static backdrop (single hero image, disabled in High Performance Mode)
+        if (playerBlurBackground && !reduceDynamicBlur) {
             val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
+            val blurModifier = if (canApplyBackdropBlur) {
+                Modifier
+                    .fillMaxSize()
+                    .blur(48.dp)
+                    .graphicsLayer { alpha = 0.34f }
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = 0.18f }
+            }
             if (!track.artworkUriString.isNullOrBlank()) {
                 val req = rememberSizedImageRequest(track.artworkUriString, 256)
                 AsyncImage(
@@ -197,20 +218,14 @@ fun NowPlayingScreen(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     error = painterResource(id = fallbackRes),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(48.dp)
-                        .graphicsLayer { alpha = 0.34f }
+                    modifier = blurModifier
                 )
             } else {
                 Image(
                     painter = painterResource(id = fallbackRes),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(48.dp)
-                        .graphicsLayer { alpha = 0.34f }
+                    modifier = blurModifier
                 )
             }
         }
@@ -337,6 +352,14 @@ fun NowPlayingScreen(
                             }
                         )
                         DropdownMenuItem(
+                            text = { Text(if (isFullBleedMode) "Standard Artwork Card" else "Full-Bleed Artwork") },
+                            leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onToggleFullBleed()
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Settings") },
                             leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
                             onClick = {
@@ -360,6 +383,7 @@ fun NowPlayingScreen(
                         track = track,
                         playbackState = playbackState,
                         palette = palette,
+                        isFullBleedMode = isFullBleedMode,
                         showQualityBadge = showQualityBadge,
                         showSongDnaBadge = showSongDnaBadge,
                         onToggleLike = { onToggleLike(track) },
@@ -475,6 +499,7 @@ private fun BitChordPlayerMainPage(
     track: MediaTrack,
     playbackState: PlaybackUiState,
     palette: ArtworkPaletteColors,
+    isFullBleedMode: Boolean,
     showQualityBadge: Boolean,
     showSongDnaBadge: Boolean,
     onToggleLike: () -> Unit,
@@ -488,7 +513,7 @@ private fun BitChordPlayerMainPage(
 ) {
     // Spring-scaled rounded album artwork (0.88f paused -> 1.0f playing)
     val artScale by animateFloatAsState(
-        targetValue = if (playbackState.isPlaying) 1.0f else 0.88f,
+        targetValue = if (playbackState.isPlaying || isFullBleedMode) 1.0f else 0.88f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
@@ -499,23 +524,23 @@ private fun BitChordPlayerMainPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = if (isFullBleedMode) 12.dp else 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly
     ) {
-        // Large Hero Rounded Artwork (20.dp corner radius + spring scale)
+        // Large Hero Rounded Artwork (20.dp corner radius + spring scale, or edge-to-edge Full-Bleed)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
-                .padding(vertical = 8.dp),
+                .padding(vertical = if (isFullBleedMode) 4.dp else 8.dp),
             contentAlignment = Alignment.Center
         ) {
-            val artShape = RoundedCornerShape(20.dp)
+            val artShape = RoundedCornerShape(if (isFullBleedMode) 12.dp else 20.dp)
             val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.90f)
+                    .fillMaxWidth(if (isFullBleedMode) 1.0f else 0.90f)
                     .aspectRatio(1f)
                     .graphicsLayer {
                         scaleX = artScale

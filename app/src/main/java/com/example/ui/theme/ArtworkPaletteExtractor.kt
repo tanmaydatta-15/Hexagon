@@ -1,3 +1,9 @@
+/*
+ * Zero Play — Unified Android Media Suite
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Dynamic artwork palette extraction inspired by BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.example.ui.theme
 
 import android.content.Context
@@ -18,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.ColorUtils
+import androidx.palette.graphics.Palette
 import coil.Coil
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -67,8 +74,8 @@ private object ArtworkPaletteCache {
 }
 
 /**
- * Extracts vibrant and dominant swatches from the active track's artwork asynchronously on
- * [Dispatchers.Default] and smoothly animates color transitions across Now Playing & Mini-Player.
+ * Extracts vibrantSwatch and dominantSwatch asynchronously via Coil + AndroidX Palette
+ * on [Dispatchers.Default] with smooth 450ms [animateColorAsState] transitions.
  */
 @Composable
 fun rememberArtworkPalette(
@@ -136,17 +143,65 @@ private suspend fun extractPaletteForArtwork(
     artworkResId: Int?,
     fallbackAccent: Color
 ): ArtworkPaletteColors = withContext(Dispatchers.Default) {
-    val bitmap = loadTinyBitmap(context, artworkUri, artworkResId)
+    val bitmap = loadPaletteBitmap(context, artworkUri, artworkResId)
         ?: return@withContext ArtworkPaletteColors.default(fallbackAccent)
 
     try {
-        computePaletteFromBitmap(bitmap, fallbackAccent)
+        val palette = Palette.from(bitmap)
+            .maximumColorCount(16)
+            .resizeBitmapArea(64 * 64)
+            .generate()
+
+        val rawVibrant = palette.vibrantSwatch?.rgb
+            ?: palette.lightVibrantSwatch?.rgb
+            ?: palette.mutedSwatch?.rgb
+        val rawDominant = palette.dominantSwatch?.rgb
+            ?: palette.darkVibrantSwatch?.rgb
+            ?: palette.darkMutedSwatch?.rgb
+
+        val hsl = FloatArray(3)
+        val chosenVibrant = if (rawVibrant != null) {
+            ColorUtils.colorToHSL(rawVibrant, hsl)
+            hsl[1] = hsl[1].coerceIn(0.42f, 0.92f)
+            hsl[2] = hsl[2].coerceIn(0.46f, 0.66f)
+            Color(ColorUtils.HSLToColor(hsl))
+        } else {
+            fallbackAccent
+        }
+
+        val chosenDominant = if (rawDominant != null) {
+            ColorUtils.colorToHSL(rawDominant, hsl)
+            hsl[1] = hsl[1].coerceIn(0.24f, 0.72f)
+            hsl[2] = hsl[2].coerceIn(0.14f, 0.28f)
+            Color(ColorUtils.HSLToColor(hsl))
+        } else {
+            ArtworkPaletteColors.default(fallbackAccent).dominant
+        }
+
+        val deepBackdrop = if (rawDominant != null) {
+            ColorUtils.colorToHSL(rawDominant, hsl)
+            hsl[1] = hsl[1].coerceIn(0.18f, 0.58f)
+            hsl[2] = hsl[2].coerceIn(0.05f, 0.11f)
+            Color(ColorUtils.HSLToColor(hsl))
+        } else {
+            Color(0xFF0A0A0E)
+        }
+
+        val onAccent = if (chosenVibrant.luminance() > 0.52f) Color(0xFF101014) else Color.White
+
+        ArtworkPaletteColors(
+            vibrant = chosenVibrant,
+            dominant = chosenDominant,
+            deepBackdrop = deepBackdrop,
+            surfaceTint = chosenVibrant.copy(alpha = 0.18f),
+            onAccent = onAccent
+        )
     } catch (_: Throwable) {
         ArtworkPaletteColors.default(fallbackAccent)
     }
 }
 
-private suspend fun loadTinyBitmap(
+private suspend fun loadPaletteBitmap(
     context: Context,
     artworkUri: String?,
     artworkResId: Int?
@@ -154,7 +209,7 @@ private suspend fun loadTinyBitmap(
     if (!artworkUri.isNullOrBlank()) {
         val request = ImageRequest.Builder(context)
             .data(artworkUri)
-            .size(32, 32)
+            .size(96, 96)
             .allowHardware(false)
             .build()
         val result = runCatching { Coil.imageLoader(context).execute(request) }.getOrNull()
@@ -165,7 +220,7 @@ private suspend fun loadTinyBitmap(
     }
     if (artworkResId != null && artworkResId != 0) {
         val opts = BitmapFactory.Options().apply {
-            inSampleSize = 8
+            inSampleSize = 4
             inPreferredConfig = Bitmap.Config.RGB_565
         }
         return runCatching {
@@ -173,118 +228,4 @@ private suspend fun loadTinyBitmap(
         }.getOrNull()
     }
     return null
-}
-
-private fun computePaletteFromBitmap(
-    source: Bitmap,
-    fallbackAccent: Color
-): ArtworkPaletteColors {
-    val w = source.width.coerceAtLeast(1)
-    val h = source.height.coerceAtLeast(1)
-    val scaled = if (w > 28 || h > 28) {
-        Bitmap.createScaledBitmap(source, 24, 24, true)
-    } else {
-        source
-    }
-
-    val pixels = IntArray(scaled.width * scaled.height)
-    scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
-
-    // Quantize into 12x12x12 color buckets to find dominant and vibrant swatches cleanly
-    val bucketCounts = HashMap<Int, Int>(128)
-    val bucketR = HashMap<Int, Long>(128)
-    val bucketG = HashMap<Int, Long>(128)
-    val bucketB = HashMap<Int, Long>(128)
-
-    for (pixel in pixels) {
-        val alpha = (pixel ushr 24) and 0xFF
-        if (alpha < 128) continue
-        val r = (pixel ushr 16) and 0xFF
-        val g = (pixel ushr 8) and 0xFF
-        val b = pixel and 0xFF
-        val key = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (b shr 4)
-        bucketCounts[key] = (bucketCounts[key] ?: 0) + 1
-        bucketR[key] = (bucketR[key] ?: 0L) + r
-        bucketG[key] = (bucketG[key] ?: 0L) + g
-        bucketB[key] = (bucketB[key] ?: 0L) + b
-    }
-
-    if (scaled !== source && !scaled.isRecycled) {
-        scaled.recycle()
-    }
-
-    if (bucketCounts.isEmpty()) {
-        return ArtworkPaletteColors.default(fallbackAccent)
-    }
-
-    var bestDominantColor = 0
-    var bestDominantScore = -1f
-    var bestVibrantColor = 0
-    var bestVibrantScore = -1f
-    val hsl = FloatArray(3)
-    val totalPixels = pixels.size.coerceAtLeast(1).toFloat()
-
-    for ((key, count) in bucketCounts) {
-        val avgR = (bucketR[key]!! / count).toInt().coerceIn(0, 255)
-        val avgG = (bucketG[key]!! / count).toInt().coerceIn(0, 255)
-        val avgB = (bucketB[key]!! / count).toInt().coerceIn(0, 255)
-        val argb = (0xFF shl 24) or (avgR shl 16) or (avgG shl 8) or avgB
-        ColorUtils.colorToHSL(argb, hsl)
-        val sat = hsl[1]
-        val lum = hsl[2]
-        val population = count / totalPixels
-
-        // Dominant prefers high population without pure black/white extremes
-        val lumPenalty = if (lum < 0.06f || lum > 0.94f) 0.25f else 1f
-        val domScore = population * lumPenalty * (0.65f + sat * 0.55f)
-        if (domScore > bestDominantScore) {
-            bestDominantScore = domScore
-            bestDominantColor = argb
-        }
-
-        // Vibrant favors rich mid-luminance saturated colors
-        val lumFitness = 1f - kotlin.math.abs(lum - 0.52f) * 1.4f
-        val vibScore = (sat * 1.6f) * lumFitness.coerceAtLeast(0.1f) * (0.35f + population * 2.2f)
-        if (sat >= 0.22f && vibScore > bestVibrantScore) {
-            bestVibrantScore = vibScore
-            bestVibrantColor = argb
-        }
-    }
-
-    val chosenVibrant = if (bestVibrantScore > 0f) {
-        ColorUtils.colorToHSL(bestVibrantColor, hsl)
-        hsl[1] = hsl[1].coerceIn(0.45f, 0.92f)
-        hsl[2] = hsl[2].coerceIn(0.46f, 0.66f)
-        Color(ColorUtils.HSLToColor(hsl))
-    } else {
-        fallbackAccent
-    }
-
-    val chosenDominant = if (bestDominantScore > 0f) {
-        ColorUtils.colorToHSL(bestDominantColor, hsl)
-        hsl[1] = hsl[1].coerceIn(0.24f, 0.72f)
-        hsl[2] = hsl[2].coerceIn(0.14f, 0.28f)
-        Color(ColorUtils.HSLToColor(hsl))
-    } else {
-        ArtworkPaletteColors.default(fallbackAccent).dominant
-    }
-
-    val deepBackdrop = if (bestDominantScore > 0f) {
-        ColorUtils.colorToHSL(bestDominantColor, hsl)
-        hsl[1] = hsl[1].coerceIn(0.18f, 0.58f)
-        hsl[2] = hsl[2].coerceIn(0.05f, 0.11f)
-        Color(ColorUtils.HSLToColor(hsl))
-    } else {
-        Color(0xFF0A0A0E)
-    }
-
-    val onAccent = if (chosenVibrant.luminance() > 0.52f) Color(0xFF101014) else Color.White
-
-    return ArtworkPaletteColors(
-        vibrant = chosenVibrant,
-        dominant = chosenDominant,
-        deepBackdrop = deepBackdrop,
-        surfaceTint = chosenVibrant.copy(alpha = 0.18f),
-        onAccent = onAccent
-    )
 }

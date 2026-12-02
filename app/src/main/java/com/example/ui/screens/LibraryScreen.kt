@@ -422,27 +422,14 @@ fun LibraryScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 92.dp)
         ) {
-            // BitChord Library Header
+            // Clean BitChord-style Library Header: bold left-aligned title + circular top-right glass action pills
             item(key = "library_header", contentType = "header") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BitChordGlassIconPill(
-                        icon = Icons.Rounded.Menu,
-                        contentDescription = "Open navigation menu",
-                        onClick = onOpenDrawer,
-                        modifier = Modifier.testTag("library_drawer_btn")
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    ZeroPlayBrandBadge(
-                        size = 36.dp,
-                        onClick = onLogoClick,
-                        modifier = Modifier.testTag("library_logo_btn")
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = stringResource(R.string.library_title),
                         style = MaterialTheme.typography.displaySmall,
@@ -450,19 +437,23 @@ fun LibraryScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.weight(1f)
                     )
-                    BitChordGlassIconPill(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = "Rescan local media",
-                        onClick = onRescanMedia,
-                        modifier = Modifier.testTag("library_rescan_btn")
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    BitChordGlassIconPill(
-                        icon = Icons.Rounded.Settings,
-                        contentDescription = stringResource(R.string.action_settings),
-                        onClick = onOpenSettings,
-                        modifier = Modifier.testTag("library_settings_btn")
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BitChordGlassIconPill(
+                            icon = Icons.Rounded.Refresh,
+                            contentDescription = "Rescan local media",
+                            onClick = onRescanMedia,
+                            modifier = Modifier.testTag("library_rescan_btn")
+                        )
+                        BitChordGlassIconPill(
+                            icon = Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.action_settings),
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("library_settings_btn")
+                        )
+                    }
                 }
             }
 

@@ -95,29 +95,14 @@ fun SearchScreen(
             .testTag("search_screen"),
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
-        // Large BitChord Search Header
+        // Clean BitChord-style Search Header: bold left-aligned title + circular Paste URL glass pill
         item(key = "search_header", contentType = "header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (onOpenDrawer != null) {
-                    BitChordGlassIconPill(
-                        icon = Icons.Rounded.Menu,
-                        contentDescription = "Open navigation menu",
-                        onClick = onOpenDrawer,
-                        modifier = Modifier.testTag("search_drawer_menu_btn")
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                ZeroPlayBrandBadge(
-                    size = 34.dp,
-                    onClick = onLogoClick,
-                    modifier = Modifier.testTag("search_zero_play_logo")
-                )
-                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = stringResource(R.string.nav_search),
                     style = MaterialTheme.typography.displaySmall,
@@ -144,7 +129,7 @@ fun SearchScreen(
                         .testTag("search_paste_url_pill")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {

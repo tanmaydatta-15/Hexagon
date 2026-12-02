@@ -149,6 +149,7 @@ data class EchoSettings(
     val showMiniProgressBar: Boolean = true,
     val fullBleedPlayer: Boolean = false,
     val playerBlurBackground: Boolean = true,
+    val reduceDynamicBlur: Boolean = false,
     val showQualityBadge: Boolean = true,
     val showSongDnaBadge: Boolean = true,
 

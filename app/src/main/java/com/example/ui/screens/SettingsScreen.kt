@@ -1,3 +1,9 @@
+/*
+ * Zero Play — Unified Android Media Suite
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Grouped settings architecture adapted with inspiration from BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
@@ -23,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Contrast
@@ -73,7 +80,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,8 +101,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.EchoSettings
-import com.example.data.local.ThemeModePref
 import com.example.ui.EchoViewModel
+import com.example.ui.components.BitChordGlassIconPill
 
 private enum class SettingsCategory(val label: String) {
     ALL("All"),
@@ -145,18 +151,16 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
+                    BitChordGlassIconPill(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
                         onClick = onBack,
                         modifier = Modifier.testTag("settings_back_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = "Settings",
                         style = MaterialTheme.typography.headlineMedium,
@@ -247,21 +251,16 @@ fun SettingsScreen(
             if (showSection(SettingsCategory.APPEARANCE)) {
                 item { SettingsSectionHeader("APPEARANCE & PLAYER UI") }
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                    SettingsCardGroup {
                         ThemeModeCardRow(
                             index = 0,
-                            total = 8,
+                            total = 9,
                             selectedMode = settings.themeMode,
                             onSelectMode = viewModel::setThemeMode
                         )
                         SettingsSwitchRow(
                             index = 1,
-                            total = 8,
+                            total = 9,
                             icon = Icons.Rounded.Contrast,
                             title = "Pure Black AMOLED Dark",
                             subtitle = "True #000000 canvas when dark mode is active",
@@ -271,7 +270,7 @@ fun SettingsScreen(
                         )
                         SettingsSwitchRow(
                             index = 2,
-                            total = 8,
+                            total = 9,
                             icon = Icons.Rounded.Palette,
                             title = "Material You Dynamic Color",
                             subtitle = "Adapt surfaces to wallpaper color palette",
@@ -281,7 +280,7 @@ fun SettingsScreen(
                         )
                         SettingsSwitchRow(
                             index = 3,
-                            total = 8,
+                            total = 9,
                             icon = Icons.Rounded.LinearScale,
                             title = "Mini-Player Progress Bar",
                             subtitle = "Show thin playback progress indicator at bottom of mini player",
@@ -291,7 +290,7 @@ fun SettingsScreen(
                         )
                         SettingsSwitchRow(
                             index = 4,
-                            total = 8,
+                            total = 9,
                             icon = Icons.Rounded.OpenInFull,
                             title = "Full-Bleed Player Artwork",
                             subtitle = "Edge-to-edge album cover in Now Playing",
@@ -301,7 +300,7 @@ fun SettingsScreen(
                         )
                         SettingsSwitchRow(
                             index = 5,
-                            total = 8,
+                            total = 9,
                             icon = Icons.Rounded.BlurOn,
                             title = "Blurred Artwork Backdrop",
                             subtitle = "Ambient 60dp blurred cover art behind player controls",
@@ -311,7 +310,17 @@ fun SettingsScreen(
                         )
                         SettingsSwitchRow(
                             index = 6,
-                            total = 8,
+                            total = 9,
+                            icon = Icons.Rounded.BlurOff,
+                            title = "Reduce Dynamic Blur (High Performance)",
+                            subtitle = "Use clean opaque surfaces & disable RenderEffect blur for lower GPU use",
+                            checked = settings.reduceDynamicBlur,
+                            onCheckedChange = viewModel::setReduceDynamicBlur,
+                            testTag = "setting_reduce_blur"
+                        )
+                        SettingsSwitchRow(
+                            index = 7,
+                            total = 9,
                             icon = Icons.Rounded.Verified,
                             title = "Show Format Quality Badge",
                             subtitle = "Display FLAC / WAV / M4A / MP4 pill in Now Playing",
@@ -320,8 +329,8 @@ fun SettingsScreen(
                             testTag = "setting_quality_badge"
                         )
                         SettingsSwitchRow(
-                            index = 7,
-                            total = 8,
+                            index = 8,
+                            total = 9,
                             icon = Icons.Rounded.AutoAwesome,
                             title = "Show Song DNA Pill",
                             subtitle = "Show interactive audio telemetry sheet button",
@@ -337,12 +346,7 @@ fun SettingsScreen(
             if (showSection(SettingsCategory.PLAYBACK)) {
                 item { SettingsSectionHeader("AUDIO ENGINE, LYRICS & CONTENT") }
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                    SettingsCardGroup {
                         SettingsClickRow(
                             index = 0,
                             total = 15,
@@ -500,12 +504,7 @@ fun SettingsScreen(
             if (showSection(SettingsCategory.SEAL)) {
                 item { SettingsSectionHeader("MEDIA DOWNLOADER") }
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                    SettingsCardGroup {
                         SettingsClickRow(
                             index = 0,
                             total = 18,
@@ -687,12 +686,7 @@ fun SettingsScreen(
             if (showSection(SettingsCategory.VIDEO)) {
                 item { SettingsSectionHeader("VIDEO COMPRESSOR") }
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                    SettingsCardGroup {
                         SettingsClickRow(
                             index = 0,
                             total = 7,
@@ -767,12 +761,7 @@ fun SettingsScreen(
             if (showSection(SettingsCategory.PHOTO)) {
                 item { SettingsSectionHeader("PHOTO COMPRESSOR") }
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                    SettingsCardGroup {
                         SettingsClickRow(
                             index = 0,
                             total = 6,
@@ -837,12 +826,7 @@ fun SettingsScreen(
             if (showSection(SettingsCategory.STORAGE)) {
                 item { SettingsSectionHeader("STORAGE, LIBRARY & MAINTENANCE") }
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                    SettingsCardGroup {
                         SettingsSwitchRow(
                             index = 0,
                             total = 7,
@@ -917,12 +901,7 @@ fun SettingsScreen(
             // DIAGNOSTICS, UPDATES & ABOUT
             item { SettingsSectionHeader("DIAGNOSTICS, UPDATES & ABOUT") }
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                SettingsCardGroup {
                     SettingsClickRow(
                         index = 0,
                         total = 3,

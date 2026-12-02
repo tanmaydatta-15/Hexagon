@@ -626,6 +626,10 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { preferences.setPlayerBlurBackground(v) }
     }
 
+    fun setReduceDynamicBlur(v: Boolean) {
+        viewModelScope.launch { preferences.setReduceDynamicBlur(v) }
+    }
+
     fun setShowQualityBadge(v: Boolean) {
         viewModelScope.launch { preferences.setShowQualityBadge(v) }
     }
@@ -947,6 +951,17 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             current.copy(
                 preset = EqualizerPreset.CUSTOM,
                 bandLevelsDb = updated
+            )
+        }
+    }
+
+    fun setEqAllBands(bands: List<Float>) {
+        val normalized = EqualizerSpec.normalizeBands(bands)
+        updateEqualizerState { current ->
+            current.copy(
+                enabled = true,
+                preset = EqualizerPreset.CUSTOM,
+                bandLevelsDb = normalized
             )
         }
     }

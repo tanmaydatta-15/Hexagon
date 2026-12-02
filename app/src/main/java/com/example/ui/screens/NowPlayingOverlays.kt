@@ -1,6 +1,17 @@
+/*
+ * Zero Play — Unified Android Media Suite
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Synced blurred lyrics animation & queue UI inspired by BitChord (kushagrasinghx/BitChord, GPL-3.0)
+ * and upstream lyrics motion concepts by binimum.
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.example.ui.screens
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -61,8 +72,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.ui.theme.LocalReduceDynamicBlur
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -280,6 +295,8 @@ fun BitChordLyricsPage(
 
                 activeResult != null && activeResult.isSynced && activeResult.lines.isNotEmpty() -> {
                     val lines = activeResult.lines
+                    val reduceBlur = LocalReduceDynamicBlur.current
+                    val blurInactiveLines = !reduceBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     val activeIndex = remember(effectivePosMs, lines) {
                         var idx = 0
                         for (i in lines.indices) {
@@ -308,15 +325,40 @@ fun BitChordLyricsPage(
                             val distance = kotlin.math.abs(idx - activeIndex)
                             val targetAlpha = when {
                                 isCurrent -> 1f
-                                distance == 1 -> 0.56f
-                                distance == 2 -> 0.38f
-                                else -> 0.24f
+                                distance == 1 -> 0.52f
+                                distance == 2 -> 0.34f
+                                else -> 0.22f
                             }
                             val textColor by animateColorAsState(
                                 targetValue = if (isCurrent) Color.White else Color.White.copy(alpha = targetAlpha),
-                                animationSpec = tween(220),
+                                animationSpec = tween(240),
                                 label = "lyric_color_$idx"
                             )
+                            val lineScale by animateFloatAsState(
+                                targetValue = if (isCurrent) 1.0f else 0.94f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                label = "lyric_scale_$idx"
+                            )
+                            val lineModifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = lineScale
+                                    scaleY = lineScale
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                }
+                                .then(
+                                    if (!isCurrent && blurInactiveLines) {
+                                        Modifier.blur(if (distance >= 2) 2.5.dp else 1.5.dp)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSeekTo(line.timeMs) }
+                                .padding(vertical = 4.dp)
 
                             if (isCurrent && wordByWordLyrics) {
                                 val nextTime = lines.getOrNull(idx + 1)?.timeMs ?: (line.timeMs + 4000L)
@@ -343,11 +385,7 @@ fun BitChordLyricsPage(
                                         fontSize = 24.sp,
                                         lineHeight = 32.sp
                                     ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { onSeekTo(line.timeMs) }
-                                        .padding(vertical = 4.dp)
+                                    modifier = lineModifier
                                 )
                             } else {
                                 Text(
@@ -359,11 +397,7 @@ fun BitChordLyricsPage(
                                     },
                                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                                     color = textColor,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { onSeekTo(line.timeMs) }
-                                        .padding(vertical = 4.dp)
+                                    modifier = lineModifier
                                 )
                             }
                         }

@@ -105,12 +105,16 @@ private enum class AboutModalType(val title: String, val body: String) {
         body = "Enjoying Zero Play's audio, video, and converter toolkit? Share it with friends who love clean ad-free media playback."
     ),
     LICENSES(
-        title = "Open Source Licences",
-        body = "• TeamNewPipe / NewPipeExtractor (GPL-3.0)\n" +
+        title = "Open Source Licences & Acknowledgements",
+        body = "Zero Play is licensed under the GNU General Public License v3.0 (GPL-3.0) and stands on the shoulders of these open-source projects:\n\n" +
+            "• BitChord (kushagrasinghx/BitChord, GPL-3.0) — UI architecture, floating glass pill navigation, Replay stats, 2D Tone Pad equalizer & lyrics inspiration (including upstream lyrics motion credit to binimum)\n" +
+            "• Seal (JunkFood02/Seal, GPL-3.0) & YTDLnis (deniscerri/ytdlnis, GPL-3.0) — Media downloader configuration & yt-dlp / FFmpegKit workflow inspiration\n" +
+            "• OuterTune / Metrolist (GPL-3.0) — Audio queue management & multi-source lyrics provider concepts\n" +
+            "• NextPlayer (anilbeesetti/nextplayer, GPL-3.0) & Media3 NextLib — Video player gesture controls & dav1d software decoding diagnostics\n" +
+            "• TeamNewPipe / NewPipeExtractor (GPL-3.0)\n" +
             "• youtubedl-android / yt-dlp (GPL-3.0 / Unlicense)\n" +
             "• FFmpegKit full-gpl (GPL-3.0: libsvtav1, libaom-av1, libdav1d, libopus, libmp3lame, libx264, libx265, Matroska)\n" +
-            "• AndroidX Media3, ExoPlayer, Transformer & AV1 Decoder (Apache 2.0)\n" +
-            "• Jetpack Compose, Material 3, WorkManager, Room & DataStore (Apache 2.0)\n" +
+            "• AndroidX Media3, ExoPlayer, Transformer, Palette, Room, DataStore, WorkManager & Jetpack Compose (Apache 2.0)\n" +
             "• OkHttp & Coil Image Loading (Apache 2.0)"
     )
 }
@@ -164,23 +168,20 @@ fun AboutScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Top Bar
+            // Top Bar with Circular Glass Back Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
+                com.example.ui.components.BitChordGlassIconPill(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
                     onClick = onBack,
                     modifier = Modifier.testTag("about_back_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
+                )
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "About",
                     style = MaterialTheme.typography.titleLarge,

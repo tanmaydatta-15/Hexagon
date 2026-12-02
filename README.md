@@ -132,15 +132,25 @@ Automated builds are also configured in [`.github/workflows/release-apk.yml`](.g
 
 ## Core Stack & Acknowledgements
 
-Zero Play is built with modern open-source Android libraries:
+Zero Play is licensed under **GPL-3.0** and is built with modern open-source Android libraries:
 
 | Technology | Role |
 | :--- | :--- |
-| **Jetpack Compose & Material 3** | Declarative UI, adaptive layouts, and Material 3 Expressive styling |
-| **AndroidX Media3** | `ExoPlayer`, `MediaSessionService`, and `Transformer` video compression |
-| **Room & Jetpack DataStore** | Local library persistence, playlists, conversion logs, and preferences |
-| **Coil Compose** | Fast asynchronous artwork and thumbnail loading |
+| **Jetpack Compose & Material 3** | Declarative UI, adaptive layouts, floating glass pills, and Material 3 Expressive styling |
+| **AndroidX Media3 & NextLib** | `ExoPlayer`, `MediaSessionService`, `Transformer` video compression, and `dav1d` AV1 software decoding |
+| **Room & Jetpack DataStore** | Local library persistence, custom playlists, Replay listening history, conversion logs, and preferences |
+| **Coil Compose & AndroidX Palette** | Fast asynchronous artwork loading and dynamic `vibrantSwatch` / `dominantSwatch` extraction |
+| **NewPipeExtractor, yt-dlp & FFmpegKit** | Hybrid stream resolution, remuxing, and next-gen AVIF / JXL / IAMF / Opus / FLAC / AV1 encoding |
 | **Kotlin Coroutines & Flow** | Reactive state management and background media processing |
+
+### Open-Source Inspiration & GPL-3.0 Attributions
+
+Zero Play gratefully acknowledges the following open-source Android projects:
+
+- **[BitChord](https://github.com/kushagrasinghx/BitChord)** (`kushagrasinghx/BitChord`, GPL-3.0) — Inspiration for UI architecture, detached floating frosted-glass pill navigation, stacked mini-player, Replay stats pager, 2D Tone Pad equalizer, and synced blurred lyrics (including upstream lyrics animation credit to **binimum**).
+- **[Seal](https://github.com/JunkFood02/Seal)** (`JunkFood02/Seal`, GPL-3.0) & **[YTDLnis](https://github.com/deniscerri/ytdlnis)** (`deniscerri/ytdlnis`, GPL-3.0) — Inspiration for media downloader configuration flows and `yt-dlp` / `FFmpegKit` pipelines.
+- **OuterTune / Metrolist** (GPL-3.0) — Inspiration for audio queue management and multi-source (`LrcLib` / `Genius` / Embedded) lyrics provider concepts.
+- **[NextPlayer](https://github.com/anilbeesetti/nextplayer)** (`anilbeesetti/nextplayer`, GPL-3.0) & **Media3 NextLib** — Video player gesture controls and `dav1d` software decoding diagnostics.
 
 ---
 

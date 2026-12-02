@@ -1,3 +1,9 @@
+/*
+ * Zero Play — Unified Android Media Suite
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Floating pill navigation & glass layout inspired by BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.example.ui
 
 import android.Manifest
@@ -114,6 +120,7 @@ import com.example.ui.sheets.PhotoConverterSheet
 import com.example.ui.sheets.PlaylistEditorSheet
 import com.example.ui.sheets.SongInfoBottomSheet
 import com.example.ui.sheets.VideoCompressorSheet
+import com.example.ui.theme.LocalReduceDynamicBlur
 import com.example.ui.theme.glassBorderColor
 import com.example.ui.theme.glassSurfaceColor
 import com.example.ui.theme.rememberArtworkPalette
@@ -602,6 +609,7 @@ fun EchoMusicApp(
                     onToggleMaster = viewModel::setEqEnabled,
                     onSelectPreset = viewModel::selectEqPreset,
                     onChangeBandDb = viewModel::setEqBandDb,
+                    onApplyTonePadBands = viewModel::setEqAllBands,
                     onToggleBassBoost = viewModel::setEqBassBoostEnabled,
                     onChangeBassBoostStrength = viewModel::setEqBassBoostStrength,
                     onToggleVirtualizer = viewModel::setEqVirtualizerEnabled,
@@ -913,7 +921,7 @@ private fun ExpandedPlayerOverlayHost(
 }
 
 /**
- * BitChord translucent liquid-glass 4-tab floating pill navigation bar (Home, Explore, Library, Search).
+ * Detached translucent liquid-glass 4-tab floating pill navigation bar (Home, Explore, Library, Search).
  */
 @Composable
 private fun EchoFloatingPillNavBar(
@@ -921,17 +929,18 @@ private fun EchoFloatingPillNavBar(
     onSelectTab: (EchoTab) -> Unit
 ) {
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val reduceBlur = LocalReduceDynamicBlur.current
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .widthIn(max = 396.dp)
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .widthIn(max = 408.dp)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.glassSurfaceColor(0.84f),
+        color = MaterialTheme.colorScheme.glassSurfaceColor(alpha = 0.80f, reduceBlur = reduceBlur),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
         tonalElevation = if (isLight) 0.dp else 6.dp,
-        shadowElevation = if (isLight) 12.dp else 14.dp
+        shadowElevation = if (reduceBlur) 4.dp else if (isLight) 12.dp else 14.dp
     ) {
         Row(
             modifier = Modifier

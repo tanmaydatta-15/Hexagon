@@ -156,7 +156,7 @@ fun EchoNavigationDrawerSheet(
             )
 
             NavigationDrawerItem(
-                label = { Text("Listening stats") },
+                label = { Text("Replay") },
                 icon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
                 selected = activeDestination == DrawerDestination.LISTENING_STATS,
                 onClick = { onSelectDestination(DrawerDestination.LISTENING_STATS) },

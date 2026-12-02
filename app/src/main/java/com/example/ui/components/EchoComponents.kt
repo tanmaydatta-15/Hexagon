@@ -81,7 +81,7 @@ import com.example.data.model.MediaSource
 import com.example.data.model.MediaTrack
 import com.example.data.model.MediaType
 import com.example.playback.PlaybackUiState
-import com.example.ui.EchoTopSheetType
+import com.example.ui.theme.LocalReduceDynamicBlur
 import com.example.ui.theme.ZeroPlayBrandCoral
 import com.example.ui.theme.ZeroPlayBrandCoralEnd
 import java.util.Locale
@@ -157,6 +157,7 @@ fun BitChordGlassIconPill(
     modifier: Modifier = Modifier
 ) {
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val reduceBlur = LocalReduceDynamicBlur.current
     Box(
         modifier = modifier.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
@@ -164,9 +165,9 @@ fun BitChordGlassIconPill(
         Surface(
             shape = CircleShape,
             color = if (isLight) {
-                MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.90f)
+                MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (reduceBlur) 0.98f else 0.90f)
             } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (reduceBlur) 0.94f else 0.72f)
             },
             border = BorderStroke(
                 width = 1.dp,
@@ -238,63 +239,6 @@ fun groupedCardShape(index: Int, totalCount: Int): Shape {
             bottomEnd = 20.dp
         )
         else -> RoundedCornerShape(4.dp)
-    }
-}
-
-@Composable
-fun EchoTopBar(
-    title: String,
-    onActionClick: (EchoTopSheetType) -> Unit = {},
-    onLogoClick: () -> Unit = {},
-    onMenuClick: (() -> Unit)? = null,
-    showActions: Boolean = true,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (onMenuClick != null) {
-            BitChordGlassIconPill(
-                icon = Icons.Rounded.Menu,
-                contentDescription = "Open navigation menu",
-                onClick = onMenuClick,
-                modifier = Modifier.testTag("topbar_drawer_menu_btn")
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        ZeroPlayBrandBadge(
-            size = 34.dp,
-            onClick = onLogoClick,
-            modifier = Modifier.testTag("topbar_zero_play_logo")
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (showActions) {
-            BitChordGlassIconPill(
-                icon = Icons.Rounded.Download,
-                contentDescription = stringResource(R.string.action_download),
-                onClick = { onActionClick(EchoTopSheetType.DOWNLOAD) },
-                modifier = Modifier.testTag("topbar_download_btn")
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            BitChordGlassIconPill(
-                icon = Icons.Rounded.History,
-                contentDescription = stringResource(R.string.action_history),
-                onClick = { onActionClick(EchoTopSheetType.HISTORY) },
-                modifier = Modifier.testTag("topbar_history_btn")
-            )
-        }
     }
 }
 
@@ -760,17 +704,18 @@ fun EchoMiniPlayerBar(
     } else 0f
 
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val pillShape = RoundedCornerShape(24.dp)
+    val reduceBlur = LocalReduceDynamicBlur.current
+    val pillShape = RoundedCornerShape(28.dp)
     val baseGlass = if (isLight) {
-        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f)
+        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (reduceBlur) 0.98f else 0.94f)
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f)
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (reduceBlur) 0.96f else 0.82f)
     }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(pillShape)
             .clickable(onClick = onExpand)
             .testTag("mini_player_bar"),
@@ -785,7 +730,7 @@ fun EchoMiniPlayerBar(
             }
         ),
         tonalElevation = if (isLight) 0.dp else 6.dp,
-        shadowElevation = if (isLight) 10.dp else 14.dp
+        shadowElevation = if (reduceBlur) 4.dp else if (isLight) 10.dp else 14.dp
     ) {
         Box(
             modifier = Modifier
@@ -805,9 +750,9 @@ fun EchoMiniPlayerBar(
                         .fillMaxWidth()
                         .padding(
                             start = 10.dp,
-                            end = 4.dp,
-                            top = 8.dp,
-                            bottom = if (showProgressBar) 6.dp else 8.dp
+                            end = 6.dp,
+                            top = 7.dp,
+                            bottom = if (showProgressBar) 5.dp else 7.dp
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -815,13 +760,13 @@ fun EchoMiniPlayerBar(
                         TrackArtwork(
                             track = track,
                             cornerRadius = 12.dp,
-                            decodeSizePx = 144,
-                            modifier = Modifier.size(44.dp)
+                            decodeSizePx = 128,
+                            modifier = Modifier.size(40.dp)
                         )
                         if (playbackState.isBuffering && !playbackState.isPlaying) {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(40.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(Color.Black.copy(alpha = 0.48f)),
                                 contentAlignment = Alignment.Center
@@ -829,7 +774,7 @@ fun EchoMiniPlayerBar(
                                 CircularProgressIndicator(
                                     strokeWidth = 2.dp,
                                     color = Color.White,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }

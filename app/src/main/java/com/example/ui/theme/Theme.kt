@@ -1,3 +1,9 @@
+/*
+ * Zero Play — Unified Android Media Suite
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * UI glass surface & dynamic theme architecture adapted with GPL-3.0 inspiration from BitChord (kushagrasinghx/BitChord).
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.example.ui.theme
 
 import android.os.Build
@@ -10,10 +16,18 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+
+/**
+ * When true (Reduce Dynamic Blur / High Performance Mode), glass surfaces fall back cleanly
+ * to high-opacity translucent fills and expensive RenderEffect blur passes are disabled.
+ */
+val LocalReduceDynamicBlur = compositionLocalOf { false }
 
 private val EchoShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
@@ -109,19 +123,22 @@ private val EchoLightColorScheme = lightColorScheme(
 )
 
 /**
- * Liquid-glass translucent surface fill adapting to Light, Dark, and Pure Black AMOLED themes.
+ * Liquid-glass translucent surface fill adapting to Light, Dark, Pure Black AMOLED,
+ * and Reduce Dynamic Blur / High Performance Mode.
  */
-fun ColorScheme.glassSurfaceColor(alpha: Float = 0.78f): Color {
+fun ColorScheme.glassSurfaceColor(alpha: Float = 0.78f, reduceBlur: Boolean = false): Color {
     val isLight = background.luminance() > 0.5f
+    val effectiveAlpha = if (reduceBlur) (alpha + 0.16f).coerceAtMost(0.98f) else alpha
     return if (isLight) {
-        surfaceContainerLowest.copy(alpha = (alpha + 0.14f).coerceAtMost(0.95f))
+        surfaceContainerLowest.copy(alpha = (effectiveAlpha + 0.14f).coerceAtMost(0.98f))
     } else {
-        surfaceContainerHigh.copy(alpha = alpha)
+        surfaceContainer.copy(alpha = effectiveAlpha)
     }
 }
 
 /**
- * Subtle 1.dp specular hairline border for BitChord floating glass components.
+ * Subtle 1.dp specular hairline border for floating glass components
+ * (white 14% alpha in dark/AMOLED; black 8% alpha in light).
  */
 fun ColorScheme.glassBorderColor(): Color {
     val isLight = background.luminance() > 0.5f
@@ -133,6 +150,7 @@ fun EchoMusicTheme(
     darkTheme: Boolean = false,
     pureBlackAmoled: Boolean = false,
     dynamicColor: Boolean = false,
+    reduceDynamicBlur: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -154,10 +172,12 @@ fun EchoMusicTheme(
         else -> EchoLightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = EchoTypography,
-        shapes = EchoShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalReduceDynamicBlur provides reduceDynamicBlur) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = EchoTypography,
+            shapes = EchoShapes,
+            content = content
+        )
+    }
 }

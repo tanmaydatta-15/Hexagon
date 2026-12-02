@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
             EchoMusicTheme(
                 darkTheme = useDarkTheme,
                 pureBlackAmoled = settings.pureBlackAmoled,
-                dynamicColor = settings.dynamicColor
+                dynamicColor = settings.dynamicColor,
+                reduceDynamicBlur = settings.reduceDynamicBlur
             ) {
                 EchoMusicApp(
                     viewModel = echoViewModel,

@@ -36,6 +36,7 @@ class PreferencesManager(private val context: Context) {
         val SHOW_MINI_PROGRESS = booleanPreferencesKey("show_mini_progress")
         val FULL_BLEED_PLAYER = booleanPreferencesKey("full_bleed_player")
         val PLAYER_BLUR_BG = booleanPreferencesKey("player_blur_bg")
+        val REDUCE_DYNAMIC_BLUR = booleanPreferencesKey("reduce_dynamic_blur")
         val SHOW_QUALITY_BADGE = booleanPreferencesKey("show_quality_badge")
         val SHOW_SONG_DNA_BADGE = booleanPreferencesKey("show_song_dna_badge")
 
@@ -129,6 +130,7 @@ class PreferencesManager(private val context: Context) {
             showMiniProgressBar = prefs[Keys.SHOW_MINI_PROGRESS] ?: true,
             fullBleedPlayer = prefs[Keys.FULL_BLEED_PLAYER] ?: false,
             playerBlurBackground = prefs[Keys.PLAYER_BLUR_BG] ?: true,
+            reduceDynamicBlur = prefs[Keys.REDUCE_DYNAMIC_BLUR] ?: false,
             showQualityBadge = prefs[Keys.SHOW_QUALITY_BADGE] ?: true,
             showSongDnaBadge = prefs[Keys.SHOW_SONG_DNA_BADGE] ?: true,
 
@@ -217,6 +219,7 @@ class PreferencesManager(private val context: Context) {
     suspend fun setShowMiniProgressBar(v: Boolean) = edit { it[Keys.SHOW_MINI_PROGRESS] = v }
     suspend fun setFullBleedPlayer(v: Boolean) = edit { it[Keys.FULL_BLEED_PLAYER] = v }
     suspend fun setPlayerBlurBackground(v: Boolean) = edit { it[Keys.PLAYER_BLUR_BG] = v }
+    suspend fun setReduceDynamicBlur(v: Boolean) = edit { it[Keys.REDUCE_DYNAMIC_BLUR] = v }
     suspend fun setShowQualityBadge(v: Boolean) = edit { it[Keys.SHOW_QUALITY_BADGE] = v }
     suspend fun setShowSongDnaBadge(v: Boolean) = edit { it[Keys.SHOW_SONG_DNA_BADGE] = v }
 
