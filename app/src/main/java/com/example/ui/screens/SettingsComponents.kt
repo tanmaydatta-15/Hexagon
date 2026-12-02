@@ -1,12 +1,12 @@
 /*
  * Zero Play — Unified Android Media Suite
  * Copyright (C) 2025-2026 Tanmay Datta
- * Grouped settings cards with 1.dp low-alpha dividers inspired by BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Grouped monochrome settings cards, hairline dividers, and emerald switches inspired by
+ * BitChord (kushagrasinghx/BitChord, GPL-3.0).
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,44 +18,57 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.ThemeModePref
-import com.example.ui.theme.glassBorderColor
+import com.example.ui.components.BitChordSegmentedPill
+import com.example.ui.components.BitChordSwitch
+import com.example.ui.theme.bitChordDividerColor
+import com.example.ui.theme.isLightScheme
 
 @Composable
 internal fun SettingsSectionHeader(title: String) {
     Text(
-        text = title,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.secondary,
-        modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 11.sp,
+            letterSpacing = 0.9.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 18.dp, bottom = 7.dp)
+    )
+}
+
+@Composable
+internal fun SettingsCaptionText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        lineHeight = 17.sp,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 7.dp, bottom = 4.dp)
     )
 }
 
 /**
- * Continuous RoundedCornerShape(20.dp) grouped container for settings rows separated by thin 1.dp dividers.
+ * BitChord RoundedCornerShape(20.dp) grouped container: crisp #FFFFFF in Light, #1C1C1E in Dark AMOLED.
  */
 @Composable
 internal fun SettingsCardGroup(
@@ -67,8 +80,7 @@ internal fun SettingsCardGroup(
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor())
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -78,11 +90,11 @@ internal fun SettingsCardGroup(
 }
 
 @Composable
-internal fun SettingsRowDivider() {
+internal fun SettingsRowDivider(insetStart: Boolean = true) {
     HorizontalDivider(
-        thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
-        modifier = Modifier.padding(start = 50.dp, end = 14.dp)
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.bitChordDividerColor(),
+        modifier = Modifier.padding(start = if (insetStart) 52.dp else 16.dp, end = 16.dp)
     )
 }
 
@@ -93,82 +105,30 @@ internal fun ThemeModeCardRow(
     selectedMode: ThemeModePref,
     onSelectMode: (ThemeModePref) -> Unit
 ) {
+    val options = listOf(ThemeModePref.SYSTEM, ThemeModePref.LIGHT, ThemeModePref.DARK)
+    val selectedIdx = options.indexOf(selectedMode).coerceAtLeast(0)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag("setting_theme_mode")
     ) {
         Text(
-            text = "App Theme Mode",
+            text = "Theme",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
         )
-        Text(
-            text = "Switch between Light, Dark, or follow system appearance",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ThemeModePref.entries.forEach { mode ->
-                val selected = mode == selectedMode
-                val icon = when (mode) {
-                    ThemeModePref.LIGHT -> Icons.Rounded.LightMode
-                    ThemeModePref.DARK -> Icons.Rounded.DarkMode
-                    ThemeModePref.SYSTEM -> Icons.Rounded.BrightnessAuto
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .clickable { onSelectMode(mode) }
-                        .testTag("theme_mode_${mode.name.lowercase()}")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = mode.label,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = mode.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
+        BitChordSegmentedPill(
+            options = options.map { it.label },
+            selectedIndex = selectedIdx,
+            onSelect = { idx -> onSelectMode(options[idx]) },
+            testTagPrefix = "theme_mode"
+        )
     }
     if (index < total - 1) {
-        SettingsRowDivider()
+        SettingsRowDivider(insetStart = false)
     }
 }
 
@@ -188,37 +148,132 @@ internal fun SettingsSwitchRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onCheckedChange(!checked) }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 13.dp)
                 .testTag(testTag),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(21.dp)
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(15.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Switch(
+            Spacer(modifier = Modifier.width(10.dp))
+            BitChordSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+        }
+        if (index < total - 1) {
+            SettingsRowDivider()
+        }
+    }
+}
+
+@Composable
+internal fun SettingsBadgeSwitchRow(
+    index: Int,
+    total: Int,
+    icon: ImageVector,
+    title: String,
+    badgeText: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    val isLight = MaterialTheme.colorScheme.isLightScheme()
+    val badgeBg = if (checked) {
+        Color(0xFFFF9F0A).copy(alpha = if (isLight) 0.16f else 0.22f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val badgeFg = if (checked) {
+        if (isLight) Color(0xFFB25000) else Color(0xFFFFB340)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onCheckedChange(!checked) }
+                .padding(horizontal = 16.dp, vertical = 13.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(21.dp)
+            )
+            Spacer(modifier = Modifier.width(15.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = badgeBg
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.sp,
+                                letterSpacing = 0.6.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            BitChordSwitch(
                 checked = checked,
                 onCheckedChange = onCheckedChange
             )
@@ -246,40 +301,44 @@ internal fun SettingsClickRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
                 .testTag(testTag),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp)
+                tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(21.dp)
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(15.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isDestructive) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (subtitle.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (showChevron) {
+                Spacer(modifier = Modifier.width(6.dp))
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

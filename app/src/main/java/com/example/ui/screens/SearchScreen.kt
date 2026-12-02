@@ -93,7 +93,7 @@ fun SearchScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("search_screen"),
-        contentPadding = PaddingValues(bottom = 28.dp)
+        contentPadding = PaddingValues(bottom = 164.dp)
     ) {
         // Clean BitChord-style Search Header: bold left-aligned title + circular Paste URL glass pill
         item(key = "search_header", contentType = "header") {

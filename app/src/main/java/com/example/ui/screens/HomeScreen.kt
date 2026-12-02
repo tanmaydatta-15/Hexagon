@@ -1,6 +1,13 @@
+/*
+ * Zero Play — Unified Android Media Suite
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Home visual layout & Mood gradient cards inspired by BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,8 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
@@ -44,26 +49,67 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.MediaSource
 import com.example.data.model.MediaTrack
 import com.example.ui.components.BitChordGlassIconPill
 import com.example.ui.components.SectionHeaderWithPlayAll
 import com.example.ui.components.TrackArtwork
-import com.example.ui.components.ZeroPlayBrandBadge
+import com.example.ui.components.ZeroPlayWaveEmblem
 import com.example.ui.components.cleanArtistLabel
 import com.example.ui.components.groupedTrackItems
 import com.example.ui.theme.glassBorderColor
-import com.example.ui.theme.glassSurfaceColor
+import com.example.ui.theme.isLightScheme
+
+private data class HomeMoodCardSpec(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val startColor: Color,
+    val endColor: Color,
+    val accentStroke: Color
+)
+
+private val homeMoodCards = listOf(
+    HomeMoodCardSpec(
+        id = "energy",
+        title = "Energy",
+        subtitle = "High-voltage tracks to keep you moving.",
+        startColor = Color(0xFF1ED760),
+        endColor = Color(0xFF159A43),
+        accentStroke = Color(0xFFC6FF8E)
+    ),
+    HomeMoodCardSpec(
+        id = "focus",
+        title = "Focus",
+        subtitle = "Crisp local audio for deep concentration.",
+        startColor = Color(0xFF2563EB),
+        endColor = Color(0xFF1D3B8B),
+        accentStroke = Color(0xFF93C5FD)
+    ),
+    HomeMoodCardSpec(
+        id = "chill",
+        title = "Late Night",
+        subtitle = "Warm grooves from your personal vault.",
+        startColor = Color(0xFF7C3AED),
+        endColor = Color(0xFF3B0764),
+        accentStroke = Color(0xFFE9D5FF)
+    )
+)
 
 @Composable
 fun HomeScreen(
@@ -121,7 +167,6 @@ fun HomeScreen(
                 activeDownloadsCount = activeDownloadsCount,
                 hasAvailableUpdate = hasAvailableUpdate,
                 onOpenDrawer = onOpenDrawer,
-                onLogoClick = onLogoClick,
                 onOpenDownloadsQueue = onOpenDownloadsQueue,
                 onOpenAutoUpdate = onOpenAutoUpdate,
                 onOpenSettings = onOpenSettings
@@ -132,7 +177,7 @@ fun HomeScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 148.dp),
                 contentAlignment = Alignment.Center
             ) {
                 EmptyHomeWorkspaceCard(
@@ -147,28 +192,27 @@ fun HomeScreen(
             modifier = modifier
                 .fillMaxSize()
                 .testTag("home_screen"),
-            contentPadding = PaddingValues(bottom = 28.dp)
+            contentPadding = PaddingValues(bottom = 164.dp)
         ) {
             item(key = "home_header", contentType = "header") {
                 BitChordHomeHeader(
                     activeDownloadsCount = activeDownloadsCount,
                     hasAvailableUpdate = hasAvailableUpdate,
                     onOpenDrawer = onOpenDrawer,
-                    onLogoClick = onLogoClick,
                     onOpenDownloadsQueue = onOpenDownloadsQueue,
                     onOpenAutoUpdate = onOpenAutoUpdate,
                     onOpenSettings = onOpenSettings
                 )
             }
 
-            // Quick Resume 2-Column Compact BitChord Grid
+            // Quick Resume 2-Column Compact Grid
             if (quickResumeTracks.isNotEmpty()) {
                 item(key = "quick_resume_header", contentType = "section_header") {
                     Text(
-                        text = "QUICK RESUME",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "Quick Resume",
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -185,7 +229,7 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 pair.forEach { track ->
-                                    QuickResumeGlassTile(
+                                    QuickResumeCardTile(
                                         track = track,
                                         isActive = track.id == currentTrackId,
                                         onClick = { onPlayTrack(track, quickResumeTracks) },
@@ -198,15 +242,47 @@ fun HomeScreen(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
                 }
             }
 
-            // Recently Played Horizontal BitChord Carousel (16.dp rounded square cards)
+            // Mood for You Vibrant Gradient Hero Carousel (Page 27 exact design)
+            item(key = "mood_header", contentType = "section_header") {
+                Text(
+                    text = "Mood for You",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            item(key = "mood_carousel", contentType = "mood_carousel") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(homeMoodCards, key = { it.id }) { mood ->
+                        BitChordMoodHeroCard(
+                            spec = mood,
+                            onClick = {
+                                val shuffled = when (mood.id) {
+                                    "energy" -> tracks.sortedByDescending { it.playCount }.ifEmpty { tracks }
+                                    "focus" -> tracks.sortedBy { it.durationMs }.ifEmpty { tracks }
+                                    else -> tracks.reversed()
+                                }
+                                shuffled.firstOrNull()?.let { onPlayTrack(it, shuffled) }
+                            }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+
+            // Recently Played Horizontal Album-Style Carousel
             if (recentlyPlayedTracks.isNotEmpty()) {
                 item(key = "recently_played_header", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
-                        title = "RECENTLY PLAYED",
+                        title = "Recently Played",
                         onPlayAll = {
                             recentlyPlayedTracks.firstOrNull()?.let { onPlayTrack(it, recentlyPlayedTracks) }
                         }
@@ -228,15 +304,15 @@ fun HomeScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
                 }
             }
 
-            // Downloaded & Converted Section
+            // Downloaded & Converted Shelf
             if (downloadedPreview.isNotEmpty()) {
                 item(key = "header_downloads", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
-                        title = "DOWNLOADED & CONVERTED",
+                        title = "Downloaded & Converted",
                         onPlayAll = {
                             downloadedAndConverted.firstOrNull()?.let { onPlayTrack(it, downloadedAndConverted) }
                         }
@@ -255,15 +331,15 @@ fun HomeScreen(
                     onShowSongInfo = onShowSongInfo
                 )
                 item(key = "spacer_downloads", contentType = "spacer") {
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
 
-            // Device Media Section
+            // Local Device Media Shelf
             if (localPreview.isNotEmpty()) {
                 item(key = "header_device", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
-                        title = "DEVICE MEDIA",
+                        title = "Device Media",
                         onPlayAll = {
                             localTracks.firstOrNull()?.let { onPlayTrack(it, localTracks) }
                         }
@@ -286,12 +362,15 @@ fun HomeScreen(
     }
 }
 
+/**
+ * Exact Page 27 Home Header: top-left Zero Play 3-arc vector wave emblem + top-right circular pills
+ * (Downloads Queue badge, Auto-Update, Settings) — zero Sign-In banner.
+ */
 @Composable
 private fun BitChordHomeHeader(
     activeDownloadsCount: Int,
     hasAvailableUpdate: Boolean,
     onOpenDrawer: () -> Unit,
-    onLogoClick: () -> Unit,
     onOpenDownloadsQueue: () -> Unit,
     onOpenAutoUpdate: () -> Unit,
     onOpenSettings: () -> Unit
@@ -299,31 +378,24 @@ private fun BitChordHomeHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BitChordGlassIconPill(
-            icon = Icons.Rounded.Menu,
-            contentDescription = "Open navigation menu",
-            onClick = onOpenDrawer,
-            modifier = Modifier.testTag("home_drawer_btn")
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        ZeroPlayBrandBadge(
-            size = 36.dp,
-            onClick = onLogoClick,
-            modifier = Modifier.testTag("home_zeroplay_logo")
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = stringResource(R.string.nav_home),
-            style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onOpenDrawer)
+                .testTag("home_drawer_btn"),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            ZeroPlayWaveEmblem(
+                size = 32.dp,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.testTag("home_zeroplay_logo")
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
         BitChordGlassIconPill(
             icon = Icons.Rounded.Download,
             contentDescription = stringResource(R.string.action_downloads_queue),
@@ -331,7 +403,6 @@ private fun BitChordHomeHeader(
             badgeCount = activeDownloadsCount,
             modifier = Modifier.testTag("home_downloads_queue_btn")
         )
-        Spacer(modifier = Modifier.width(2.dp))
         BitChordGlassIconPill(
             icon = Icons.Rounded.SystemUpdateAlt,
             contentDescription = stringResource(R.string.action_updates),
@@ -339,7 +410,6 @@ private fun BitChordHomeHeader(
             showBadgeDot = hasAvailableUpdate,
             modifier = Modifier.testTag("home_updates_btn")
         )
-        Spacer(modifier = Modifier.width(2.dp))
         BitChordGlassIconPill(
             icon = Icons.Rounded.Settings,
             contentDescription = stringResource(R.string.action_settings),
@@ -350,79 +420,173 @@ private fun BitChordHomeHeader(
 }
 
 @Composable
-private fun QuickResumeGlassTile(
+private fun BitChordMoodHeroCard(
+    spec: HomeMoodCardSpec,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = spec.startColor,
+        modifier = Modifier
+            .width(236.dp)
+            .height(276.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("home_mood_${spec.id}")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(spec.startColor, spec.endColor)
+                    )
+                )
+                .padding(16.dp)
+        ) {
+            // Top-right white wave emblem (exact Page 27 detail)
+            ZeroPlayWaveEmblem(
+                size = 22.dp,
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+
+            // Center geometric line art (lightning bolt / acoustic waves / crescent)
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = 26.dp)
+                    .size(136.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val stroke = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                when (spec.id) {
+                    "energy" -> {
+                        val bolt = Path().apply {
+                            moveTo(w * 0.56f, h * 0.06f)
+                            lineTo(w * 0.16f, h * 0.54f)
+                            lineTo(w * 0.46f, h * 0.54f)
+                            lineTo(w * 0.34f, h * 0.94f)
+                            lineTo(w * 0.84f, h * 0.42f)
+                            lineTo(w * 0.54f, h * 0.42f)
+                            close()
+                        }
+                        drawPath(bolt, color = spec.accentStroke, style = stroke)
+                    }
+                    "focus" -> {
+                        listOf(0.24f, 0.42f, 0.60f, 0.78f).forEachIndexed { i, radiusFrac ->
+                            drawCircle(
+                                color = spec.accentStroke.copy(alpha = 1f - i * 0.18f),
+                                radius = (w * 0.48f) * radiusFrac,
+                                center = Offset(w / 2f, h / 2f),
+                                style = stroke
+                            )
+                        }
+                    }
+                    else -> {
+                        for (i in 0..3) {
+                            val y = h * (0.26f + i * 0.16f)
+                            val wave = Path().apply {
+                                moveTo(w * 0.12f, y)
+                                quadraticTo(w * 0.35f, y - h * 0.10f, w * 0.52f, y)
+                                quadraticTo(w * 0.72f, y + h * 0.10f, w * 0.88f, y)
+                            }
+                            drawPath(wave, color = spec.accentStroke, style = stroke)
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Mood for You",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.85f)
+                )
+                Text(
+                    text = spec.title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = spec.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.88f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickResumeCardTile(
     track: MediaTrack,
     isActive: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(14.dp)
     Surface(
-        modifier = modifier
-            .clip(shape)
-            .clickable(onClick = onClick)
-            .testTag("quick_resume_${track.id}"),
-        shape = shape,
-        color = if (isActive) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.glassSurfaceColor(0.76f)
-        },
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
-            width = 1.dp,
-            color = if (isActive) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.glassBorderColor()
-            }
-        )
+            width = if (isActive) 1.2.dp else 0.5.dp,
+            color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.glassBorderColor()
+        ),
+        modifier = modifier
+            .height(58.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag("home_quick_resume_${track.id}")
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(6.dp),
+            modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                TrackArtwork(
-                    track = track,
-                    cornerRadius = 10.dp,
-                    decodeSizePx = 144,
-                    modifier = Modifier.size(46.dp)
-                )
-                if (isActive) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.Black.copy(alpha = 0.48f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = "Playing",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            TrackArtwork(
+                track = track,
+                cornerRadius = 10.dp,
+                decodeSizePx = 128,
+                modifier = Modifier
+                    .padding(6.dp)
+                    .size(46.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = cleanArtistLabel(track),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (isActive) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = "Now playing",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier
+                        .padding(end = 10.dp)
+                        .size(16.dp)
                 )
             }
         }
@@ -440,40 +604,41 @@ private fun BitChordCarouselCard(
             .width(142.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .testTag("carousel_track_${track.id}")
+            .testTag("home_carousel_${track.id}")
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box {
             TrackArtwork(
                 track = track,
-                cornerRadius = 16.dp,
-                decodeSizePx = 320,
+                cornerRadius = 14.dp,
+                decodeSizePx = 280,
                 modifier = Modifier.size(142.dp)
             )
             if (isActive) {
-                Box(
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.72f),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(8.dp)
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
+                        .size(28.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
-                        contentDescription = "Playing",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = "Playing",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(7.dp))
         Text(
             text = track.title,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -493,52 +658,47 @@ private fun EmptyHomeWorkspaceCard(
     onRescanMedia: () -> Unit,
     onOpenCodecDiagnostics: () -> Unit
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
-
+    val isLight = MaterialTheme.colorScheme.isLightScheme()
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_empty_state"),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.glassSurfaceColor(0.84f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
-        shadowElevation = if (isLight) 8.dp else 2.dp
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
+        shadowElevation = if (isLight) 4.dp else 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.08f else 0.14f),
-                            Color.Transparent
-                        )
-                    )
-                )
                 .padding(horizontal = 24.dp, vertical = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            ZeroPlayBrandBadge(size = 64.dp)
-
+            Surface(
+                modifier = Modifier.size(72.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    ZeroPlayWaveEmblem(
+                        size = 36.dp,
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(20.dp))
-
             Text(
-                text = "Your Sound, Zero Clutter",
-                style = MaterialTheme.typography.headlineMedium,
+                text = "Your Vault, Zero Clutter",
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Download media with yt-dlp & NewPipe, convert AV1/FLAC/AVIF locally, or scan device audio and video — completely private with no account required.",
+                text = "Download audio & video locally via yt-dlp or scan your device library for instant playback.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-
             Spacer(modifier = Modifier.height(24.dp))
 
             Button(
@@ -548,48 +708,46 @@ private fun EmptyHomeWorkspaceCard(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(50.dp)
                     .testTag("home_empty_download_btn")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Download,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Download from URL",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FilledTonalButton(
                     onClick = onRescanMedia,
                     shape = CircleShape,
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(46.dp)
                         .testTag("home_empty_scan_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -604,16 +762,15 @@ private fun EmptyHomeWorkspaceCard(
                     onClick = onOpenCodecDiagnostics,
                     shape = CircleShape,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(46.dp)
                         .testTag("home_empty_codecs_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeveloperBoard,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(

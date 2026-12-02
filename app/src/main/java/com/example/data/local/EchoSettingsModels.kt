@@ -144,20 +144,28 @@ enum class CacheLimitPref(val label: String, val maxMb: Int) {
 data class EchoSettings(
     // Appearance
     val themeMode: ThemeModePref = ThemeModePref.LIGHT,
-    val pureBlackAmoled: Boolean = false,
+    val pureBlackAmoled: Boolean = true,
     val dynamicColor: Boolean = false,
     val showMiniProgressBar: Boolean = true,
-    val fullBleedPlayer: Boolean = false,
+    val fullBleedPlayer: Boolean = true,
     val playerBlurBackground: Boolean = true,
     val reduceDynamicBlur: Boolean = false,
+    val reduceAnimation: Boolean = false,
+    val disableBlendEffects: Boolean = false,
+    val liquidGlass: Boolean = true,
+    val showTotalDuration: Boolean = false,
+    val blurUnfocusedLyrics: Boolean = true,
+    val highPerformanceMode: Boolean = false,
     val showQualityBadge: Boolean = true,
     val showSongDnaBadge: Boolean = true,
 
     // Playback, Audio & Lyrics
     val audioQuality: AudioQualityPref = AudioQualityPref.STUDIO,
+    val outputPrecision32Bit: Boolean = false,
     val defaultSpeed: Float = 1.0f,
     val crossfade: CrossfadePref = CrossfadePref.OFF,
     val skipSilence: Boolean = false,
+    val fadeOutBeforePausing: Boolean = true,
     val normalizeVolume: Boolean = true,
     val gaplessFlow: Boolean = true,
     val pauseOnHeadsetDisconnect: Boolean = true,
@@ -168,6 +176,7 @@ data class EchoSettings(
     val excludeExplicit: Boolean = false,
     val autoPipForVideo: Boolean = true,
     val persistentQueue: Boolean = true,
+    val filterNonMusicAudio: Boolean = true,
 
     // Media Downloader (Hybrid NewPipe + yt-dlp + FFmpegKit)
     val sealDownloadMode: SealDownloadModePref = SealDownloadModePref.VIDEO,
@@ -224,6 +233,7 @@ data class EchoSettings(
     val eqBassBoostStrength: Int = 0,
     val eqVirtualizerEnabled: Boolean = false,
     val eqVirtualizerStrength: Int = 0,
+    val eqBalance: Float = 0.0f,
 
     // Auto Update (GitHub Releases / Direct Feed)
     val autoUpdateEnabled: Boolean = true,

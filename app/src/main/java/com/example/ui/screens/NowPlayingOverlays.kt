@@ -58,8 +58,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,12 +75,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import com.example.ui.theme.LocalReduceDynamicBlur
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -91,18 +89,23 @@ import com.example.data.model.MediaTrack
 import com.example.metadata.LyricsProvider
 import com.example.metadata.LyricsUiState
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.BitChordThickSlider
 import com.example.ui.components.TrackArtwork
 import com.example.ui.components.cleanArtistLabel
 import com.example.ui.components.formatBytes
 import com.example.ui.components.formatDuration
 import com.example.ui.components.formatTrackQualityBadge
 import com.example.ui.theme.ArtworkPaletteColors
+import com.example.ui.theme.LocalReduceAnimation
+import com.example.ui.theme.LocalReduceDynamicBlur
 import com.example.ui.theme.TabularMonoTextStyle
 import java.util.Locale
 
 /**
- * Full-screen BitChord Lyrics surface supporting LrcLib (synced time-coded LRC with tap-to-seek),
- * Genius (unsynced scrollable editorial view), Embedded tags, manual search override, and sync offset.
+ * Full-screen BitChord Lyrics surface (Page 2):
+ * Large bold white active lines with dimmed & softly blurred inactive lines,
+ * underlined provider attribution ("Lyrics by Genius / LrcLib"), provider pills,
+ * manual search override, and sync offset controls.
  */
 @Composable
 fun BitChordLyricsPage(
@@ -110,6 +113,7 @@ fun BitChordLyricsPage(
     positionMs: Long,
     lyricsState: LyricsUiState,
     wordByWordLyrics: Boolean,
+    blurUnfocusedLyrics: Boolean = true,
     palette: ArtworkPaletteColors,
     onSelectProvider: (LyricsProvider) -> Unit,
     onSearchManually: (String, String, LyricsProvider) -> Unit,
@@ -121,65 +125,105 @@ fun BitChordLyricsPage(
     var showSearchDialog by remember { mutableStateOf(false) }
     val activeResult = lyricsState.activeResult
     val effectivePosMs = (positionMs + lyricsState.syncOffsetMs).coerceAtLeast(0L)
+    val reduceAnimation = LocalReduceAnimation.current
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 22.dp)
             .testTag("now_playing_lyrics_page")
     ) {
-        // Provider Switcher Glass Pills (LrcLib / Genius / Embedded) + Manual Search Button
+        // Subtle Provider Switcher Pills (LrcLib / Genius / Embedded) + Manual Search Button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
+                .padding(top = 2.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             LyricsProvider.entries.forEach { provider ->
                 val selected = lyricsState.activeProvider == provider
                 val hasCached = lyricsState.results.containsKey(provider)
                 Surface(
                     shape = CircleShape,
-                    color = if (selected) palette.vibrant else Color.White.copy(alpha = 0.10f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (selected) Color.Transparent else Color.White.copy(alpha = 0.16f)
-                    ),
+                    color = if (selected) Color.White else Color.White.copy(alpha = 0.12f),
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable { onSelectProvider(provider) }
                         .testTag("lyrics_provider_${provider.name.lowercase()}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             text = provider.label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) palette.onAccent else Color.White.copy(alpha = 0.88f)
+                            color = if (selected) Color.Black else Color.White.copy(alpha = 0.85f)
                         )
                         if (hasCached && !selected) {
                             Box(
                                 modifier = Modifier
-                                    .size(6.dp)
+                                    .size(5.dp)
                                     .clip(CircleShape)
-                                    .background(palette.vibrant)
+                                    .background(Color.White.copy(alpha = 0.8f))
                             )
                         }
                     }
                 }
             }
             Spacer(modifier = Modifier.weight(1f))
+            if (activeResult != null && activeResult.isSynced) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.10f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "-.25",
+                            style = TabularMonoTextStyle.copy(fontSize = 10.sp),
+                            color = Color.White.copy(alpha = 0.80f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onAdjustOffset(-250L) }
+                                .padding(horizontal = 4.dp, vertical = 3.dp)
+                                .testTag("lyrics_offset_minus")
+                        )
+                        val offsetSec = lyricsState.syncOffsetMs / 1000f
+                        Text(
+                            text = String.format(Locale.US, "%+.2fs", offsetSec),
+                            style = TabularMonoTextStyle.copy(fontSize = 10.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onResetOffset)
+                                .padding(horizontal = 4.dp, vertical = 3.dp)
+                                .testTag("lyrics_offset_reset")
+                        )
+                        Text(
+                            text = "+.25",
+                            style = TabularMonoTextStyle.copy(fontSize = 10.sp),
+                            color = Color.White.copy(alpha = 0.80f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onAdjustOffset(250L) }
+                                .padding(horizontal = 4.dp, vertical = 3.dp)
+                                .testTag("lyrics_offset_plus")
+                        )
+                    }
+                }
+            }
             Surface(
                 shape = CircleShape,
                 color = Color.White.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .clickable { showSearchDialog = true }
                     .testTag("lyrics_manual_search_btn")
@@ -189,85 +233,13 @@ fun BitChordLyricsPage(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = "Search lyrics manually",
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
         }
 
-        // Sync offset bar when synced lyrics are active
-        if (activeResult != null && activeResult.isSynced) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = activeResult.attribution.ifBlank { "Synced Lyrics" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.65f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "-0.25s",
-                            style = TabularMonoTextStyle.copy(fontSize = 11.sp),
-                            color = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { onAdjustOffset(-250L) }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .testTag("lyrics_offset_minus")
-                        )
-                        val offsetSec = lyricsState.syncOffsetMs / 1000f
-                        Text(
-                            text = String.format(Locale.US, "%+.2fs", offsetSec),
-                            style = TabularMonoTextStyle.copy(fontSize = 11.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = palette.vibrant,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(onClick = onResetOffset)
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .testTag("lyrics_offset_reset")
-                        )
-                        Text(
-                            text = "+0.25s",
-                            style = TabularMonoTextStyle.copy(fontSize = 11.sp),
-                            color = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { onAdjustOffset(250L) }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .testTag("lyrics_offset_plus")
-                        )
-                    }
-                }
-            }
-        } else if (activeResult != null && activeResult.attribution.isNotBlank()) {
-            Text(
-                text = activeResult.attribution,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.65f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-        }
-
-        // Lyrics Body
+        // Lyrics Scroll Body (Page 2: Large bold white active lines + blurred dimmed inactive lines)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -281,14 +253,14 @@ fun BitChordLyricsPage(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CircularProgressIndicator(
-                            color = palette.vibrant,
-                            strokeWidth = 3.dp,
-                            modifier = Modifier.size(36.dp)
+                            color = Color.White,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(32.dp)
                         )
                         Text(
                             text = "Fetching ${lyricsState.activeProvider.label} lyrics…",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.78f)
+                            color = Color.White.copy(alpha = 0.72f)
                         )
                     }
                 }
@@ -296,7 +268,7 @@ fun BitChordLyricsPage(
                 activeResult != null && activeResult.isSynced && activeResult.lines.isNotEmpty() -> {
                     val lines = activeResult.lines
                     val reduceBlur = LocalReduceDynamicBlur.current
-                    val blurInactiveLines = !reduceBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    val shouldBlurInactive = blurUnfocusedLyrics && !reduceBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     val activeIndex = remember(effectivePosMs, lines) {
                         var idx = 0
                         for (i in lines.indices) {
@@ -307,15 +279,20 @@ fun BitChordLyricsPage(
                     val listState = rememberLazyListState()
                     LaunchedEffect(activeIndex) {
                         runCatching {
-                            listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+                            val target = (activeIndex - 2).coerceAtLeast(0)
+                            if (reduceAnimation) {
+                                listState.scrollToItem(target)
+                            } else {
+                                listState.animateScrollToItem(target)
+                            }
                         }
                     }
 
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        contentPadding = PaddingValues(top = 18.dp, bottom = 36.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
                         itemsIndexed(
                             items = lines,
@@ -325,19 +302,19 @@ fun BitChordLyricsPage(
                             val distance = kotlin.math.abs(idx - activeIndex)
                             val targetAlpha = when {
                                 isCurrent -> 1f
-                                distance == 1 -> 0.52f
-                                distance == 2 -> 0.34f
-                                else -> 0.22f
+                                distance == 1 -> 0.44f
+                                distance == 2 -> 0.28f
+                                else -> 0.18f
                             }
                             val textColor by animateColorAsState(
                                 targetValue = if (isCurrent) Color.White else Color.White.copy(alpha = targetAlpha),
-                                animationSpec = tween(240),
+                                animationSpec = tween(if (reduceAnimation) 0 else 220),
                                 label = "lyric_color_$idx"
                             )
                             val lineScale by animateFloatAsState(
-                                targetValue = if (isCurrent) 1.0f else 0.94f,
+                                targetValue = if (isCurrent || reduceAnimation) 1.0f else 0.95f,
                                 animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
                                     stiffness = Spring.StiffnessMediumLow
                                 ),
                                 label = "lyric_scale_$idx"
@@ -350,15 +327,15 @@ fun BitChordLyricsPage(
                                     transformOrigin = TransformOrigin(0f, 0.5f)
                                 }
                                 .then(
-                                    if (!isCurrent && blurInactiveLines) {
-                                        Modifier.blur(if (distance >= 2) 2.5.dp else 1.5.dp)
+                                    if (!isCurrent && shouldBlurInactive) {
+                                        Modifier.blur(if (distance >= 2) 2.5.dp else 1.4.dp)
                                     } else {
                                         Modifier
                                     }
                                 )
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { onSeekTo(line.timeMs) }
-                                .padding(vertical = 4.dp)
+                                .padding(vertical = 2.dp)
 
                             if (isCurrent && wordByWordLyrics) {
                                 val nextTime = lines.getOrNull(idx + 1)?.timeMs ?: (line.timeMs + 4000L)
@@ -370,7 +347,7 @@ fun BitChordLyricsPage(
                                     words.forEachIndexed { wIdx, w ->
                                         withStyle(
                                             SpanStyle(
-                                                color = if (wIdx < litCount) Color.White else Color.White.copy(alpha = 0.52f),
+                                                color = if (wIdx < litCount) Color.White else Color.White.copy(alpha = 0.46f),
                                                 fontWeight = FontWeight.Bold
                                             )
                                         ) {
@@ -382,8 +359,9 @@ fun BitChordLyricsPage(
                                 Text(
                                     text = styled,
                                     style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontSize = 24.sp,
-                                        lineHeight = 32.sp
+                                        fontSize = 26.sp,
+                                        lineHeight = 34.sp,
+                                        letterSpacing = (-0.4).sp
                                     ),
                                     modifier = lineModifier
                                 )
@@ -391,15 +369,36 @@ fun BitChordLyricsPage(
                                 Text(
                                     text = line.text,
                                     style = if (isCurrent) {
-                                        MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 32.sp)
+                                        MaterialTheme.typography.headlineSmall.copy(
+                                            fontSize = 26.sp,
+                                            lineHeight = 34.sp,
+                                            letterSpacing = (-0.4).sp
+                                        )
                                     } else {
-                                        MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 28.sp)
+                                        MaterialTheme.typography.titleLarge.copy(
+                                            fontSize = 22.sp,
+                                            lineHeight = 30.sp,
+                                            letterSpacing = (-0.3).sp
+                                        )
                                     },
-                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = textColor,
                                     modifier = lineModifier
                                 )
                             }
+                        }
+
+                        // Exact Page 2 underlined provider attribution at end of lyrics
+                        item(key = "lyrics_attribution_footer") {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = activeResult.attribution.ifBlank { "Lyrics by ${lyricsState.activeProvider.label}" },
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    textDecoration = TextDecoration.Underline
+                                ),
+                                color = Color.White.copy(alpha = 0.56f),
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
                         }
                     }
                 }
@@ -409,16 +408,25 @@ fun BitChordLyricsPage(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 12.dp)
+                            .padding(vertical = 14.dp)
                     ) {
                         Text(
                             text = activeResult.plainText,
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 20.sp,
-                                lineHeight = 31.sp
+                                fontSize = 22.sp,
+                                lineHeight = 33.sp,
+                                letterSpacing = (-0.2).sp
                             ),
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.92f)
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White.copy(alpha = 0.94f)
+                        )
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(
+                            text = activeResult.attribution.ifBlank { "Lyrics by ${lyricsState.activeProvider.label}" },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                textDecoration = TextDecoration.Underline
+                            ),
+                            color = Color.White.copy(alpha = 0.56f)
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                     }
@@ -433,7 +441,7 @@ fun BitChordLyricsPage(
                         Icon(
                             imageVector = Icons.Rounded.Lyrics,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.55f),
+                            tint = Color.White.copy(alpha = 0.50f),
                             modifier = Modifier.size(44.dp)
                         )
                         Text(
@@ -447,13 +455,13 @@ fun BitChordLyricsPage(
                                 onClick = { showSearchDialog = true },
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.vibrant,
-                                    contentColor = palette.onAccent
+                                    containerColor = Color.White,
+                                    contentColor = Color.Black
                                 )
                             ) {
                                 Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Search Lyrics")
+                                Text("Search Lyrics", fontWeight = FontWeight.SemiBold)
                             }
                             if (lyricsState.activeProvider != LyricsProvider.GENIUS) {
                                 OutlinedButton(
@@ -540,7 +548,7 @@ fun BitChordQueuePage(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 18.dp)
             .testTag("now_playing_queue_page")
     ) {
         Row(
@@ -558,12 +566,12 @@ fun BitChordQueuePage(
             )
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.12f)
+                color = Color.White.copy(alpha = 0.14f)
             ) {
                 Text(
                     text = "${queue.size} tracks",
                     style = TabularMonoTextStyle.copy(fontSize = 11.sp),
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = Color.White.copy(alpha = 0.88f),
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
@@ -571,7 +579,7 @@ fun BitChordQueuePage(
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             itemsIndexed(
@@ -581,11 +589,7 @@ fun BitChordQueuePage(
                 val isCurrent = idx == playbackState.currentIndex || item.id == playbackState.currentTrack?.id
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isCurrent) palette.vibrant.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isCurrent) palette.vibrant.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f)
-                    ),
+                    color = if (isCurrent) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.08f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
@@ -676,7 +680,7 @@ fun BitChordQueuePage(
 
 /**
  * Audio Transform & Real-Time Codec Info Modal Bottom Sheet:
- * Speed (0.5x–2.0x), Pitch (0.5x–1.5x), 10-Band EQ shortcut, and Codec / Bitrate / Format readout.
+ * Speed (0.5x–2.0x), Pitch (0.5x–1.5x), Equalizer shortcut, and Codec / Bitrate / Format readout.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -694,8 +698,8 @@ fun AudioTransformAndInfoSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -711,14 +715,15 @@ fun AudioTransformAndInfoSheet(
                 Icon(
                     imageVector = Icons.Rounded.Tune,
                     contentDescription = null,
-                    tint = palette.vibrant,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Audio Transform & Codec Info",
+                    text = "Audio & Output",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(
@@ -727,14 +732,18 @@ fun AudioTransformAndInfoSheet(
                         onSetPitch(1.0f)
                     }
                 ) {
-                    Icon(Icons.Rounded.RestartAlt, contentDescription = "Reset speed and pitch")
+                    Icon(
+                        Icons.Rounded.RestartAlt,
+                        contentDescription = "Reset speed and pitch",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
 
             // Real-time Codec & Telemetry Readout Card
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -745,6 +754,7 @@ fun AudioTransformAndInfoSheet(
                         text = track.title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -755,7 +765,7 @@ fun AudioTransformAndInfoSheet(
                         Text(
                             text = formatTrackQualityBadge(track),
                             style = TabularMonoTextStyle,
-                            color = palette.vibrant,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -780,7 +790,7 @@ fun AudioTransformAndInfoSheet(
             }
 
             // Playback Speed Slider
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -794,22 +804,18 @@ fun AudioTransformAndInfoSheet(
                         text = String.format(Locale.US, "%.2fx", playbackSpeed),
                         style = TabularMonoTextStyle,
                         fontWeight = FontWeight.Bold,
-                        color = palette.vibrant
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Slider(
+                BitChordThickSlider(
                     value = playbackSpeed,
                     onValueChange = { onSetSpeed((it * 20f).toInt() / 20f) },
-                    valueRange = 0.5f..2.0f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.vibrant,
-                        activeTrackColor = palette.vibrant
-                    )
+                    valueRange = 0.5f..2.0f
                 )
             }
 
             // Playback Pitch Slider
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -823,21 +829,17 @@ fun AudioTransformAndInfoSheet(
                         text = String.format(Locale.US, "%.2fx", playbackPitch),
                         style = TabularMonoTextStyle,
                         fontWeight = FontWeight.Bold,
-                        color = palette.vibrant
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Slider(
+                BitChordThickSlider(
                     value = playbackPitch,
                     onValueChange = { onSetPitch((it * 20f).toInt() / 20f) },
-                    valueRange = 0.5f..1.5f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.vibrant,
-                        activeTrackColor = palette.vibrant
-                    )
+                    valueRange = 0.5f..1.5f
                 )
             }
 
-            // Quick Actions Row: 10-Band EQ, FFmpeg Convert, Full Song Info
+            // Quick Actions Row: EQ, Convert, Tags
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

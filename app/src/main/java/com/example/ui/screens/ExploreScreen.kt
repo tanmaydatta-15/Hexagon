@@ -204,7 +204,7 @@ fun ExploreScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("explore_screen"),
-        contentPadding = PaddingValues(bottom = 28.dp)
+        contentPadding = PaddingValues(bottom = 164.dp)
     ) {
         // Clean BitChord-style Explore Header: bold left-aligned title + circular top-right glass action pills
         item(key = "explore_header", contentType = "header") {

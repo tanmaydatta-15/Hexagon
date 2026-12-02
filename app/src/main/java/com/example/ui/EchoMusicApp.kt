@@ -120,9 +120,12 @@ import com.example.ui.sheets.PhotoConverterSheet
 import com.example.ui.sheets.PlaylistEditorSheet
 import com.example.ui.sheets.SongInfoBottomSheet
 import com.example.ui.sheets.VideoCompressorSheet
+import com.example.ui.theme.LocalLiquidGlass
 import com.example.ui.theme.LocalReduceDynamicBlur
+import com.example.ui.theme.bitChordNavActiveColor
 import com.example.ui.theme.glassBorderColor
 import com.example.ui.theme.glassSurfaceColor
+import com.example.ui.theme.isLightScheme
 import com.example.ui.theme.rememberArtworkPalette
 import kotlinx.coroutines.launch
 
@@ -299,38 +302,22 @@ fun EchoMusicApp(
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
                         contentWindowInsets = WindowInsets.statusBars,
-                        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                        bottomBar = {
-                            Column(
+                        snackbarHost = {
+                            SnackbarHost(
+                                hostState = snackbarHostState,
                                 modifier = Modifier
-                                    .fillMaxWidth()
                                     .navigationBarsPadding()
-                                    .padding(bottom = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                AnimatedVisibility(
-                                    visible = hasActiveTrack,
-                                    enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                                    exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
-                                ) {
-                                    EchoMiniPlayerBarHost(
-                                        viewModel = viewModel,
-                                        showProgressBar = settings.showMiniProgressBar
-                                    )
-                                }
-                                if (!useNavigationRail) {
-                                    EchoFloatingPillNavBar(
-                                        currentTab = currentTab,
-                                        onSelectTab = { currentTab = it }
-                                    )
-                                }
-                            }
+                                    .padding(bottom = if (hasActiveTrack) 144.dp else 86.dp)
+                            )
                         }
                     ) { innerPadding ->
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(innerPadding),
+                                .padding(innerPadding)
+                        ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             val pendingRelease = uiState.availableRelease
@@ -477,7 +464,8 @@ fun EchoMusicApp(
                                         onEditPlaylist = viewModel::openEditPlaylistEditor,
                                         onDeletePlaylist = viewModel::deletePlaylist,
                                         onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
-                                        onRescanMedia = viewModel::rescanMediaStore,
+                                         onRescanMedia = viewModel::rescanMediaStore,
+                                        onOpenReplay = { viewModel.openListeningStats(true) },
                                         onOpenSettings = { viewModel.openSettings(true) },
                                         onLogoClick = { viewModel.openAbout(true) },
                                         onOpenDrawer = openDrawer,
@@ -525,6 +513,33 @@ fun EchoMusicApp(
                                     )
                                 }
                             }
+                        }
+
+                        // True BitChord Floating Stacked Mini-Player & Navigation Capsule Overlay (Pages 1, 3, 12, 26)
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .navigationBarsPadding(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            AnimatedVisibility(
+                                visible = hasActiveTrack,
+                                enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                                exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+                            ) {
+                                EchoMiniPlayerBarHost(
+                                    viewModel = viewModel,
+                                    showProgressBar = settings.showMiniProgressBar
+                                )
+                            }
+                            if (!useNavigationRail) {
+                                EchoFloatingPillNavBar(
+                                    currentTab = currentTab,
+                                    onSelectTab = { currentTab = it }
+                                )
+                            }
+                        }
                         }
                     }
                 }
@@ -606,10 +621,12 @@ fun EchoMusicApp(
             ) {
                 EqualizerScreen(
                     state = settings.toEqualizerState(),
+                    balance = settings.eqBalance,
                     onToggleMaster = viewModel::setEqEnabled,
                     onSelectPreset = viewModel::selectEqPreset,
                     onChangeBandDb = viewModel::setEqBandDb,
                     onApplyTonePadBands = viewModel::setEqAllBands,
+                    onChangeBalance = viewModel::setEqBalance,
                     onToggleBassBoost = viewModel::setEqBassBoostEnabled,
                     onChangeBassBoostStrength = viewModel::setEqBassBoostStrength,
                     onToggleVirtualizer = viewModel::setEqVirtualizerEnabled,
@@ -874,6 +891,8 @@ private fun ExpandedPlayerOverlayHost(
             lyricsState = lyricsState,
             isFullBleedMode = settings.fullBleedPlayer,
             playerBlurBackground = settings.playerBlurBackground,
+            blurUnfocusedLyrics = settings.blurUnfocusedLyrics,
+            showTotalDuration = settings.showTotalDuration,
             showQualityBadge = settings.showQualityBadge,
             showSongDnaBadge = settings.showSongDnaBadge,
             wordByWordLyrics = settings.wordByWordLyrics,
@@ -921,31 +940,39 @@ private fun ExpandedPlayerOverlayHost(
 }
 
 /**
- * Detached translucent liquid-glass 4-tab floating pill navigation bar (Home, Explore, Library, Search).
+ * Exact BitChord Floating Capsule Navigation Bar (Pages 1, 3, 12, 26):
+ * CircleShape, 16dp horizontal padding, 10dp vertical padding, 10dp shadow elevation,
+ * monochrome pill highlight (#E5E5EA Light / #3A3A3C Dark) — zero pink tint.
  */
 @Composable
 private fun EchoFloatingPillNavBar(
     currentTab: EchoTab,
     onSelectTab: (EchoTab) -> Unit
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val isLight = MaterialTheme.colorScheme.isLightScheme()
     val reduceBlur = LocalReduceDynamicBlur.current
+    val liquidGlass = LocalLiquidGlass.current
+    val activePillBg = MaterialTheme.colorScheme.bitChordNavActiveColor()
+    val activeContentColor = if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val inactiveContentColor = Color(0xFF8E8E93)
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .widthIn(max = 408.dp)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .widthIn(max = 420.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.glassSurfaceColor(alpha = 0.80f, reduceBlur = reduceBlur),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
-        tonalElevation = if (isLight) 0.dp else 6.dp,
-        shadowElevation = if (reduceBlur) 4.dp else if (isLight) 12.dp else 14.dp
+        color = MaterialTheme.colorScheme.glassSurfaceColor(
+            alpha = if (liquidGlass && !reduceBlur) 0.88f else 0.98f,
+            reduceBlur = reduceBlur
+        ),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.glassBorderColor()),
+        shadowElevation = 10.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -953,11 +980,7 @@ private fun EchoFloatingPillNavBar(
                 val selected = currentTab == tab
                 Surface(
                     shape = CircleShape,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.14f else 0.24f)
-                    } else {
-                        Color.Transparent
-                    },
+                    color = if (selected) activePillBg else Color.Transparent,
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
@@ -966,29 +989,21 @@ private fun EchoFloatingPillNavBar(
                         .testTag(tab.testTag)
                 ) {
                     Column(
-                        modifier = Modifier.padding(vertical = 7.dp),
+                        modifier = Modifier.padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Icon(
                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                             contentDescription = stringResource(tab.labelRes),
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(21.dp)
+                            tint = if (selected) activeContentColor else inactiveContentColor,
+                            modifier = Modifier.size(22.dp)
                         )
                         Text(
                             text = stringResource(tab.labelRes),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) activeContentColor else inactiveContentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

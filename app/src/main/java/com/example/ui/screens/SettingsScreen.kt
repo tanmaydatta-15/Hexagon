@@ -1,48 +1,60 @@
 /*
  * Zero Play — Unified Android Media Suite
  * Copyright (C) 2025-2026 Tanmay Datta
- * Grouped settings architecture adapted with inspiration from BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Multi-page grouped Settings architecture adapted from BitChord (kushagrasinghx/BitChord, GPL-3.0).
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Explicit
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HeadsetOff
 import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
@@ -54,6 +66,7 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
@@ -61,25 +74,28 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ScreenLockPortrait
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material.icons.rounded.VideoSettings
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,31 +104,49 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
+import com.example.data.local.CrossfadePref
 import com.example.data.local.EchoSettings
 import com.example.ui.EchoViewModel
-import com.example.ui.components.BitChordGlassIconPill
+import com.example.ui.components.BitChordSegmentedPill
+import com.example.ui.components.BitChordSubScreenHeader
+import com.example.ui.components.BitChordThickSlider
+import com.example.ui.theme.TabularMonoTextStyle
+import kotlin.math.roundToInt
 
-private enum class SettingsCategory(val label: String) {
-    ALL("All"),
+private enum class SettingsSubPage(val title: String) {
+    MAIN("Settings"),
+    DOWNLOADS("Downloads"),
+    PLAYBACK("Playback"),
     APPEARANCE("Appearance"),
-    PLAYBACK("Audio & Playback"),
-    SEAL("Downloader"),
-    VIDEO("Video Compressor"),
-    PHOTO("Photo Compressor"),
-    STORAGE("Storage")
+    PERFORMANCE("Performance"),
+    STUDIO("Video & Photo Studio"),
+    LOCAL_MUSIC("Local Music"),
+    STORAGE("Storage"),
+    BACKUP("Backup and Restore"),
+    DIAGNOSTICS("Diagnostics & Updates")
 }
+
+private data class SettingsSearchEntry(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val targetPage: SettingsSubPage,
+    val keywords: String
+)
 
 @Composable
 fun SettingsScreen(
@@ -123,14 +157,59 @@ fun SettingsScreen(
     viewModel: EchoViewModel,
     onBack: () -> Unit
 ) {
-    BackHandler { onBack() }
-
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedCategory by remember { mutableStateOf(SettingsCategory.ALL) }
+    var activePage by rememberSaveable { mutableStateOf(SettingsSubPage.MAIN) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showResetDialog by remember { mutableStateOf(false) }
 
-    val showSection: (SettingsCategory) -> Boolean = { cat ->
-        selectedCategory == SettingsCategory.ALL || selectedCategory == cat
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackupJsonToUri(uri)
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBackupJsonFromUri(uri)
+        }
+    }
+
+    BackHandler {
+        if (activePage != SettingsSubPage.MAIN) {
+            activePage = SettingsSubPage.MAIN
+        } else {
+            onBack()
+        }
+    }
+
+    val searchIndex = remember {
+        listOf(
+            SettingsSearchEntry("Theme & AMOLED Dark", "System, Light, Dark, Pure Black AMOLED", Icons.Rounded.Palette, SettingsSubPage.APPEARANCE, "theme dark light amoled color appearance"),
+            SettingsSearchEntry("Reduce animation", "Minimize UI transitions and motion", Icons.Rounded.Animation, SettingsSubPage.APPEARANCE, "animation motion reduce speed"),
+            SettingsSearchEntry("Reduce dynamic blur", "Opaque surfaces & lower GPU overhead", Icons.Rounded.BlurOff, SettingsSubPage.APPEARANCE, "blur dynamic gpu render"),
+            SettingsSearchEntry("Liquid Glass", "Subtle specular glass pill overlays", Icons.Rounded.WaterDrop, SettingsSubPage.APPEARANCE, "liquid glass blur translucent"),
+            SettingsSearchEntry("Full-screen cover art", "Edge-to-edge album cover in Now Playing", Icons.Rounded.OpenInFull, SettingsSubPage.APPEARANCE, "cover art full screen bleed"),
+            SettingsSearchEntry("Blur unfocused lyrics", "Softly blur inactive synced lyric lines", Icons.Rounded.Lyrics, SettingsSubPage.APPEARANCE, "lyrics blur word synced"),
+            SettingsSearchEntry("Show total duration", "Show total length instead of remaining time", Icons.Rounded.Timer, SettingsSubPage.APPEARANCE, "duration remaining time"),
+            SettingsSearchEntry("High performance mode", "Full animations, blur & higher refresh rate", Icons.Rounded.Speed, SettingsSubPage.PERFORMANCE, "performance fps refresh rate gpu"),
+            SettingsSearchEntry("Output precision", "16-bit PCM or 32-bit float AudioTrack", Icons.Rounded.HighQuality, SettingsSubPage.PLAYBACK, "pcm float 32-bit 16-bit audio output"),
+            SettingsSearchEntry("Loudness normalization", "Balance volume across tracks", Icons.Rounded.VolumeUp, SettingsSubPage.PLAYBACK, "loudness normalize volume gain"),
+            SettingsSearchEntry("Crossfade", "Smooth overlap between tracks", Icons.Rounded.Tune, SettingsSubPage.PLAYBACK, "crossfade gapless transition"),
+            SettingsSearchEntry("Skip silence", "Skip silent gaps automatically", Icons.Rounded.FastForward, SettingsSubPage.PLAYBACK, "skip silence exoplayer"),
+            SettingsSearchEntry("Fade out before pausing", "Gentle ramp down when pausing", Icons.Rounded.VolumeDown, SettingsSubPage.PLAYBACK, "fade out pause"),
+            SettingsSearchEntry("Equalizer", "Dynamic tone matrix, 7-band EQ & balance", Icons.Rounded.GraphicEq, SettingsSubPage.PLAYBACK, "equalizer eq bass surround tone"),
+            SettingsSearchEntry("Download over Wi-Fi only", "Block metered cellular downloads", Icons.Rounded.Wifi, SettingsSubPage.DOWNLOADS, "wifi blocking cellular network download"),
+            SettingsSearchEntry("yt-dlp & FFmpegKit Engine", "Formats, containers, MP3 bitrate, cookies", Icons.Rounded.Download, SettingsSubPage.DOWNLOADS, "yt-dlp seal format mp4 mkv mp3 flac opus cookies"),
+            SettingsSearchEntry("Video Compressor", "AV1, HEVC, resolution, bitrate & hardware encoder", Icons.Rounded.Videocam, SettingsSubPage.STUDIO, "video compress av1 hevc bitrate"),
+            SettingsSearchEntry("Photo Studio", "AVIF, JXL, WebP, EXIF stripping & quality", Icons.Rounded.Image, SettingsSubPage.STUDIO, "photo image avif jxl webp exif"),
+            SettingsSearchEntry("Filter non-music audio", "Hide short voice notes & notification clips", Icons.Rounded.FilterAlt, SettingsSubPage.LOCAL_MUSIC, "local music filter voice recordings scan"),
+            SettingsSearchEntry("Export & Import backup", "Save or restore settings & playlists as JSON", Icons.Rounded.Backup, SettingsSubPage.BACKUP, "backup restore export import json replay"),
+            SettingsSearchEntry("Storage & Cache", "Cache limit, history & reset settings", Icons.Rounded.Storage, SettingsSubPage.STORAGE, "storage cache clear reset"),
+            SettingsSearchEntry("Codec Diagnostics & Auto-Update", "Hardware codecs, GitHub updates & About", Icons.Rounded.DeveloperBoard, SettingsSubPage.DIAGNOSTICS, "codec diagnostics update github about licences")
+        )
     }
 
     Surface(
@@ -139,799 +218,1279 @@ fun SettingsScreen(
             .testTag("settings_screen"),
         color = MaterialTheme.colorScheme.background
     ) {
-        LazyColumn(
+        AnimatedContent(
+            targetState = activePage,
+            label = "settings_subpage_nav",
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(bottom = 32.dp)
-        ) {
-            // Top Bar
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BitChordGlassIconPill(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                        modifier = Modifier.testTag("settings_back_btn")
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-            }
+                .navigationBarsPadding()
+        ) { page ->
+            when (page) {
+                SettingsSubPage.MAIN -> {
+                    val trimmed = searchQuery.trim()
+                    val filteredResults = remember(trimmed) {
+                        if (trimmed.isBlank()) emptyList()
+                        else searchIndex.filter { entry ->
+                            entry.title.contains(trimmed, ignoreCase = true) ||
+                                entry.subtitle.contains(trimmed, ignoreCase = true) ||
+                                entry.keywords.contains(trimmed, ignoreCase = true)
+                        }
+                    }
 
-            // Zero Play Local Engine Summary Card
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_zeroplay_logo),
-                            contentDescription = "Zero Play Logo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Zero Play",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                        item(key = "main_header") {
+                            BitChordSubScreenHeader(
+                                title = "Settings",
+                                onBack = onBack,
+                                backTestTag = "settings_back_btn"
                             )
-                            Text(
-                                text = "Unified • $trackCount tracks • $playlistCount playlists",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+
+                        // Exact Page 3 Search Settings Rounded Bar
+                        item(key = "main_search_bar") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        if (searchQuery.isEmpty()) {
+                                            Text(
+                                                text = "Search settings",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = searchQuery,
+                                            onValueChange = { searchQuery = it },
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            ),
+                                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("settings_search_input")
+                                        )
+                                    }
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { searchQuery = "" },
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Clear search",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
+                        if (trimmed.isNotBlank()) {
+                            item(key = "search_results_group") {
+                                if (filteredResults.isEmpty()) {
+                                    SettingsCaptionText("No settings match \"$trimmed\".")
+                                } else {
+                                    SettingsCardGroup {
+                                        filteredResults.forEachIndexed { idx, entry ->
+                                            SettingsClickRow(
+                                                index = idx,
+                                                total = filteredResults.size,
+                                                icon = entry.icon,
+                                                title = entry.title,
+                                                subtitle = entry.subtitle,
+                                                onClick = {
+                                                    searchQuery = ""
+                                                    activePage = entry.targetPage
+                                                },
+                                                testTag = "settings_search_result_$idx"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            // Primary BitChord Grouped Categories Card (Page 3)
+                            item(key = "main_group_core") {
+                                SettingsCardGroup {
+                                    SettingsClickRow(
+                                        index = 0,
+                                        total = 4,
+                                        icon = Icons.Rounded.Download,
+                                        title = "Downloads",
+                                        subtitle = "yt-dlp formats, Wi-Fi guard & metadata",
+                                        onClick = { activePage = SettingsSubPage.DOWNLOADS },
+                                        testTag = "settings_cat_seal"
+                                    )
+                                    SettingsClickRow(
+                                        index = 1,
+                                        total = 4,
+                                        icon = Icons.Rounded.PlayCircleOutline,
+                                        title = "Playback",
+                                        subtitle = "Output precision, crossfade, equalizer & queue",
+                                        onClick = { activePage = SettingsSubPage.PLAYBACK },
+                                        testTag = "settings_cat_playback"
+                                    )
+                                    SettingsClickRow(
+                                        index = 2,
+                                        total = 4,
+                                        icon = Icons.Rounded.Palette,
+                                        title = "Appearance",
+                                        subtitle = "${settings.themeMode.label} theme, blur, Liquid Glass & lyrics",
+                                        onClick = { activePage = SettingsSubPage.APPEARANCE },
+                                        testTag = "settings_cat_appearance"
+                                    )
+                                    SettingsClickRow(
+                                        index = 3,
+                                        total = 4,
+                                        icon = Icons.Rounded.Speed,
+                                        title = "Performance",
+                                        subtitle = if (settings.highPerformanceMode) "High performance mode active" else "Balanced power & animations",
+                                        onClick = { activePage = SettingsSubPage.PERFORMANCE },
+                                        testTag = "settings_cat_performance"
+                                    )
+                                }
+                            }
+
+                            item(key = "main_spacer_1") { Spacer(modifier = Modifier.height(14.dp)) }
+
+                            // Local Media, Studio & Storage Card
+                            item(key = "main_group_media") {
+                                SettingsCardGroup {
+                                    SettingsClickRow(
+                                        index = 0,
+                                        total = 3,
+                                        icon = Icons.Rounded.Videocam,
+                                        title = "Video & Photo Studio",
+                                        subtitle = "${settings.defaultVideoCodec.label} • ${settings.defaultPhotoFormat.label} defaults",
+                                        onClick = { activePage = SettingsSubPage.STUDIO },
+                                        testTag = "settings_cat_video"
+                                    )
+                                    SettingsClickRow(
+                                        index = 1,
+                                        total = 3,
+                                        icon = Icons.Rounded.Folder,
+                                        title = "Local Music",
+                                        subtitle = "$trackCount tracks • MediaStore scan & filter",
+                                        onClick = { activePage = SettingsSubPage.LOCAL_MUSIC },
+                                        testTag = "settings_cat_local"
+                                    )
+                                    SettingsClickRow(
+                                        index = 2,
+                                        total = 3,
+                                        icon = Icons.Rounded.Storage,
+                                        title = "Storage",
+                                        subtitle = "Cache ${settings.cacheLimit.label} • $conversionCount conversions",
+                                        onClick = { activePage = SettingsSubPage.STORAGE },
+                                        testTag = "settings_cat_storage"
+                                    )
+                                }
+                            }
+
+                            item(key = "main_spacer_2") { Spacer(modifier = Modifier.height(14.dp)) }
+
+                            // Backup, Diagnostics & Auto-Update Card
+                            item(key = "main_group_system") {
+                                SettingsCardGroup {
+                                    SettingsClickRow(
+                                        index = 0,
+                                        total = 2,
+                                        icon = Icons.Rounded.Backup,
+                                        title = "Backup and Restore",
+                                        subtitle = "$playlistCount playlists • JSON export, import & Replay",
+                                        onClick = { activePage = SettingsSubPage.BACKUP },
+                                        testTag = "settings_cat_backup"
+                                    )
+                                    SettingsClickRow(
+                                        index = 1,
+                                        total = 2,
+                                        icon = Icons.Rounded.DeveloperBoard,
+                                        title = "Diagnostics & Auto-Update",
+                                        subtitle = "Hardware codecs, GitHub updates & licences",
+                                        onClick = { activePage = SettingsSubPage.DIAGNOSTICS },
+                                        testTag = "settings_cat_diagnostics"
+                                    )
+                                }
+                            }
+
+                            // Exact Page 3 Footer Attribution
+                            item(key = "main_footer") {
+                                Spacer(modifier = Modifier.height(26.dp))
+                                Text(
+                                    text = "Zero Play v2.1.1.21 • Tanmay Datta • Licences",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(CircleShape)
+                                        .clickable { viewModel.openAbout(true) }
+                                        .padding(vertical = 10.dp, horizontal = 16.dp)
+                                        .testTag("settings_footer_about")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // PAGE 11: APPEARANCE
+                SettingsSubPage.APPEARANCE -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
+                    ) {
+                        item {
+                            BitChordSubScreenHeader(
+                                title = "Appearance",
+                                onBack = { activePage = SettingsSubPage.MAIN },
+                                backTestTag = "appearance_back_btn"
+                            )
+                        }
+                        item { SettingsSectionHeader("Theme") }
+                        item {
+                            SettingsCardGroup {
+                                ThemeModeCardRow(
+                                    index = 0,
+                                    total = 3,
+                                    selectedMode = settings.themeMode,
+                                    onSelectMode = viewModel::setThemeMode
+                                )
+                                SettingsSwitchRow(
+                                    index = 1,
+                                    total = 3,
+                                    icon = Icons.Rounded.Contrast,
+                                    title = "Pure Black AMOLED",
+                                    subtitle = "True #000000 canvas in dark mode",
+                                    checked = settings.pureBlackAmoled,
+                                    onCheckedChange = viewModel::setPureBlackAmoled,
+                                    testTag = "setting_amoled"
+                                )
+                                SettingsSwitchRow(
+                                    index = 2,
+                                    total = 3,
+                                    icon = Icons.Rounded.Palette,
+                                    title = "Dynamic Color",
+                                    subtitle = "Tint subtle accents from system palette",
+                                    checked = settings.dynamicColor,
+                                    onCheckedChange = viewModel::setDynamicColor,
+                                    testTag = "setting_dynamic_color"
+                                )
+                            }
+                        }
+                        item { SettingsSectionHeader("Visual Effects") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsSwitchRow(
+                                    index = 0,
+                                    total = 4,
+                                    icon = Icons.Rounded.Animation,
+                                    title = "Reduce animation",
+                                    subtitle = "Minimize spring transitions and layout motion",
+                                    checked = settings.reduceAnimation,
+                                    onCheckedChange = viewModel::setReduceAnimation,
+                                    testTag = "setting_reduce_animation"
+                                )
+                                SettingsSwitchRow(
+                                    index = 1,
+                                    total = 4,
+                                    icon = Icons.Rounded.BlurOff,
+                                    title = "Reduce dynamic blur",
+                                    subtitle = "Use solid surfaces and skip RenderEffect blur",
+                                    checked = settings.reduceDynamicBlur,
+                                    onCheckedChange = viewModel::setReduceDynamicBlur,
+                                    testTag = "setting_reduce_blur"
+                                )
+                                SettingsSwitchRow(
+                                    index = 2,
+                                    total = 4,
+                                    icon = Icons.Rounded.BlurOn,
+                                    title = "Disable blend effects",
+                                    subtitle = "Use neutral dark backdrop in Now Playing",
+                                    checked = settings.disableBlendEffects,
+                                    onCheckedChange = viewModel::setDisableBlendEffects,
+                                    testTag = "setting_disable_blend"
+                                )
+                                SettingsSwitchRow(
+                                    index = 3,
+                                    total = 4,
+                                    icon = Icons.Rounded.WaterDrop,
+                                    title = "Liquid Glass",
+                                    subtitle = "Enable frosted translucent chrome accents",
+                                    checked = settings.liquidGlass,
+                                    onCheckedChange = viewModel::setLiquidGlass,
+                                    testTag = "setting_liquid_glass"
+                                )
+                            }
+                        }
+                        item { SettingsSectionHeader("Player & Lyrics") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsSwitchRow(
+                                    index = 0,
+                                    total = 8,
+                                    icon = Icons.Rounded.OpenInFull,
+                                    title = "Full-screen cover art",
+                                    subtitle = "Edge-to-edge album artwork in Now Playing",
+                                    checked = settings.fullBleedPlayer,
+                                    onCheckedChange = viewModel::setFullBleedPlayer,
+                                    testTag = "setting_full_bleed"
+                                )
+                                SettingsSwitchRow(
+                                    index = 1,
+                                    total = 8,
+                                    icon = Icons.Rounded.Timer,
+                                    title = "Show total duration",
+                                    subtitle = "Display total track length instead of remaining time",
+                                    checked = settings.showTotalDuration,
+                                    onCheckedChange = viewModel::setShowTotalDuration,
+                                    testTag = "setting_show_total_duration"
+                                )
+                                SettingsSwitchRow(
+                                    index = 2,
+                                    total = 8,
+                                    icon = Icons.Rounded.Lyrics,
+                                    title = "Blur unfocused lyrics",
+                                    subtitle = "Softly blur non-active lines in synced lyrics",
+                                    checked = settings.blurUnfocusedLyrics,
+                                    onCheckedChange = viewModel::setBlurUnfocusedLyrics,
+                                    testTag = "setting_blur_lyrics"
+                                )
+                                SettingsSwitchRow(
+                                    index = 3,
+                                    total = 8,
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    title = "Word-by-word lyrics",
+                                    subtitle = "Highlight each word smoothly as the track plays",
+                                    checked = settings.wordByWordLyrics,
+                                    onCheckedChange = viewModel::setWordByWordLyrics,
+                                    testTag = "setting_word_lyrics"
+                                )
+                                SettingsSwitchRow(
+                                    index = 4,
+                                    total = 8,
+                                    icon = Icons.Rounded.LinearScale,
+                                    title = "Mini-player progress bar",
+                                    subtitle = "Show slim progress line at bottom of mini-player",
+                                    checked = settings.showMiniProgressBar,
+                                    onCheckedChange = viewModel::setShowMiniProgressBar,
+                                    testTag = "setting_mini_progress"
+                                )
+                                SettingsSwitchRow(
+                                    index = 5,
+                                    total = 8,
+                                    icon = Icons.Rounded.Verified,
+                                    title = "Show format quality badge",
+                                    subtitle = "Display FLAC / WAV / M4A quality indicator",
+                                    checked = settings.showQualityBadge,
+                                    onCheckedChange = viewModel::setShowQualityBadge,
+                                    testTag = "setting_quality_badge"
+                                )
+                                SettingsSwitchRow(
+                                    index = 6,
+                                    total = 8,
+                                    icon = Icons.Rounded.BlurOn,
+                                    title = "Blurred artwork backdrop",
+                                    subtitle = "Ambient cover blur behind Now Playing",
+                                    checked = settings.playerBlurBackground,
+                                    onCheckedChange = viewModel::setPlayerBlurBackground,
+                                    testTag = "setting_player_blur"
+                                )
+                                SettingsClickRow(
+                                    index = 7,
+                                    total = 8,
+                                    icon = Icons.Rounded.MusicNote,
+                                    title = "Lyrics provider priority",
+                                    subtitle = settings.lyricsPriority.label,
+                                    onClick = viewModel::cycleLyricsPriority,
+                                    testTag = "setting_lyrics_priority"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // PAGE 9: PERFORMANCE
+                SettingsSubPage.PERFORMANCE -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
+                    ) {
+                        item {
+                            BitChordSubScreenHeader(
+                                title = "Performance",
+                                onBack = { activePage = SettingsSubPage.MAIN },
+                                backTestTag = "performance_back_btn"
+                            )
+                        }
+                        item { SettingsSectionHeader("Rendering") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsSwitchRow(
+                                    index = 0,
+                                    total = 2,
+                                    icon = Icons.Rounded.Speed,
+                                    title = "High performance mode",
+                                    subtitle = "Uses full animations and blur, and requests a higher display refresh rate",
+                                    checked = settings.highPerformanceMode,
+                                    onCheckedChange = viewModel::setHighPerformanceMode,
+                                    testTag = "setting_high_performance"
+                                )
+                                SettingsSwitchRow(
+                                    index = 1,
+                                    total = 2,
+                                    icon = Icons.Rounded.Memory,
+                                    title = "Hardware MediaCodec priority",
+                                    subtitle = "Prefer hardware H.264 / HEVC / AV1 decoders and encoders",
+                                    checked = settings.hardwareEncoderPriority,
+                                    onCheckedChange = viewModel::setHardwareEncoderPriority,
+                                    testTag = "setting_video_hw_encoder"
+                                )
+                            }
+                        }
+                        item {
+                            SettingsCaptionText(
+                                "Disabling High performance mode turns off real-time blur layers and lowers animation overhead to extend battery life."
                             )
                         }
                     }
                 }
-            }
 
-            // Category Filter Pills
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(SettingsCategory.entries, key = { it.name }) { category ->
-                        val selected = selectedCategory == category
-                        FilterChip(
-                            selected = selected,
-                            onClick = { selectedCategory = category },
-                            label = {
-                                Text(
-                                    text = category.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                // PAGES 16 & 19: PLAYBACK
+                SettingsSubPage.PLAYBACK -> {
+                    val crossfadeSteps = CrossfadePref.entries
+                    val currentCrossfadeIdx = crossfadeSteps.indexOf(settings.crossfade).coerceAtLeast(0)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
+                    ) {
+                        item {
+                            BitChordSubScreenHeader(
+                                title = "Playback",
+                                onBack = { activePage = SettingsSubPage.MAIN },
+                                backTestTag = "playback_back_btn"
+                            )
+                        }
+                        item { SettingsSectionHeader("Audio Output") }
+                        item {
+                            SettingsCardGroup {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Output precision",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "AudioTrack • 48.0 kHz",
+                                            style = TabularMonoTextStyle.copy(fontSize = 11.sp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    BitChordSegmentedPill(
+                                        options = listOf("16-bit PCM", "32-bit float"),
+                                        selectedIndex = if (settings.outputPrecision32Bit) 1 else 0,
+                                        onSelect = { idx -> viewModel.setOutputPrecision32Bit(idx == 1) },
+                                        testTagPrefix = "output_precision"
+                                    )
+                                }
+                                SettingsRowDivider(insetStart = false)
+                                SettingsSwitchRow(
+                                    index = 0,
+                                    total = 4,
+                                    icon = Icons.Rounded.VolumeUp,
+                                    title = "Loudness normalization",
+                                    subtitle = "Keep perceived volume consistent across tracks",
+                                    checked = settings.normalizeVolume,
+                                    onCheckedChange = viewModel::setNormalizeVolume,
+                                    testTag = "setting_normalize_volume"
                                 )
-                            },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                labelColor = MaterialTheme.colorScheme.onSurface,
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant,
-                                selectedBorderColor = Color.Transparent
-                            ),
-                            modifier = Modifier.testTag("settings_cat_${category.name.lowercase()}")
-                        )
+                                // Crossfade Thick Pill Slider (Page 19)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 13.dp)
+                                        .testTag("setting_crossfade")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Tune,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(15.dp))
+                                        Text(
+                                            text = "Crossfade",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = settings.crossfade.label,
+                                            style = TabularMonoTextStyle.copy(fontSize = 13.sp),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    BitChordThickSlider(
+                                        value = currentCrossfadeIdx.toFloat(),
+                                        onValueChange = { raw ->
+                                            val snapped = raw.roundToInt().coerceIn(0, crossfadeSteps.lastIndex)
+                                            viewModel.setCrossfade(crossfadeSteps[snapped])
+                                        },
+                                        valueRange = 0f..crossfadeSteps.lastIndex.toFloat(),
+                                        modifier = Modifier.testTag("setting_crossfade_slider")
+                                    )
+                                }
+                                SettingsRowDivider()
+                                SettingsSwitchRow(
+                                    index = 2,
+                                    total = 4,
+                                    icon = Icons.Rounded.FastForward,
+                                    title = "Skip silence",
+                                    subtitle = "Trim silent pauses inside Media3 ExoPlayer",
+                                    checked = settings.skipSilence,
+                                    onCheckedChange = viewModel::setSkipSilence,
+                                    testTag = "setting_skip_silence"
+                                )
+                                SettingsSwitchRow(
+                                    index = 3,
+                                    total = 4,
+                                    icon = Icons.Rounded.VolumeDown,
+                                    title = "Fade out before pausing",
+                                    subtitle = "Smooth volume ramp when pausing playback",
+                                    checked = settings.fadeOutBeforePausing,
+                                    onCheckedChange = viewModel::setFadeOutBeforePausing,
+                                    testTag = "setting_fade_out_pause"
+                                )
+                            }
+                        }
+                        item { SettingsSectionHeader("Sound Shaping") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 1,
+                                    icon = Icons.Rounded.GraphicEq,
+                                    title = "Equalizer",
+                                    subtitle = if (settings.eqEnabled) {
+                                        "On • ${settings.eqPreset.label} • Tone, bands and balance"
+                                    } else {
+                                        "Tone, bands and balance"
+                                    },
+                                    onClick = { viewModel.openEqualizer(true) },
+                                    testTag = "setting_equalizer"
+                                )
+                            }
+                        }
+                        item { SettingsSectionHeader("Queue & Controls") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 9,
+                                    icon = Icons.Rounded.HighQuality,
+                                    title = "Audio playback quality",
+                                    subtitle = settings.audioQuality.label,
+                                    onClick = viewModel::cycleAudioQuality,
+                                    testTag = "setting_audio_quality"
+                                )
+                                SettingsClickRow(
+                                    index = 1,
+                                    total = 9,
+                                    icon = Icons.Rounded.Speed,
+                                    title = "Default playback speed",
+                                    subtitle = "${settings.defaultSpeed}x",
+                                    onClick = viewModel::cycleDefaultSpeed,
+                                    testTag = "setting_playback_speed"
+                                )
+                                SettingsSwitchRow(
+                                    index = 2,
+                                    total = 9,
+                                    icon = Icons.Rounded.GraphicEq,
+                                    title = "Gapless continuous flow",
+                                    subtitle = "Seamless transitions across queued tracks",
+                                    checked = settings.gaplessFlow,
+                                    onCheckedChange = viewModel::setGaplessFlow,
+                                    testTag = "setting_gapless_flow"
+                                )
+                                SettingsSwitchRow(
+                                    index = 3,
+                                    total = 9,
+                                    icon = Icons.Rounded.HeadsetOff,
+                                    title = "Pause on headset disconnect",
+                                    subtitle = "Stop immediately when headphones unplug",
+                                    checked = settings.pauseOnHeadsetDisconnect,
+                                    onCheckedChange = viewModel::setPauseOnHeadsetDisconnect,
+                                    testTag = "setting_headset_pause"
+                                )
+                                SettingsSwitchRow(
+                                    index = 4,
+                                    total = 9,
+                                    icon = Icons.Rounded.ScreenLockPortrait,
+                                    title = "Keep screen on",
+                                    subtitle = "Prevent sleep during active playback",
+                                    checked = settings.keepScreenOn,
+                                    onCheckedChange = viewModel::setKeepScreenOn,
+                                    testTag = "setting_keep_screen_on"
+                                )
+                                SettingsSwitchRow(
+                                    index = 5,
+                                    total = 9,
+                                    icon = Icons.Rounded.PictureInPictureAlt,
+                                    title = "Auto Picture-in-Picture",
+                                    subtitle = "Enter floating PiP when leaving video playback",
+                                    checked = settings.autoPipForVideo,
+                                    onCheckedChange = viewModel::setAutoPipForVideo,
+                                    testTag = "setting_auto_pip"
+                                )
+                                SettingsSwitchRow(
+                                    index = 6,
+                                    total = 9,
+                                    icon = Icons.Rounded.QueueMusic,
+                                    title = "Persistent queue",
+                                    subtitle = "Restore queue order between launches",
+                                    checked = settings.persistentQueue,
+                                    onCheckedChange = viewModel::setPersistentQueue,
+                                    testTag = "setting_persistent_queue"
+                                )
+                                SettingsClickRow(
+                                    index = 7,
+                                    total = 9,
+                                    icon = Icons.Rounded.Public,
+                                    title = "Charts region",
+                                    subtitle = settings.chartRegion.label,
+                                    onClick = viewModel::cycleChartRegion,
+                                    testTag = "setting_chart_region"
+                                )
+                                SettingsSwitchRow(
+                                    index = 8,
+                                    total = 9,
+                                    icon = Icons.Rounded.Explicit,
+                                    title = "Filter explicit tracks",
+                                    subtitle = "Skip tracks tagged explicit in auto queues",
+                                    checked = settings.excludeExplicit,
+                                    onCheckedChange = viewModel::setExcludeExplicit,
+                                    testTag = "setting_exclude_explicit"
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            // 1. APPEARANCE
-            if (showSection(SettingsCategory.APPEARANCE)) {
-                item { SettingsSectionHeader("APPEARANCE & PLAYER UI") }
-                item {
-                    SettingsCardGroup {
-                        ThemeModeCardRow(
-                            index = 0,
-                            total = 9,
-                            selectedMode = settings.themeMode,
-                            onSelectMode = viewModel::setThemeMode
-                        )
-                        SettingsSwitchRow(
-                            index = 1,
-                            total = 9,
-                            icon = Icons.Rounded.Contrast,
-                            title = "Pure Black AMOLED Dark",
-                            subtitle = "True #000000 canvas when dark mode is active",
-                            checked = settings.pureBlackAmoled,
-                            onCheckedChange = viewModel::setPureBlackAmoled,
-                            testTag = "setting_amoled"
-                        )
-                        SettingsSwitchRow(
-                            index = 2,
-                            total = 9,
-                            icon = Icons.Rounded.Palette,
-                            title = "Material You Dynamic Color",
-                            subtitle = "Adapt surfaces to wallpaper color palette",
-                            checked = settings.dynamicColor,
-                            onCheckedChange = viewModel::setDynamicColor,
-                            testTag = "setting_dynamic_color"
-                        )
-                        SettingsSwitchRow(
-                            index = 3,
-                            total = 9,
-                            icon = Icons.Rounded.LinearScale,
-                            title = "Mini-Player Progress Bar",
-                            subtitle = "Show thin playback progress indicator at bottom of mini player",
-                            checked = settings.showMiniProgressBar,
-                            onCheckedChange = viewModel::setShowMiniProgressBar,
-                            testTag = "setting_mini_progress"
-                        )
-                        SettingsSwitchRow(
-                            index = 4,
-                            total = 9,
-                            icon = Icons.Rounded.OpenInFull,
-                            title = "Full-Bleed Player Artwork",
-                            subtitle = "Edge-to-edge album cover in Now Playing",
-                            checked = settings.fullBleedPlayer,
-                            onCheckedChange = viewModel::setFullBleedPlayer,
-                            testTag = "setting_full_bleed"
-                        )
-                        SettingsSwitchRow(
-                            index = 5,
-                            total = 9,
-                            icon = Icons.Rounded.BlurOn,
-                            title = "Blurred Artwork Backdrop",
-                            subtitle = "Ambient 60dp blurred cover art behind player controls",
-                            checked = settings.playerBlurBackground,
-                            onCheckedChange = viewModel::setPlayerBlurBackground,
-                            testTag = "setting_player_blur"
-                        )
-                        SettingsSwitchRow(
-                            index = 6,
-                            total = 9,
-                            icon = Icons.Rounded.BlurOff,
-                            title = "Reduce Dynamic Blur (High Performance)",
-                            subtitle = "Use clean opaque surfaces & disable RenderEffect blur for lower GPU use",
-                            checked = settings.reduceDynamicBlur,
-                            onCheckedChange = viewModel::setReduceDynamicBlur,
-                            testTag = "setting_reduce_blur"
-                        )
-                        SettingsSwitchRow(
-                            index = 7,
-                            total = 9,
-                            icon = Icons.Rounded.Verified,
-                            title = "Show Format Quality Badge",
-                            subtitle = "Display FLAC / WAV / M4A / MP4 pill in Now Playing",
-                            checked = settings.showQualityBadge,
-                            onCheckedChange = viewModel::setShowQualityBadge,
-                            testTag = "setting_quality_badge"
-                        )
-                        SettingsSwitchRow(
-                            index = 8,
-                            total = 9,
-                            icon = Icons.Rounded.AutoAwesome,
-                            title = "Show Song DNA Pill",
-                            subtitle = "Show interactive audio telemetry sheet button",
-                            checked = settings.showSongDnaBadge,
-                            onCheckedChange = viewModel::setShowSongDnaBadge,
-                            testTag = "setting_song_dna_badge"
-                        )
+                // PAGE 21: DOWNLOADS (with BLOCKING badge)
+                SettingsSubPage.DOWNLOADS -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
+                    ) {
+                        item {
+                            BitChordSubScreenHeader(
+                                title = "Downloads",
+                                onBack = { activePage = SettingsSubPage.MAIN },
+                                backTestTag = "downloads_settings_back_btn"
+                            )
+                        }
+                        item { SettingsSectionHeader("Network") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsBadgeSwitchRow(
+                                    index = 0,
+                                    total = 4,
+                                    icon = Icons.Rounded.Wifi,
+                                    title = "Download over Wi-Fi only",
+                                    badgeText = "BLOCKING",
+                                    subtitle = "Pause and prevent metered cellular downloads",
+                                    checked = settings.wifiOnlyDownloads,
+                                    onCheckedChange = viewModel::setWifiOnlyDownloads,
+                                    testTag = "setting_wifi_only"
+                                )
+                                SettingsClickRow(
+                                    index = 1,
+                                    total = 4,
+                                    icon = Icons.Rounded.Layers,
+                                    title = "Concurrent downloads",
+                                    subtitle = "${settings.concurrentDownloads} parallel jobs",
+                                    onClick = viewModel::cycleConcurrentDownloads,
+                                    testTag = "setting_seal_concurrent"
+                                )
+                                SettingsSwitchRow(
+                                    index = 2,
+                                    total = 4,
+                                    icon = Icons.Rounded.Cookie,
+                                    title = "Use session cookies",
+                                    subtitle = "Send cookies for private or member URLs",
+                                    checked = settings.useCookiesAuth,
+                                    onCheckedChange = viewModel::setUseCookiesAuth,
+                                    testTag = "setting_seal_cookies"
+                                )
+                                SettingsClickRow(
+                                    index = 3,
+                                    total = 4,
+                                    icon = Icons.Rounded.Public,
+                                    title = "Network User-Agent",
+                                    subtitle = settings.sealUserAgent.label,
+                                    onClick = viewModel::cycleSealUserAgent,
+                                    testTag = "setting_seal_ua"
+                                )
+                            }
+                        }
+                        item { SettingsSectionHeader("Formats & Quality") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 7,
+                                    icon = Icons.Rounded.Download,
+                                    title = "Default download mode",
+                                    subtitle = settings.sealDownloadMode.label,
+                                    onClick = viewModel::cycleSealDownloadMode,
+                                    testTag = "setting_seal_mode"
+                                )
+                                SettingsClickRow(
+                                    index = 1,
+                                    total = 7,
+                                    icon = Icons.Rounded.Tune,
+                                    title = "Default format preset",
+                                    subtitle = settings.defaultDownloadPreset.label,
+                                    onClick = viewModel::cycleDefaultDownloadPreset,
+                                    testTag = "setting_download_preset"
+                                )
+                                SettingsClickRow(
+                                    index = 2,
+                                    total = 7,
+                                    icon = Icons.Rounded.VideoFile,
+                                    title = "Preferred video container",
+                                    subtitle = settings.sealVideoContainer.label,
+                                    onClick = viewModel::cycleSealVideoContainer,
+                                    testTag = "setting_seal_container"
+                                )
+                                SettingsClickRow(
+                                    index = 3,
+                                    total = 7,
+                                    icon = Icons.Rounded.Memory,
+                                    title = "Preferred video codec",
+                                    subtitle = settings.preferredDownloadCodec.label,
+                                    onClick = viewModel::cyclePreferredDownloadCodec,
+                                    testTag = "setting_download_codec"
+                                )
+                                SettingsClickRow(
+                                    index = 4,
+                                    total = 7,
+                                    icon = Icons.Rounded.VideoSettings,
+                                    title = "Max video resolution",
+                                    subtitle = settings.sealVideoResolution.label,
+                                    onClick = viewModel::cycleSealVideoResolution,
+                                    testTag = "setting_seal_resolution"
+                                )
+                                SettingsClickRow(
+                                    index = 5,
+                                    total = 7,
+                                    icon = Icons.Rounded.AudioFile,
+                                    title = "Preferred audio format",
+                                    subtitle = settings.sealAudioFormat.label,
+                                    onClick = viewModel::cycleSealAudioFormat,
+                                    testTag = "setting_seal_audio_format"
+                                )
+                                SettingsClickRow(
+                                    index = 6,
+                                    total = 7,
+                                    icon = Icons.Rounded.HighQuality,
+                                    title = "MP3 encoding bitrate",
+                                    subtitle = settings.mp3Bitrate.label,
+                                    onClick = viewModel::cycleMp3Bitrate,
+                                    testTag = "setting_mp3_bitrate"
+                                )
+                            }
+                        }
+                        item { SettingsSectionHeader("Metadata & Engine") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsSwitchRow(
+                                    index = 0,
+                                    total = 7,
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    title = "Embed metadata & cover art",
+                                    subtitle = "Write tags and artwork into output files",
+                                    checked = settings.embedDownloadMetadata,
+                                    onCheckedChange = viewModel::setEmbedDownloadMetadata,
+                                    testTag = "setting_embed_metadata"
+                                )
+                                SettingsSwitchRow(
+                                    index = 1,
+                                    total = 7,
+                                    icon = Icons.Rounded.Subtitles,
+                                    title = "Embed subtitles",
+                                    subtitle = "Include SRT / VTT captions when available",
+                                    checked = settings.embedSubtitles,
+                                    onCheckedChange = viewModel::setEmbedSubtitles,
+                                    testTag = "setting_seal_subtitles"
+                                )
+                                SettingsSwitchRow(
+                                    index = 2,
+                                    total = 7,
+                                    icon = Icons.Rounded.CreateNewFolder,
+                                    title = "Organize audio / video subfolders",
+                                    subtitle = "Save into Movies/ZeroPlay or Music/ZeroPlay",
+                                    checked = settings.splitSubfolders,
+                                    onCheckedChange = viewModel::setSplitSubfolders,
+                                    testTag = "setting_seal_subfolders"
+                                )
+                                SettingsSwitchRow(
+                                    index = 3,
+                                    total = 7,
+                                    icon = Icons.Rounded.TextFields,
+                                    title = "Restrict filenames (ASCII-safe)",
+                                    subtitle = "Sanitize special characters cleanly",
+                                    checked = settings.restrictFilenames,
+                                    onCheckedChange = viewModel::setRestrictFilenames,
+                                    testTag = "setting_seal_restrict_names"
+                                )
+                                SettingsClickRow(
+                                    index = 4,
+                                    total = 7,
+                                    icon = Icons.Rounded.DriveFileRenameOutline,
+                                    title = "Output filename template",
+                                    subtitle = settings.filenameTemplate.label,
+                                    onClick = viewModel::cycleFilenameTemplate,
+                                    testTag = "setting_seal_template"
+                                )
+                                SettingsSwitchRow(
+                                    index = 5,
+                                    total = 7,
+                                    icon = Icons.Rounded.BookmarkAdded,
+                                    title = "Auto-import downloads to Library",
+                                    subtitle = "Register finished downloads automatically",
+                                    checked = settings.autoImportDownloads,
+                                    onCheckedChange = viewModel::setAutoImportDownloads,
+                                    testTag = "setting_seal_auto_import"
+                                )
+                                SettingsClickRow(
+                                    index = 6,
+                                    total = 7,
+                                    icon = Icons.Rounded.SystemUpdateAlt,
+                                    title = "Hybrid Engine (NewPipe + yt-dlp + FFmpegKit)",
+                                    subtitle = if (uiState.isUpdatingYtDlp) {
+                                        "Updating yt-dlp extractor..."
+                                    } else {
+                                        "${uiState.ytDlpVersionLabel} • Tap to update"
+                                    },
+                                    onClick = viewModel::updateYtDlpEngine,
+                                    testTag = "setting_ytdlp_update"
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            // 2. PLAYBACK, AUDIO & CONTENT
-            if (showSection(SettingsCategory.PLAYBACK)) {
-                item { SettingsSectionHeader("AUDIO ENGINE, LYRICS & CONTENT") }
-                item {
-                    SettingsCardGroup {
-                        SettingsClickRow(
-                            index = 0,
-                            total = 15,
-                            icon = Icons.Rounded.GraphicEq,
-                            title = "10-Band Equalizer & Effects",
-                            subtitle = if (settings.eqEnabled) {
-                                "${settings.eqPreset.label} • Bass Boost & Surround"
-                            } else {
-                                "Off • Tap to configure 10-band EQ"
-                            },
-                            onClick = { viewModel.openEqualizer(true) },
-                            showChevron = true,
-                            testTag = "setting_equalizer"
-                        )
-                        SettingsClickRow(
-                            index = 1,
-                            total = 15,
-                            icon = Icons.Rounded.HighQuality,
-                            title = "Audio Playback Quality",
-                            subtitle = settings.audioQuality.label,
-                            onClick = viewModel::cycleAudioQuality,
-                            testTag = "setting_audio_quality"
-                        )
-                        SettingsClickRow(
-                            index = 2,
-                            total = 15,
-                            icon = Icons.Rounded.Speed,
-                            title = "Default Playback Speed",
-                            subtitle = "${settings.defaultSpeed}x",
-                            onClick = viewModel::cycleDefaultSpeed,
-                            testTag = "setting_playback_speed"
-                        )
-                        SettingsClickRow(
-                            index = 3,
-                            total = 15,
-                            icon = Icons.Rounded.Tune,
-                            title = "Track Crossfade",
-                            subtitle = settings.crossfade.label,
-                            onClick = viewModel::cycleCrossfade,
-                            testTag = "setting_crossfade"
-                        )
-                        SettingsSwitchRow(
-                            index = 4,
-                            total = 15,
-                            icon = Icons.Rounded.FastForward,
-                            title = "Skip Silence",
-                            subtitle = "Automatically skip silent gaps inside ExoPlayer",
-                            checked = settings.skipSilence,
-                            onCheckedChange = viewModel::setSkipSilence,
-                            testTag = "setting_skip_silence"
-                        )
-                        SettingsSwitchRow(
-                            index = 5,
-                            total = 15,
-                            icon = Icons.Rounded.VolumeUp,
-                            title = "Normalize Audio Volume",
-                            subtitle = "Keep perceived loudness balanced across tracks",
-                            checked = settings.normalizeVolume,
-                            onCheckedChange = viewModel::setNormalizeVolume,
-                            testTag = "setting_normalize_volume"
-                        )
-                        SettingsSwitchRow(
-                            index = 6,
-                            total = 15,
-                            icon = Icons.Rounded.GraphicEq,
-                            title = "Music Flow Continuous Queue",
-                            subtitle = "Gapless transition across station tracks",
-                            checked = settings.gaplessFlow,
-                            onCheckedChange = viewModel::setGaplessFlow,
-                            testTag = "setting_gapless_flow"
-                        )
-                        SettingsSwitchRow(
-                            index = 7,
-                            total = 15,
-                            icon = Icons.Rounded.HeadsetOff,
-                            title = "Pause on Headset Disconnect",
-                            subtitle = "Stop playback immediately when audio output unplugs",
-                            checked = settings.pauseOnHeadsetDisconnect,
-                            onCheckedChange = viewModel::setPauseOnHeadsetDisconnect,
-                            testTag = "setting_headset_pause"
-                        )
-                        SettingsSwitchRow(
-                            index = 8,
-                            total = 15,
-                            icon = Icons.Rounded.ScreenLockPortrait,
-                            title = "Keep Screen On",
-                            subtitle = "Prevent display sleep while audio or video is playing",
-                            checked = settings.keepScreenOn,
-                            onCheckedChange = viewModel::setKeepScreenOn,
-                            testTag = "setting_keep_screen_on"
-                        )
-                        SettingsSwitchRow(
-                            index = 9,
-                            total = 15,
-                            icon = Icons.Rounded.Lyrics,
-                            title = "Word-by-Word Lyrics Highlight",
-                            subtitle = "Animate each word smoothly during synced lyrics",
-                            checked = settings.wordByWordLyrics,
-                            onCheckedChange = viewModel::setWordByWordLyrics,
-                            testTag = "setting_word_lyrics"
-                        )
-                        SettingsClickRow(
-                            index = 10,
-                            total = 15,
-                            icon = Icons.Rounded.MusicNote,
-                            title = "Lyrics Provider Priority",
-                            subtitle = settings.lyricsPriority.label,
-                            onClick = viewModel::cycleLyricsPriority,
-                            testTag = "setting_lyrics_priority"
-                        )
-                        SettingsClickRow(
-                            index = 11,
-                            total = 15,
-                            icon = Icons.Rounded.Public,
-                            title = "Charts Country / Region",
-                            subtitle = settings.chartRegion.label,
-                            onClick = viewModel::cycleChartRegion,
-                            testTag = "setting_chart_region"
-                        )
-                        SettingsSwitchRow(
-                            index = 12,
-                            total = 15,
-                            icon = Icons.Rounded.Explicit,
-                            title = "Filter Explicit Tracks",
-                            subtitle = "Skip tracks tagged explicit in auto queues",
-                            checked = settings.excludeExplicit,
-                            onCheckedChange = viewModel::setExcludeExplicit,
-                            testTag = "setting_exclude_explicit"
-                        )
-                        SettingsSwitchRow(
-                            index = 13,
-                            total = 15,
-                            icon = Icons.Rounded.PictureInPictureAlt,
-                            title = "Auto Picture-in-Picture",
-                            subtitle = "Enter floating PiP when leaving active video playback",
-                            checked = settings.autoPipForVideo,
-                            onCheckedChange = viewModel::setAutoPipForVideo,
-                            testTag = "setting_auto_pip"
-                        )
-                        SettingsSwitchRow(
-                            index = 14,
-                            total = 15,
-                            icon = Icons.Rounded.QueueMusic,
-                            title = "Persistent Queue",
-                            subtitle = "Remember active queue order between sessions",
-                            checked = settings.persistentQueue,
-                            onCheckedChange = viewModel::setPersistentQueue,
-                            testTag = "setting_persistent_queue"
-                        )
+                // VIDEO & PHOTO STUDIO (Single clean Video Compressor + Photo Compressor)
+                SettingsSubPage.STUDIO -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
+                    ) {
+                        item {
+                            BitChordSubScreenHeader(
+                                title = "Video & Photo Studio",
+                                onBack = { activePage = SettingsSubPage.MAIN },
+                                backTestTag = "studio_settings_back_btn"
+                            )
+                        }
+                        item { SettingsSectionHeader("Video Compressor") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 6,
+                                    icon = Icons.Rounded.VideoSettings,
+                                    title = "Default video resolution",
+                                    subtitle = settings.defaultVideoPreset.label,
+                                    onClick = viewModel::cycleDefaultVideoPreset,
+                                    testTag = "setting_video_preset"
+                                )
+                                SettingsClickRow(
+                                    index = 1,
+                                    total = 6,
+                                    icon = Icons.Rounded.Videocam,
+                                    title = "Default video codec",
+                                    subtitle = settings.defaultVideoCodec.label,
+                                    onClick = viewModel::cycleDefaultVideoCodec,
+                                    testTag = "setting_video_codec"
+                                )
+                                SettingsClickRow(
+                                    index = 2,
+                                    total = 6,
+                                    icon = Icons.Rounded.VideoFile,
+                                    title = "Default output container",
+                                    subtitle = settings.defaultVideoContainer.label,
+                                    onClick = viewModel::cycleDefaultVideoContainer,
+                                    testTag = "setting_video_container"
+                                )
+                                SettingsClickRow(
+                                    index = 3,
+                                    total = 6,
+                                    icon = Icons.Rounded.Speed,
+                                    title = "Default target bitrate",
+                                    subtitle = "${settings.defaultVideoBitrateMbps} Mbps",
+                                    onClick = viewModel::cycleDefaultVideoBitrate,
+                                    testTag = "setting_video_bitrate"
+                                )
+                                SettingsSwitchRow(
+                                    index = 4,
+                                    total = 6,
+                                    icon = Icons.Rounded.VolumeOff,
+                                    title = "Strip audio track by default",
+                                    subtitle = "Mute output via Media3 / FFmpegKit",
+                                    checked = settings.stripVideoAudioByDefault,
+                                    onCheckedChange = viewModel::setStripVideoAudioByDefault,
+                                    testTag = "setting_video_strip_audio"
+                                )
+                                SettingsSwitchRow(
+                                    index = 5,
+                                    total = 6,
+                                    icon = Icons.Rounded.Save,
+                                    title = "Keep original video",
+                                    subtitle = "Preserve source alongside Movies/ZeroPlay export",
+                                    checked = settings.keepOriginalVideo,
+                                    onCheckedChange = viewModel::setKeepOriginalVideo,
+                                    testTag = "setting_video_keep_orig"
+                                )
+                            }
+                        }
+                        item { SettingsSectionHeader("Photo Studio") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 6,
+                                    icon = Icons.Rounded.Image,
+                                    title = "Default photo output format",
+                                    subtitle = settings.defaultPhotoFormat.label,
+                                    onClick = viewModel::cycleDefaultPhotoFormat,
+                                    testTag = "setting_photo_format"
+                                )
+                                SettingsClickRow(
+                                    index = 1,
+                                    total = 6,
+                                    icon = Icons.Rounded.HighQuality,
+                                    title = "Default compression quality",
+                                    subtitle = "${settings.defaultPhotoQuality}%",
+                                    onClick = viewModel::cycleDefaultPhotoQuality,
+                                    testTag = "setting_photo_quality"
+                                )
+                                SettingsClickRow(
+                                    index = 2,
+                                    total = 6,
+                                    icon = Icons.Rounded.PhotoSizeSelectLarge,
+                                    title = "Default resolution scale",
+                                    subtitle = "${settings.defaultPhotoScalePercent}%",
+                                    onClick = viewModel::cycleDefaultPhotoScale,
+                                    testTag = "setting_photo_scale"
+                                )
+                                SettingsSwitchRow(
+                                    index = 3,
+                                    total = 6,
+                                    icon = Icons.Rounded.Security,
+                                    title = "Strip GPS & camera EXIF",
+                                    subtitle = "Remove location and device tags from exports",
+                                    checked = settings.stripPhotoExif,
+                                    onCheckedChange = viewModel::setStripPhotoExif,
+                                    testTag = "setting_photo_strip_exif"
+                                )
+                                SettingsClickRow(
+                                    index = 4,
+                                    total = 6,
+                                    icon = Icons.Rounded.DriveFileRenameOutline,
+                                    title = "Batch filename prefix",
+                                    subtitle = settings.photoOutputPrefix.label,
+                                    onClick = viewModel::cyclePhotoOutputPrefix,
+                                    testTag = "setting_photo_prefix"
+                                )
+                                SettingsSwitchRow(
+                                    index = 5,
+                                    total = 6,
+                                    icon = Icons.Rounded.Save,
+                                    title = "Keep original photos",
+                                    subtitle = "Save compressed copies into Pictures/ZeroPlay",
+                                    checked = settings.keepOriginalPhoto,
+                                    onCheckedChange = viewModel::setKeepOriginalPhoto,
+                                    testTag = "setting_photo_keep_orig"
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            // 3. MEDIA DOWNLOADER
-            if (showSection(SettingsCategory.SEAL)) {
-                item { SettingsSectionHeader("MEDIA DOWNLOADER") }
-                item {
-                    SettingsCardGroup {
-                        SettingsClickRow(
-                            index = 0,
-                            total = 18,
-                            icon = Icons.Rounded.Download,
-                            title = "Default Download Mode",
-                            subtitle = settings.sealDownloadMode.label,
-                            onClick = viewModel::cycleSealDownloadMode,
-                            testTag = "setting_seal_mode"
-                        )
-                        SettingsClickRow(
-                            index = 1,
-                            total = 18,
-                            icon = Icons.Rounded.Tune,
-                            title = "Default Format Preset",
-                            subtitle = settings.defaultDownloadPreset.label,
-                            onClick = viewModel::cycleDefaultDownloadPreset,
-                            testTag = "setting_download_preset"
-                        )
-                        SettingsClickRow(
-                            index = 2,
-                            total = 18,
-                            icon = Icons.Rounded.VideoFile,
-                            title = "Preferred Video Container",
-                            subtitle = settings.sealVideoContainer.label,
-                            onClick = viewModel::cycleSealVideoContainer,
-                            testTag = "setting_seal_container"
-                        )
-                        SettingsClickRow(
-                            index = 3,
-                            total = 18,
-                            icon = Icons.Rounded.Memory,
-                            title = "Preferred Video Codec",
-                            subtitle = settings.preferredDownloadCodec.label,
-                            onClick = viewModel::cyclePreferredDownloadCodec,
-                            testTag = "setting_download_codec"
-                        )
-                        SettingsClickRow(
-                            index = 4,
-                            total = 18,
-                            icon = Icons.Rounded.VideoSettings,
-                            title = "Max Video Resolution",
-                            subtitle = settings.sealVideoResolution.label,
-                            onClick = viewModel::cycleSealVideoResolution,
-                            testTag = "setting_seal_resolution"
-                        )
-                        SettingsClickRow(
-                            index = 5,
-                            total = 18,
-                            icon = Icons.Rounded.AudioFile,
-                            title = "Preferred Audio Format",
-                            subtitle = settings.sealAudioFormat.label,
-                            onClick = viewModel::cycleSealAudioFormat,
-                            testTag = "setting_seal_audio_format"
-                        )
-                        SettingsClickRow(
-                            index = 6,
-                            total = 18,
-                            icon = Icons.Rounded.HighQuality,
-                            title = "MP3 Encoding Bitrate",
-                            subtitle = settings.mp3Bitrate.label,
-                            onClick = viewModel::cycleMp3Bitrate,
-                            testTag = "setting_mp3_bitrate"
-                        )
-                        SettingsClickRow(
-                            index = 7,
-                            total = 18,
-                            icon = Icons.Rounded.Layers,
-                            title = "Concurrent Downloads",
-                            subtitle = "${settings.concurrentDownloads} parallel jobs",
-                            onClick = viewModel::cycleConcurrentDownloads,
-                            testTag = "setting_seal_concurrent"
-                        )
-                        SettingsSwitchRow(
-                            index = 8,
-                            total = 18,
-                            icon = Icons.Rounded.Wifi,
-                            title = "Download Over Wi-Fi Only",
-                            subtitle = "Block metered cellular & roaming downloads",
-                            checked = settings.wifiOnlyDownloads,
-                            onCheckedChange = viewModel::setWifiOnlyDownloads,
-                            testTag = "setting_wifi_only"
-                        )
-                        SettingsSwitchRow(
-                            index = 9,
-                            total = 18,
-                            icon = Icons.Rounded.AutoAwesome,
-                            title = "Embed Metadata & Cover Art",
-                            subtitle = "Write title, artist, and artwork tags into output",
-                            checked = settings.embedDownloadMetadata,
-                            onCheckedChange = viewModel::setEmbedDownloadMetadata,
-                            testTag = "setting_embed_metadata"
-                        )
-                        SettingsSwitchRow(
-                            index = 10,
-                            total = 18,
-                            icon = Icons.Rounded.Subtitles,
-                            title = "Embed Subtitles",
-                            subtitle = "Include SRT / VTT captions when available",
-                            checked = settings.embedSubtitles,
-                            onCheckedChange = viewModel::setEmbedSubtitles,
-                            testTag = "setting_seal_subtitles"
-                        )
-                        SettingsSwitchRow(
-                            index = 11,
-                            total = 18,
-                            icon = Icons.Rounded.CreateNewFolder,
-                            title = "Organize Audio / Video Subfolders",
-                            subtitle = "Save into Movies/ZeroPlay or Music/ZeroPlay",
-                            checked = settings.splitSubfolders,
-                            onCheckedChange = viewModel::setSplitSubfolders,
-                            testTag = "setting_seal_subfolders"
-                        )
-                        SettingsSwitchRow(
-                            index = 12,
-                            total = 18,
-                            icon = Icons.Rounded.TextFields,
-                            title = "Restrict Filenames (ASCII-Safe)",
-                            subtitle = "Replace special characters & spaces cleanly",
-                            checked = settings.restrictFilenames,
-                            onCheckedChange = viewModel::setRestrictFilenames,
-                            testTag = "setting_seal_restrict_names"
-                        )
-                        SettingsClickRow(
-                            index = 13,
-                            total = 18,
-                            icon = Icons.Rounded.DriveFileRenameOutline,
-                            title = "Output Filename Template",
-                            subtitle = settings.filenameTemplate.label,
-                            onClick = viewModel::cycleFilenameTemplate,
-                            testTag = "setting_seal_template"
-                        )
-                        SettingsSwitchRow(
-                            index = 14,
-                            total = 18,
-                            icon = Icons.Rounded.Cookie,
-                            title = "Use Session Cookies",
-                            subtitle = "Send authentication cookies for private/member URLs",
-                            checked = settings.useCookiesAuth,
-                            onCheckedChange = viewModel::setUseCookiesAuth,
-                            testTag = "setting_seal_cookies"
-                        )
-                        SettingsClickRow(
-                            index = 15,
-                            total = 18,
-                            icon = Icons.Rounded.Public,
-                            title = "Network User-Agent",
-                            subtitle = settings.sealUserAgent.label,
-                            onClick = viewModel::cycleSealUserAgent,
-                            testTag = "setting_seal_ua"
-                        )
-                        SettingsSwitchRow(
-                            index = 16,
-                            total = 18,
-                            icon = Icons.Rounded.BookmarkAdded,
-                            title = "Auto-Import Downloads to Library",
-                            subtitle = "Register finished downloads in Zero Play Library",
-                            checked = settings.autoImportDownloads,
-                            onCheckedChange = viewModel::setAutoImportDownloads,
-                            testTag = "setting_seal_auto_import"
-                        )
-                        SettingsClickRow(
-                            index = 17,
-                            total = 18,
-                            icon = Icons.Rounded.SystemUpdateAlt,
-                            title = "Hybrid Engine (NewPipe + yt-dlp + FFmpegKit)",
-                            subtitle = if (uiState.isUpdatingYtDlp) {
-                                "Updating yt-dlp extractor..."
-                            } else {
-                                "${uiState.ytDlpVersionLabel} • Tap to update"
-                            },
-                            onClick = viewModel::updateYtDlpEngine,
-                            testTag = "setting_ytdlp_update"
-                        )
+                // PAGE 8: LOCAL MUSIC
+                SettingsSubPage.LOCAL_MUSIC -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
+                    ) {
+                        item {
+                            BitChordSubScreenHeader(
+                                title = "Local Music",
+                                onBack = { activePage = SettingsSubPage.MAIN },
+                                backTestTag = "local_music_back_btn"
+                            )
+                        }
+                        item { SettingsSectionHeader("Indexing & Filters") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsSwitchRow(
+                                    index = 0,
+                                    total = 4,
+                                    icon = Icons.Rounded.FilterAlt,
+                                    title = "Filter non-music audio",
+                                    subtitle = "Hide short voice notes, WhatsApp clips & ringtones",
+                                    checked = settings.filterNonMusicAudio,
+                                    onCheckedChange = viewModel::setFilterNonMusicAudio,
+                                    testTag = "setting_filter_non_music"
+                                )
+                                SettingsSwitchRow(
+                                    index = 1,
+                                    total = 4,
+                                    icon = Icons.Rounded.Refresh,
+                                    title = "Auto-scan MediaStore on launch",
+                                    subtitle = "Discover local device audio and video automatically",
+                                    checked = settings.autoScanOnLaunch,
+                                    onCheckedChange = viewModel::setAutoScanOnLaunch,
+                                    testTag = "setting_auto_scan"
+                                )
+                                SettingsSwitchRow(
+                                    index = 2,
+                                    total = 4,
+                                    icon = Icons.Rounded.Image,
+                                    title = "Auto-download artist images",
+                                    subtitle = "Cache circular artist portraits offline",
+                                    checked = settings.autoDownloadArtistImages,
+                                    onCheckedChange = viewModel::setAutoDownloadArtistImages,
+                                    testTag = "setting_auto_download_artist_images"
+                                )
+                                SettingsClickRow(
+                                    index = 3,
+                                    total = 4,
+                                    icon = Icons.Rounded.Folder,
+                                    title = "Rescan device MediaStore now",
+                                    subtitle = "$trackCount indexed tracks & videos",
+                                    onClick = viewModel::rescanMediaStore,
+                                    testTag = "setting_rescan_media"
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            // 4. VIDEO COMPRESSOR
-            if (showSection(SettingsCategory.VIDEO)) {
-                item { SettingsSectionHeader("VIDEO COMPRESSOR") }
-                item {
-                    SettingsCardGroup {
-                        SettingsClickRow(
-                            index = 0,
-                            total = 7,
-                            icon = Icons.Rounded.VideoSettings,
-                            title = "Default Video Resolution",
-                            subtitle = settings.defaultVideoPreset.label,
-                            onClick = viewModel::cycleDefaultVideoPreset,
-                            testTag = "setting_video_preset"
-                        )
-                        SettingsClickRow(
-                            index = 1,
-                            total = 7,
-                            icon = Icons.Rounded.Videocam,
-                            title = "Default Video Codec",
-                            subtitle = settings.defaultVideoCodec.label,
-                            onClick = viewModel::cycleDefaultVideoCodec,
-                            testTag = "setting_video_codec"
-                        )
-                        SettingsClickRow(
-                            index = 2,
-                            total = 7,
-                            icon = Icons.Rounded.VideoFile,
-                            title = "Default Output Container",
-                            subtitle = settings.defaultVideoContainer.label,
-                            onClick = viewModel::cycleDefaultVideoContainer,
-                            testTag = "setting_video_container"
-                        )
-                        SettingsClickRow(
-                            index = 3,
-                            total = 7,
-                            icon = Icons.Rounded.Speed,
-                            title = "Default Target Bitrate",
-                            subtitle = "${settings.defaultVideoBitrateMbps} Mbps",
-                            onClick = viewModel::cycleDefaultVideoBitrate,
-                            testTag = "setting_video_bitrate"
-                        )
-                        SettingsSwitchRow(
-                            index = 4,
-                            total = 7,
-                            icon = Icons.Rounded.VolumeOff,
-                            title = "Strip Audio Track by Default",
-                            subtitle = "Mute output using Media3 / FFmpegKit",
-                            checked = settings.stripVideoAudioByDefault,
-                            onCheckedChange = viewModel::setStripVideoAudioByDefault,
-                            testTag = "setting_video_strip_audio"
-                        )
-                        SettingsSwitchRow(
-                            index = 5,
-                            total = 7,
-                            icon = Icons.Rounded.Memory,
-                            title = "Hardware MediaCodec Priority",
-                            subtitle = "Prefer device hardware H.264 / HEVC / AV1 encoders",
-                            checked = settings.hardwareEncoderPriority,
-                            onCheckedChange = viewModel::setHardwareEncoderPriority,
-                            testTag = "setting_video_hw_encoder"
-                        )
-                        SettingsSwitchRow(
-                            index = 6,
-                            total = 7,
-                            icon = Icons.Rounded.Save,
-                            title = "Keep Original Video",
-                            subtitle = "Preserve source file alongside Movies/ZeroPlay export",
-                            checked = settings.keepOriginalVideo,
-                            onCheckedChange = viewModel::setKeepOriginalVideo,
-                            testTag = "setting_video_keep_orig"
-                        )
+                // STORAGE
+                SettingsSubPage.STORAGE -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
+                    ) {
+                        item {
+                            BitChordSubScreenHeader(
+                                title = "Storage",
+                                onBack = { activePage = SettingsSubPage.MAIN },
+                                backTestTag = "storage_settings_back_btn"
+                            )
+                        }
+                        item { SettingsSectionHeader("Cache & Maintenance") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsSwitchRow(
+                                    index = 0,
+                                    total = 4,
+                                    icon = Icons.Rounded.Savings,
+                                    title = "Smart storage guard (<10% skip)",
+                                    subtitle = "Skip saving compressed outputs with minimal savings",
+                                    checked = settings.skipSmallCompressionSavings,
+                                    onCheckedChange = viewModel::setSkipSmallSavings,
+                                    testTag = "setting_skip_small"
+                                )
+                                SettingsClickRow(
+                                    index = 1,
+                                    total = 4,
+                                    icon = Icons.Rounded.Storage,
+                                    title = "Max offline cache size",
+                                    subtitle = settings.cacheLimit.label,
+                                    onClick = viewModel::cycleCacheLimit,
+                                    testTag = "setting_cache_limit"
+                                )
+                                SettingsClickRow(
+                                    index = 2,
+                                    total = 4,
+                                    icon = Icons.Rounded.DeleteSweep,
+                                    title = "Clear conversion history",
+                                    subtitle = "$conversionCount completed job records",
+                                    onClick = viewModel::clearConversionHistory,
+                                    testTag = "setting_clear_history"
+                                )
+                                SettingsClickRow(
+                                    index = 3,
+                                    total = 4,
+                                    icon = Icons.Rounded.RestartAlt,
+                                    title = "Reset all settings",
+                                    subtitle = "Restore player, downloader & converter defaults",
+                                    onClick = { showResetDialog = true },
+                                    isDestructive = true,
+                                    testTag = "setting_reset_all"
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            // 5. PHOTO COMPRESSOR
-            if (showSection(SettingsCategory.PHOTO)) {
-                item { SettingsSectionHeader("PHOTO COMPRESSOR") }
-                item {
-                    SettingsCardGroup {
-                        SettingsClickRow(
-                            index = 0,
-                            total = 6,
-                            icon = Icons.Rounded.Image,
-                            title = "Default Photo Output Format",
-                            subtitle = settings.defaultPhotoFormat.label,
-                            onClick = viewModel::cycleDefaultPhotoFormat,
-                            testTag = "setting_photo_format"
-                        )
-                        SettingsClickRow(
-                            index = 1,
-                            total = 6,
-                            icon = Icons.Rounded.HighQuality,
-                            title = "Default Compression Quality",
-                            subtitle = "${settings.defaultPhotoQuality}%",
-                            onClick = viewModel::cycleDefaultPhotoQuality,
-                            testTag = "setting_photo_quality"
-                        )
-                        SettingsClickRow(
-                            index = 2,
-                            total = 6,
-                            icon = Icons.Rounded.PhotoSizeSelectLarge,
-                            title = "Default Resolution Scale",
-                            subtitle = "${settings.defaultPhotoScalePercent}%",
-                            onClick = viewModel::cycleDefaultPhotoScale,
-                            testTag = "setting_photo_scale"
-                        )
-                        SettingsSwitchRow(
-                            index = 3,
-                            total = 6,
-                            icon = Icons.Rounded.Security,
-                            title = "Strip GPS & Camera EXIF",
-                            subtitle = "Remove location & device metadata from exports",
-                            checked = settings.stripPhotoExif,
-                            onCheckedChange = viewModel::setStripPhotoExif,
-                            testTag = "setting_photo_strip_exif"
-                        )
-                        SettingsClickRow(
-                            index = 4,
-                            total = 6,
-                            icon = Icons.Rounded.DriveFileRenameOutline,
-                            title = "Batch Filename Prefix",
-                            subtitle = settings.photoOutputPrefix.label,
-                            onClick = viewModel::cyclePhotoOutputPrefix,
-                            testTag = "setting_photo_prefix"
-                        )
-                        SettingsSwitchRow(
-                            index = 5,
-                            total = 6,
-                            icon = Icons.Rounded.Save,
-                            title = "Keep Original Photos",
-                            subtitle = "Save compressed copies into Pictures/ZeroPlay",
-                            checked = settings.keepOriginalPhoto,
-                            onCheckedChange = viewModel::setKeepOriginalPhoto,
-                            testTag = "setting_photo_keep_orig"
-                        )
+                // PAGE 7: BACKUP AND RESTORE
+                SettingsSubPage.BACKUP -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
+                    ) {
+                        item {
+                            BitChordSubScreenHeader(
+                                title = "Backup and Restore",
+                                onBack = { activePage = SettingsSubPage.MAIN },
+                                backTestTag = "backup_back_btn"
+                            )
+                        }
+                        item { SettingsSectionHeader("Listening Activity") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 1,
+                                    icon = Icons.Rounded.History,
+                                    title = "Replay",
+                                    subtitle = "Inspect your Weekly, Monthly, Yearly & Lifetime stats",
+                                    onClick = { viewModel.openListeningStats(true) },
+                                    testTag = "setting_backup_replay"
+                                )
+                            }
+                        }
+                        item { SettingsSectionHeader("Local JSON Backup") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 2,
+                                    icon = Icons.Rounded.FileUpload,
+                                    title = "Export data",
+                                    subtitle = "Save playlists, equalizer & preferences as JSON",
+                                    onClick = {
+                                        exportBackupLauncher.launch("zeroplay-backup.json")
+                                    },
+                                    testTag = "setting_export_data"
+                                )
+                                SettingsClickRow(
+                                    index = 1,
+                                    total = 2,
+                                    icon = Icons.Rounded.FileDownload,
+                                    title = "Import data",
+                                    subtitle = "Restore playlists & settings from a JSON backup",
+                                    onClick = {
+                                        importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                                    },
+                                    testTag = "setting_import_data"
+                                )
+                            }
+                        }
+                        item {
+                            SettingsCaptionText(
+                                "Backups are saved locally via Android Storage Access Framework — Zero Play never uploads your personal library or preferences to external servers."
+                            )
+                        }
                     }
                 }
-            }
 
-            // 6. STORAGE, LIBRARY & RESET
-            if (showSection(SettingsCategory.STORAGE)) {
-                item { SettingsSectionHeader("STORAGE, LIBRARY & MAINTENANCE") }
-                item {
-                    SettingsCardGroup {
-                        SettingsSwitchRow(
-                            index = 0,
-                            total = 7,
-                            icon = Icons.Rounded.Image,
-                            title = "Auto-download artist images",
-                            subtitle = "Fetch & cache circular artist portraits offline when connected",
-                            checked = settings.autoDownloadArtistImages,
-                            onCheckedChange = viewModel::setAutoDownloadArtistImages,
-                            testTag = "setting_auto_download_artist_images"
-                        )
-                        SettingsSwitchRow(
-                            index = 1,
-                            total = 7,
-                            icon = Icons.Rounded.Savings,
-                            title = "Smart Storage Guard (<10% Skip)",
-                            subtitle = "Skip saving compressed outputs with under 10% savings",
-                            checked = settings.skipSmallCompressionSavings,
-                            onCheckedChange = viewModel::setSkipSmallSavings,
-                            testTag = "setting_skip_small"
-                        )
-                        SettingsSwitchRow(
-                            index = 2,
-                            total = 7,
-                            icon = Icons.Rounded.Refresh,
-                            title = "Auto-Scan MediaStore on Launch",
-                            subtitle = "Discover local device audio and video automatically",
-                            checked = settings.autoScanOnLaunch,
-                            onCheckedChange = viewModel::setAutoScanOnLaunch,
-                            testTag = "setting_auto_scan"
-                        )
-                        SettingsClickRow(
-                            index = 3,
-                            total = 7,
-                            icon = Icons.Rounded.Storage,
-                            title = "Max Offline Cache Size",
-                            subtitle = settings.cacheLimit.label,
-                            onClick = viewModel::cycleCacheLimit,
-                            testTag = "setting_cache_limit"
-                        )
-                        SettingsClickRow(
-                            index = 4,
-                            total = 7,
-                            icon = Icons.Rounded.Refresh,
-                            title = "Rescan Device MediaStore Now",
-                            subtitle = "Refresh local audio, video & exported files",
-                            onClick = viewModel::rescanMediaStore,
-                            testTag = "setting_rescan_media"
-                        )
-                        SettingsClickRow(
-                            index = 5,
-                            total = 7,
-                            icon = Icons.Rounded.DeleteSweep,
-                            title = "Clear Conversion History",
-                            subtitle = "Remove completed job logs from Convert tab",
-                            onClick = viewModel::clearConversionHistory,
-                            testTag = "setting_clear_history"
-                        )
-                        SettingsClickRow(
-                            index = 6,
-                            total = 7,
-                            icon = Icons.Rounded.RestartAlt,
-                            title = "Reset All Settings",
-                            subtitle = "Restore player, downloader & converter preferences to defaults",
-                            onClick = { showResetDialog = true },
-                            isDestructive = true,
-                            testTag = "setting_reset_all"
-                        )
+                // DIAGNOSTICS & AUTO-UPDATE
+                SettingsSubPage.DIAGNOSTICS -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 40.dp)
+                    ) {
+                        item {
+                            BitChordSubScreenHeader(
+                                title = "Diagnostics & Updates",
+                                onBack = { activePage = SettingsSubPage.MAIN },
+                                backTestTag = "diagnostics_back_btn"
+                            )
+                        }
+                        item { SettingsSectionHeader("Device & Releases") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 3,
+                                    icon = Icons.Rounded.DeveloperBoard,
+                                    title = "Hardware Codec Diagnostics",
+                                    subtitle = "Inspect AV1, HEVC, VP9, Opus, IAMF & dav1d decoders",
+                                    onClick = { viewModel.openDeviceInfo(true) },
+                                    testTag = "setting_codec_diagnostics"
+                                )
+                                SettingsClickRow(
+                                    index = 1,
+                                    total = 3,
+                                    icon = Icons.Rounded.Update,
+                                    title = "Auto update",
+                                    subtitle = "GitHub Releases • ${settings.updateChannel.label} channel",
+                                    onClick = { viewModel.openAutoUpdate(true) },
+                                    testTag = "setting_auto_update"
+                                )
+                                SettingsClickRow(
+                                    index = 2,
+                                    total = 3,
+                                    icon = Icons.Rounded.Info,
+                                    title = "About Zero Play & Licences",
+                                    subtitle = "Version v2.1.1.21 • Tanmay Datta • GPL-3.0",
+                                    onClick = { viewModel.openAbout(true) },
+                                    testTag = "setting_about"
+                                )
+                            }
+                        }
                     }
-                }
-            }
-
-            // DIAGNOSTICS, UPDATES & ABOUT
-            item { SettingsSectionHeader("DIAGNOSTICS, UPDATES & ABOUT") }
-            item {
-                SettingsCardGroup {
-                    SettingsClickRow(
-                        index = 0,
-                        total = 3,
-                        icon = Icons.Rounded.Memory,
-                        title = "Device Info & Codec Diagnostics",
-                        subtitle = "Live MediaCodecList check • AV1, VP9, HEVC, H.264, Opus & Display",
-                        onClick = { viewModel.openDeviceInfo(true) },
-                        showChevron = true,
-                        testTag = "setting_device_info"
-                    )
-                    SettingsClickRow(
-                        index = 1,
-                        total = 3,
-                        icon = Icons.Rounded.Update,
-                        title = "Auto update",
-                        subtitle = "${settings.updateChannel.label} channel • ${if (settings.autoUpdateEnabled) "Enabled" else "Off"}",
-                        onClick = { viewModel.openAutoUpdate(true) },
-                        showChevron = true,
-                        testTag = "setting_auto_update"
-                    )
-                    SettingsClickRow(
-                        index = 2,
-                        total = 3,
-                        icon = Icons.Rounded.Info,
-                        title = "About Zero Play",
-                        subtitle = "Zero Play ${viewModel.getInstalledVersionLabel()} • Tanmay Datta • Licences",
-                        onClick = { viewModel.openAbout(true) },
-                        showChevron = true,
-                        testTag = "setting_about"
-                    )
                 }
             }
         }
@@ -940,9 +1499,12 @@ fun SettingsScreen(
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text("Reset all settings?") },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            title = { Text("Reset all settings?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("This restores player, downloader, video compressor, and photo compressor preferences to their defaults.")
+                Text(
+                    "This restores appearance, playback, downloader, and converter preferences to defaults while keeping all your media files and playlists intact."
+                )
             },
             confirmButton = {
                 TextButton(
@@ -951,12 +1513,12 @@ fun SettingsScreen(
                         viewModel.resetAllSettings()
                     }
                 ) {
-                    Text("Reset", color = MaterialTheme.colorScheme.error)
+                    Text("Reset", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) {
-                    Text("Cancel")
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         )

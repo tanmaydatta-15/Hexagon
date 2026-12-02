@@ -77,6 +77,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.LibraryQuickCategory
@@ -85,15 +89,20 @@ import com.example.data.model.MediaSource
 import com.example.data.model.MediaTrack
 import com.example.data.model.MediaType
 import com.example.data.model.PlaylistUi
+import com.example.ui.components.BitChordBackButton
 import com.example.ui.components.BitChordGlassIconPill
 import com.example.ui.components.ZeroPlayBrandBadge
+import com.example.ui.components.ZeroPlayWaveEmblem
 import com.example.ui.components.cleanArtistLabel
 import com.example.ui.components.groupedCardShape
 import com.example.ui.components.groupedTrackItems
 import com.example.ui.components.rememberSizedImageRequest
 import com.example.ui.components.safeDrawableResId
+import com.example.ui.theme.bitChordBackPillColor
+import com.example.ui.theme.bitChordDividerColor
 import com.example.ui.theme.glassBorderColor
 import com.example.ui.theme.glassSurfaceColor
+import com.example.ui.theme.isLightScheme
 
 private val libraryFilterChips = listOf(
     "Playlists",
@@ -126,6 +135,7 @@ fun LibraryScreen(
     onDeletePlaylist: (PlaylistUi) -> Unit = {},
     onRemoveTrackFromPlaylist: (Long, MediaTrack) -> Unit = { _, _ -> },
     onRescanMedia: () -> Unit,
+    onOpenReplay: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onLogoClick: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
@@ -420,209 +430,231 @@ fun LibraryScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 92.dp)
+            contentPadding = PaddingValues(bottom = 164.dp)
         ) {
-            // Clean BitChord-style Library Header: bold left-aligned title + circular top-right glass action pills
+            // Exact Page 26 Top Bar: Right-aligned dual-icon capsule (Replay clock + Settings gear) + large 32sp Library header
             item(key = "library_header", contentType = "header") {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(start = 18.dp, end = 16.dp, top = 10.dp, bottom = 6.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.library_title),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.weight(1f)
-                    )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        BitChordGlassIconPill(
-                            icon = Icons.Rounded.Refresh,
-                            contentDescription = "Rescan local media",
-                            onClick = onRescanMedia,
-                            modifier = Modifier.testTag("library_rescan_btn")
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.bitChordBackPillColor()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = onOpenReplay,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .testTag("library_replay_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.History,
+                                        contentDescription = "Replay listening stats",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.5.dp)
+                                        .height(18.dp)
+                                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                                )
+                                IconButton(
+                                    onClick = onOpenSettings,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .testTag("library_settings_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Settings,
+                                        contentDescription = stringResource(R.string.action_settings),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.library_title),
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontSize = 32.sp,
+                            lineHeight = 38.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.8).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+
+            // Clean BitChord Monochrome Chevron Rows (Page 26 exact rhythm)
+            if (selectedChip == "Playlists") {
+                item(key = "library_chevron_rows", contentType = "chevron_rows") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 4.dp)
+                    ) {
+                        BitChordLibraryChevronRow(
+                            icon = Icons.Rounded.Folder,
+                            title = "Local Music",
+                            count = quickCounts[3],
+                            onClick = { onOpenQuickCategory(LibraryQuickCategory.LOCAL) },
+                            testTag = "quick_card_local"
                         )
-                        BitChordGlassIconPill(
-                            icon = Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.action_settings),
-                            onClick = onOpenSettings,
-                            modifier = Modifier.testTag("library_settings_btn")
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.bitChordDividerColor())
+                        BitChordLibraryChevronRow(
+                            icon = Icons.Rounded.Download,
+                            title = "yt-dlp Downloads",
+                            count = quickCounts[1],
+                            onClick = { onOpenQuickCategory(LibraryQuickCategory.DOWNLOADED) },
+                            testTag = "quick_card_downloaded"
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.bitChordDividerColor())
+                        BitChordLibraryChevronRow(
+                            icon = Icons.Rounded.Outbox,
+                            title = "FFmpeg Converted",
+                            count = quickCounts[2],
+                            onClick = { onOpenQuickCategory(LibraryQuickCategory.EXPORTED) },
+                            testTag = "quick_card_exported"
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.bitChordDividerColor())
+                        BitChordLibraryChevronRow(
+                            icon = Icons.Rounded.Favorite,
+                            title = "Liked Favorites",
+                            count = quickCounts[0],
+                            onClick = { onOpenQuickCategory(LibraryQuickCategory.LIKED) },
+                            testTag = "quick_card_liked"
                         )
                     }
                 }
             }
 
-            // Glass Format & View Filter Chips
+            // Format & View Filter Chips
             item(key = "library_chips", contentType = "chips") {
+                Spacer(modifier = Modifier.height(6.dp))
                 libraryChipsRow()
             }
 
-            // Sort Pill Row
-            item(key = "library_sort", contentType = "sort_bar") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.glassSurfaceColor(0.76f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
+            // Sort Pill Row (when viewing track/album lists)
+            if (selectedChip != "Playlists") {
+                item(key = "library_sort", contentType = "sort_bar") {
+                    Row(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onCycleSortOption)
-                            .testTag("library_sort_pill")
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = sortOption.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.glassSurfaceColor(0.76f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onToggleSortDirection)
-                            .testTag("library_sort_dir_btn")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (sortAscending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                                contentDescription = "Sort direction",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onCycleSortOption)
+                                .testTag("library_sort_pill")
+                        ) {
+                            Text(
+                                text = sortOption.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onToggleSortDirection)
+                                .testTag("library_sort_dir_btn")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (sortAscending) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
+                                    contentDescription = "Sort direction",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = "${tracks.size} items",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "${tracks.size} items",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
             when (selectedChip) {
                 "Playlists" -> {
-                    // BitChord 2×2 Liquid-Glass Category Grid: Local Music, yt-dlp Downloads, FFmpeg Converted, Playlists + Liked/Top 50
-                    item(key = "library_2x2_grid", contentType = "category_grid") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                LibraryGlassCategoryTile(
-                                    title = "Local Music",
-                                    subtitle = "${quickCounts[3]} device files",
-                                    icon = Icons.Rounded.Folder,
-                                    accent = Color(0xFF6366F1),
-                                    onClick = { onOpenQuickCategory(LibraryQuickCategory.LOCAL) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("quick_card_local")
-                                )
-                                LibraryGlassCategoryTile(
-                                    title = "yt-dlp Downloads",
-                                    subtitle = "${quickCounts[1]} saved",
-                                    icon = Icons.Rounded.Download,
-                                    accent = Color(0xFFFF3B5C),
-                                    onClick = { onOpenQuickCategory(LibraryQuickCategory.DOWNLOADED) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("quick_card_downloaded")
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                LibraryGlassCategoryTile(
-                                    title = "FFmpeg Converted",
-                                    subtitle = "${quickCounts[2]} exports",
-                                    icon = Icons.Rounded.Outbox,
-                                    accent = Color(0xFF10B981),
-                                    onClick = { onOpenQuickCategory(LibraryQuickCategory.EXPORTED) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("quick_card_exported")
-                                )
-                                LibraryGlassCategoryTile(
-                                    title = "Liked Favorites",
-                                    subtitle = "${quickCounts[0]} tracks",
-                                    icon = Icons.Rounded.Favorite,
-                                    accent = Color(0xFFEC4899),
-                                    onClick = { onOpenQuickCategory(LibraryQuickCategory.LIKED) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("quick_card_liked")
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                LibraryGlassCategoryTile(
-                                    title = "My Top 50",
-                                    subtitle = "Most played",
-                                    icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                                    accent = Color(0xFFF59E0B),
-                                    onClick = { onOpenQuickCategory(LibraryQuickCategory.TOP_50) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("quick_card_top50")
-                                )
-                                LibraryGlassCategoryTile(
-                                    title = "Playlists",
-                                    subtitle = "${playlists.size} custom",
-                                    icon = Icons.Rounded.QueueMusic,
-                                    accent = Color(0xFF06B6D4),
-                                    onClick = onCreatePlaylistClick,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("quick_card_playlists")
-                                )
-                            }
-                        }
-                    }
-
-                    // Playlists Section
+                    // Exact Page 26 Playlists 2-Column Square Grid: New Playlist (+) & My Top 50 + Room playlists
                     item(key = "playlists_header", contentType = "section_header") {
                         Text(
                             text = stringResource(R.string.playlists_section),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp)
                         )
                     }
 
-                    if (playlists.isEmpty()) {
-                        item(key = "playlists_empty", contentType = "empty_notice") {
-                            EmptyLibraryNotice(
-                                message = "Create custom audio & video playlists saved locally in Room.",
-                                actionLabel = "Create Playlist",
-                                onAction = onCreatePlaylistClick
-                            )
+                    item(key = "playlists_featured_pair", contentType = "playlist_grid_row") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            BitChordActionPlaylistSquareCard(
+                                title = "New Playlist",
+                                subtitle = "Saved locally in Room",
+                                onClick = onCreatePlaylistClick,
+                                testTag = "quick_card_playlists",
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "New Playlist",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                            }
+                            BitChordActionPlaylistSquareCard(
+                                title = "My Top 50",
+                                subtitle = "Most replayed tracks",
+                                onClick = { onOpenQuickCategory(LibraryQuickCategory.TOP_50) },
+                                testTag = "quick_card_top50",
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                ZeroPlayWaveEmblem(
+                                    size = 36.dp,
+                                    tint = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
-                    } else {
+                    }
+
+                    if (playlists.isNotEmpty()) {
                         itemsIndexed(
                             items = playlistRows,
                             key = { rowIdx, row -> "pl_row_${rowIdx}_${row.first().id}" },
@@ -634,7 +666,7 @@ fun LibraryScreen(
                                     .padding(
                                         start = 16.dp,
                                         end = 16.dp,
-                                        bottom = if (rowIndex < playlistRows.lastIndex) 12.dp else 0.dp
+                                        bottom = if (rowIndex < playlistRows.lastIndex) 14.dp else 0.dp
                                     ),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
@@ -796,83 +828,107 @@ fun LibraryScreen(
                 }
             }
         }
-
-        // Primary Crimson Circular + FAB in bottom-right corner
-        FloatingActionButton(
-            onClick = onCreatePlaylistClick,
-            shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 20.dp)
-                .testTag("library_add_playlist_fab")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = stringResource(R.string.action_create_playlist)
-            )
-        }
     }
 }
 
 @Composable
-private fun LibraryGlassCategoryTile(
+private fun BitChordLibraryChevronRow(
+    icon: ImageVector,
+    title: String,
+    count: Int,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 15.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (count > 0) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 6.dp)
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun BitChordActionPlaylistSquareCard(
     title: String,
     subtitle: String,
-    icon: ImageVector,
-    accent: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    testTag: String,
+    modifier: Modifier = Modifier,
+    centerContent: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    Surface(
+    Column(
         modifier = modifier
-            .clip(shape)
-            .clickable(onClick = onClick),
-        shape = shape,
-        color = MaterialTheme.colorScheme.glassSurfaceColor(0.78f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor())
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
     ) {
-        Row(
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (MaterialTheme.colorScheme.isLightScheme()) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .aspectRatio(1f)
         ) {
             Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(accent.copy(alpha = 0.18f)),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                centerContent()
             }
         }
+        Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -949,31 +1005,38 @@ private fun LibraryDetailList(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(bottom = 164.dp)
     ) {
         item {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BitChordBackButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("library_detail_back_btn")
                     )
+                    Spacer(modifier = Modifier.weight(1f))
+                    trailingHeaderAction?.invoke()
                 }
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontSize = 30.sp,
+                        lineHeight = 36.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.7).sp
+                    ),
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                trailingHeaderAction?.invoke()
             }
         }
         if (tracks.isEmpty()) {

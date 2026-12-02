@@ -630,6 +630,36 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { preferences.setReduceDynamicBlur(v) }
     }
 
+    fun setReduceAnimation(v: Boolean) {
+        viewModelScope.launch { preferences.setReduceAnimation(v) }
+    }
+
+    fun setDisableBlendEffects(v: Boolean) {
+        viewModelScope.launch { preferences.setDisableBlendEffects(v) }
+    }
+
+    fun setLiquidGlass(v: Boolean) {
+        viewModelScope.launch { preferences.setLiquidGlass(v) }
+    }
+
+    fun setShowTotalDuration(v: Boolean) {
+        viewModelScope.launch { preferences.setShowTotalDuration(v) }
+    }
+
+    fun setBlurUnfocusedLyrics(v: Boolean) {
+        viewModelScope.launch { preferences.setBlurUnfocusedLyrics(v) }
+    }
+
+    fun setHighPerformanceMode(v: Boolean) {
+        viewModelScope.launch {
+            preferences.setHighPerformanceMode(v)
+            if (v) {
+                preferences.setReduceDynamicBlur(false)
+                preferences.setReduceAnimation(false)
+            }
+        }
+    }
+
     fun setShowQualityBadge(v: Boolean) {
         viewModelScope.launch { preferences.setShowQualityBadge(v) }
     }
@@ -644,6 +674,10 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { preferences.setAudioQuality(next) }
     }
 
+    fun setOutputPrecision32Bit(v: Boolean) {
+        viewModelScope.launch { preferences.setOutputPrecision32Bit(v) }
+    }
+
     fun cycleDefaultSpeed() {
         val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
         val idx = speeds.indexOf(settings.value.defaultSpeed)
@@ -655,6 +689,22 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     fun cycleCrossfade() {
         val next = nextEnum(settings.value.crossfade, CrossfadePref.entries)
         viewModelScope.launch { preferences.setCrossfade(next) }
+    }
+
+    fun setCrossfade(v: CrossfadePref) {
+        viewModelScope.launch { preferences.setCrossfade(v) }
+    }
+
+    fun setFadeOutBeforePausing(v: Boolean) {
+        viewModelScope.launch { preferences.setFadeOutBeforePausing(v) }
+    }
+
+    fun setFilterNonMusicAudio(v: Boolean) {
+        viewModelScope.launch { preferences.setFilterNonMusicAudio(v) }
+    }
+
+    fun setEqBalance(balance: Float) {
+        viewModelScope.launch { preferences.setEqBalance(balance.coerceIn(-1f, 1f)) }
     }
 
     fun setSkipSilence(v: Boolean) {
@@ -1014,6 +1064,104 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
             playbackController.applyAudioEngineSettings(skipSilence = false, pauseOnHeadsetDisconnect = true)
             playbackController.applyEqualizerState(EqualizerState())
             showStatus("All settings restored to defaults")
+        }
+    }
+
+    fun exportBackupJsonToUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val s = settings.value
+                val historyTracks = allTracks.value.filter { it.playCount > 0 || it.isLiked }
+                val root = org.json.JSONObject().apply {
+                    put("app", "Zero Play")
+                    put("schemaVersion", 1)
+                    put("exportedAtMs", System.currentTimeMillis())
+                    put("settings", org.json.JSONObject().apply {
+                        put("themeMode", s.themeMode.name)
+                        put("pureBlackAmoled", s.pureBlackAmoled)
+                        put("reduceDynamicBlur", s.reduceDynamicBlur)
+                        put("reduceAnimation", s.reduceAnimation)
+                        put("disableBlendEffects", s.disableBlendEffects)
+                        put("liquidGlass", s.liquidGlass)
+                        put("fullBleedPlayer", s.fullBleedPlayer)
+                        put("showTotalDuration", s.showTotalDuration)
+                        put("blurUnfocusedLyrics", s.blurUnfocusedLyrics)
+                        put("highPerformanceMode", s.highPerformanceMode)
+                        put("outputPrecision32Bit", s.outputPrecision32Bit)
+                        put("crossfade", s.crossfade.name)
+                        put("skipSilence", s.skipSilence)
+                        put("fadeOutBeforePausing", s.fadeOutBeforePausing)
+                        put("normalizeVolume", s.normalizeVolume)
+                        put("wifiOnlyDownloads", s.wifiOnlyDownloads)
+                        put("filterNonMusicAudio", s.filterNonMusicAudio)
+                        put("eqEnabled", s.eqEnabled)
+                        put("eqBalance", s.eqBalance.toDouble())
+                    })
+                    val historyArr = org.json.JSONArray()
+                    historyTracks.forEach { t ->
+                        historyArr.put(org.json.JSONObject().apply {
+                            put("id", t.id)
+                            put("title", t.title)
+                            put("artist", t.artist)
+                            put("playCount", t.playCount)
+                            put("isLiked", t.isLiked)
+                            put("lastPlayedAt", t.lastPlayedAt)
+                        })
+                    }
+                    put("listeningHistory", historyArr)
+                }
+                getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(root.toString(2).toByteArray(Charsets.UTF_8))
+                } ?: error("Unable to open destination file")
+            }.onSuccess {
+                showStatus("Backup exported as JSON")
+            }.onFailure { err ->
+                showStatus("Export failed: ${err.message ?: "unknown error"}")
+            }
+        }
+    }
+
+    fun importBackupJsonFromUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val raw = getApplication<Application>().contentResolver.openInputStream(uri)?.use {
+                    it.bufferedReader(Charsets.UTF_8).readText()
+                } ?: error("Unable to read backup file")
+                val root = org.json.JSONObject(raw)
+                val sObj = root.optJSONObject("settings")
+                if (sObj != null) {
+                    sObj.optString("themeMode").takeIf { it.isNotBlank() }?.let { rawMode ->
+                        runCatching { ThemeModePref.valueOf(rawMode) }.getOrNull()?.let {
+                            preferences.setThemeMode(it)
+                        }
+                    }
+                    if (sObj.has("pureBlackAmoled")) preferences.setPureBlackAmoled(sObj.optBoolean("pureBlackAmoled", true))
+                    if (sObj.has("reduceDynamicBlur")) preferences.setReduceDynamicBlur(sObj.optBoolean("reduceDynamicBlur", false))
+                    if (sObj.has("reduceAnimation")) preferences.setReduceAnimation(sObj.optBoolean("reduceAnimation", false))
+                    if (sObj.has("disableBlendEffects")) preferences.setDisableBlendEffects(sObj.optBoolean("disableBlendEffects", false))
+                    if (sObj.has("liquidGlass")) preferences.setLiquidGlass(sObj.optBoolean("liquidGlass", true))
+                    if (sObj.has("fullBleedPlayer")) preferences.setFullBleedPlayer(sObj.optBoolean("fullBleedPlayer", true))
+                    if (sObj.has("showTotalDuration")) preferences.setShowTotalDuration(sObj.optBoolean("showTotalDuration", false))
+                    if (sObj.has("blurUnfocusedLyrics")) preferences.setBlurUnfocusedLyrics(sObj.optBoolean("blurUnfocusedLyrics", true))
+                    if (sObj.has("highPerformanceMode")) preferences.setHighPerformanceMode(sObj.optBoolean("highPerformanceMode", false))
+                    if (sObj.has("outputPrecision32Bit")) preferences.setOutputPrecision32Bit(sObj.optBoolean("outputPrecision32Bit", false))
+                    sObj.optString("crossfade").takeIf { it.isNotBlank() }?.let { rawCf ->
+                        runCatching { CrossfadePref.valueOf(rawCf) }.getOrNull()?.let {
+                            preferences.setCrossfade(it)
+                        }
+                    }
+                    if (sObj.has("skipSilence")) preferences.setSkipSilence(sObj.optBoolean("skipSilence", false))
+                    if (sObj.has("fadeOutBeforePausing")) preferences.setFadeOutBeforePausing(sObj.optBoolean("fadeOutBeforePausing", true))
+                    if (sObj.has("normalizeVolume")) preferences.setNormalizeVolume(sObj.optBoolean("normalizeVolume", true))
+                    if (sObj.has("wifiOnlyDownloads")) preferences.setWifiOnlyDownloads(sObj.optBoolean("wifiOnlyDownloads", false))
+                    if (sObj.has("filterNonMusicAudio")) preferences.setFilterNonMusicAudio(sObj.optBoolean("filterNonMusicAudio", true))
+                    if (sObj.has("eqBalance")) preferences.setEqBalance(sObj.optDouble("eqBalance", 0.0).toFloat())
+                }
+            }.onSuccess {
+                showStatus("Settings & backup restored")
+            }.onFailure { err ->
+                showStatus("Import failed: ${err.message ?: "invalid JSON"}")
+            }
         }
     }
 

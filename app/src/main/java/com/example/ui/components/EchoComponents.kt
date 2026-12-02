@@ -144,7 +144,8 @@ fun ZeroPlayBrandBadge(
 }
 
 /**
- * Translucent liquid-glass icon pill with 1.dp hairline border and optional badge count or update dot.
+ * Circular BitChord action pill (38.dp CircleShape, #E5E5EA / #FFFFFF in Light, #1C1C1E in Dark)
+ * with optional numeric badge count or update indicator dot.
  */
 @Composable
 fun BitChordGlassIconPill(
@@ -157,24 +158,15 @@ fun BitChordGlassIconPill(
     modifier: Modifier = Modifier
 ) {
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val reduceBlur = LocalReduceDynamicBlur.current
     Box(
         modifier = modifier.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             shape = CircleShape,
-            color = if (isLight) {
-                MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (reduceBlur) 0.98f else 0.90f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (reduceBlur) 0.94f else 0.72f)
-            },
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
-            ),
+            color = if (isLight) Color(0xFFE5E5EA) else Color(0xFF1C1C1E),
             modifier = Modifier
-                .size(40.dp)
+                .size(38.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onClick)
         ) {
@@ -190,7 +182,7 @@ fun BitChordGlassIconPill(
         if (badgeCount > 0) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 2.dp, end = 2.dp)
@@ -199,7 +191,7 @@ fun BitChordGlassIconPill(
                     text = if (badgeCount > 9) "9+" else badgeCount.toString(),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = Color.White,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                 )
             }
@@ -210,7 +202,7 @@ fun BitChordGlassIconPill(
                     .padding(top = 5.dp, end = 5.dp)
                     .size(9.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(MaterialTheme.colorScheme.secondary)
             )
         }
     }
@@ -733,16 +725,7 @@ fun EchoMiniPlayerBar(
         shadowElevation = if (reduceBlur) 4.dp else if (isLight) 10.dp else 14.dp
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = if (isLight) 0.12f else 0.22f),
-                            Color.Transparent
-                        )
-                    )
-                )
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -759,7 +742,7 @@ fun EchoMiniPlayerBar(
                     Box(contentAlignment = Alignment.Center) {
                         TrackArtwork(
                             track = track,
-                            cornerRadius = 12.dp,
+                            cornerRadius = 10.dp,
                             decodeSizePx = 128,
                             modifier = Modifier.size(40.dp)
                         )
@@ -767,7 +750,7 @@ fun EchoMiniPlayerBar(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(Color.Black.copy(alpha = 0.48f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -780,7 +763,7 @@ fun EchoMiniPlayerBar(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(11.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
 
                     Column(
                         modifier = Modifier.weight(1f),
@@ -789,48 +772,32 @@ fun EchoMiniPlayerBar(
                         Text(
                             text = track.title,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val subtitleText = remember(track.id, track.artist, track.mimeType, track.uriString) {
-                            "${cleanArtistLabel(track)} • ${formatTrackQualityBadge(track)}"
-                        }
                         Text(
-                            text = subtitleText,
-                            style = MaterialTheme.typography.labelMedium,
+                            text = cleanArtistLabel(track),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
 
-                    // Primary Play / Pause circular button with dynamic accent fill
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .clickable(onClick = onTogglePlayPause)
-                            .testTag("mini_player_play_pause"),
-                        contentAlignment = Alignment.Center
+                    IconButton(
+                        onClick = onTogglePlayPause,
+                        modifier = Modifier.testTag("mini_player_play_pause")
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = accentColor,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = stringResource(R.string.action_play_pause),
-                                    tint = if (accentColor.luminance() > 0.52f) Color(0xFF111115) else Color.White,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.action_play_pause),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(25.dp)
+                        )
                     }
 
                     IconButton(
@@ -841,11 +808,11 @@ fun EchoMiniPlayerBar(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = stringResource(R.string.action_skip_next),
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
 
-                    // Close / Dismiss (X) button to stop playback and remove the mini-player pill
+                    // Close / Dismiss (X) button so user can stop playback and dismiss the mini-player pill
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("mini_player_dismiss")
@@ -863,17 +830,17 @@ fun EchoMiniPlayerBar(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 5.dp)
-                            .height(2.5.dp)
+                            .padding(start = 18.dp, end = 18.dp, bottom = 4.dp)
+                            .height(2.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(progress)
-                                .height(2.5.dp)
+                                .height(2.dp)
                                 .clip(CircleShape)
-                                .background(accentColor)
+                                .background(MaterialTheme.colorScheme.onSurface)
                         )
                     }
                 }

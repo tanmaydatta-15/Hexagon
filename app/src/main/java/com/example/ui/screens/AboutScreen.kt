@@ -168,27 +168,12 @@ fun AboutScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Top Bar with Circular Glass Back Button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                com.example.ui.components.BitChordGlassIconPill(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    onClick = onBack,
-                    modifier = Modifier.testTag("about_back_btn")
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "About",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
+            // Unified BitChord Sub-Screen Header (38dp `<` button + 32sp ExtraBold title)
+            com.example.ui.components.BitChordSubScreenHeader(
+                title = "About",
+                onBack = onBack,
+                backTestTag = "about_back_btn"
+            )
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),

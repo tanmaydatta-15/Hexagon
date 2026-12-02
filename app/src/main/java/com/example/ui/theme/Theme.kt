@@ -1,7 +1,8 @@
 /*
  * Zero Play — Unified Android Media Suite
  * Copyright (C) 2025-2026 Tanmay Datta
- * UI glass surface & dynamic theme architecture adapted with GPL-3.0 inspiration from BitChord (kushagrasinghx/BitChord).
+ * BitChord-matched Light & Pure AMOLED Dark theme system with Liquid Glass & Reduce Blur support.
+ * Adapted with GPL-3.0 inspiration from BitChord (kushagrasinghx/BitChord, GPL-3.0).
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.example.ui.theme
@@ -23,11 +24,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-/**
- * When true (Reduce Dynamic Blur / High Performance Mode), glass surfaces fall back cleanly
- * to high-opacity translucent fills and expensive RenderEffect blur passes are disabled.
- */
 val LocalReduceDynamicBlur = compositionLocalOf { false }
+val LocalReduceAnimation = compositionLocalOf { false }
+val LocalDisableBlendEffects = compositionLocalOf { false }
+val LocalLiquidGlass = compositionLocalOf { true }
+val LocalShowTotalDuration = compositionLocalOf { false }
 
 private val EchoShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
@@ -74,17 +75,6 @@ private val EchoDarkColorScheme = darkColorScheme(
     inversePrimary = EchoInversePrimary
 )
 
-private val EchoAmoledColorScheme = EchoDarkColorScheme.copy(
-    background = Color.Black,
-    surface = Color.Black,
-    surfaceDim = Color.Black,
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0C0C10),
-    surfaceContainer = Color(0xFF131318),
-    surfaceContainerHigh = Color(0xFF1B1B22),
-    surfaceContainerHighest = Color(0xFF24242E)
-)
-
 private val EchoLightColorScheme = lightColorScheme(
     primary = EchoLightPrimary,
     onPrimary = EchoLightOnPrimary,
@@ -122,35 +112,58 @@ private val EchoLightColorScheme = lightColorScheme(
     inversePrimary = EchoLightInversePrimary
 )
 
+fun ColorScheme.isLightScheme(): Boolean = background.luminance() > 0.5f
+
 /**
- * Liquid-glass translucent surface fill adapting to Light, Dark, Pure Black AMOLED,
- * and Reduce Dynamic Blur / High Performance Mode.
+ * Translucent glass capsule fill matching BitChord's frosted floating navigation bar & mini-player.
  */
-fun ColorScheme.glassSurfaceColor(alpha: Float = 0.78f, reduceBlur: Boolean = false): Color {
-    val isLight = background.luminance() > 0.5f
-    val effectiveAlpha = if (reduceBlur) (alpha + 0.16f).coerceAtMost(0.98f) else alpha
+fun ColorScheme.glassSurfaceColor(alpha: Float = 0.88f, reduceBlur: Boolean = false): Color {
+    val isLight = isLightScheme()
+    val effectiveAlpha = if (reduceBlur) 0.98f else alpha
     return if (isLight) {
-        surfaceContainerLowest.copy(alpha = (effectiveAlpha + 0.14f).coerceAtMost(0.98f))
+        Color.White.copy(alpha = (effectiveAlpha + 0.06f).coerceAtMost(0.99f))
     } else {
-        surfaceContainer.copy(alpha = effectiveAlpha)
+        Color(0xFF1C1C1E).copy(alpha = effectiveAlpha)
     }
 }
 
 /**
- * Subtle 1.dp specular hairline border for floating glass components
- * (white 14% alpha in dark/AMOLED; black 8% alpha in light).
+ * Crisp 0.5.dp–1.dp hairline border for grouped cards & floating glass capsules.
  */
 fun ColorScheme.glassBorderColor(): Color {
-    val isLight = background.luminance() > 0.5f
-    return if (isLight) BitChordGlassBorderLight else BitChordGlassBorderDark
+    return if (isLightScheme()) BitChordGlassBorderLight else BitChordGlassBorderDark
+}
+
+fun ColorScheme.bitChordDividerColor(): Color {
+    return if (isLightScheme()) BitChordDividerLight else BitChordDividerDark
+}
+
+fun ColorScheme.bitChordBackPillColor(): Color {
+    return if (isLightScheme()) BitChordBackPillLight else BitChordBackPillDark
+}
+
+fun ColorScheme.bitChordNavActiveColor(): Color {
+    return if (isLightScheme()) BitChordNavActiveLight else BitChordNavActiveDark
+}
+
+fun ColorScheme.bitChordSwitchOnColor(): Color {
+    return if (isLightScheme()) BitChordGreenLight else BitChordGreenDark
+}
+
+fun ColorScheme.bitChordSwitchOffColor(): Color {
+    return if (isLightScheme()) BitChordSwitchOffLight else BitChordSwitchOffDark
 }
 
 @Composable
 fun EchoMusicTheme(
     darkTheme: Boolean = false,
-    pureBlackAmoled: Boolean = false,
+    pureBlackAmoled: Boolean = true,
     dynamicColor: Boolean = false,
     reduceDynamicBlur: Boolean = false,
+    reduceAnimation: Boolean = false,
+    disableBlendEffects: Boolean = false,
+    liquidGlass: Boolean = true,
+    showTotalDuration: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
@@ -161,18 +174,26 @@ fun EchoMusicTheme(
                 base.copy(
                     background = Color.Black,
                     surface = Color.Black,
-                    surfaceContainerLowest = Color.Black
+                    surfaceContainerLowest = Color.Black,
+                    surfaceContainerLow = Color(0xFF1C1C1E),
+                    surfaceContainer = Color(0xFF1C1C1E),
+                    outlineVariant = Color(0xFF2C2C2E)
                 )
             } else {
                 base
             }
         }
-        darkTheme && pureBlackAmoled -> EchoAmoledColorScheme
         darkTheme -> EchoDarkColorScheme
         else -> EchoLightColorScheme
     }
 
-    CompositionLocalProvider(LocalReduceDynamicBlur provides reduceDynamicBlur) {
+    CompositionLocalProvider(
+        LocalReduceDynamicBlur provides reduceDynamicBlur,
+        LocalReduceAnimation provides reduceAnimation,
+        LocalDisableBlendEffects provides disableBlendEffects,
+        LocalLiquidGlass provides liquidGlass,
+        LocalShowTotalDuration provides showTotalDuration
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = EchoTypography,

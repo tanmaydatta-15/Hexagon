@@ -1,22 +1,23 @@
 /*
  * Zero Play — Unified Android Media Suite
  * Copyright (C) 2025-2026 Tanmay Datta
- * Dynamic 2D Tone Pad & segmented Equalizer UI inspired by BitChord (kushagrasinghx/BitChord, GPL-3.0).
+ * Dynamic 13x9 dotted Tone Matrix, 7-band Manual EQ, Balance & System EQ UI inspired by
+ * BitChord (kushagrasinghx/BitChord, GPL-3.0).
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.example.ui.screens
 
+import android.content.Intent
+import android.media.audiofx.AudioEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,24 +34,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.SurroundSound
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,11 +65,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,13 +78,17 @@ import androidx.compose.ui.unit.sp
 import com.example.playback.EqualizerPreset
 import com.example.playback.EqualizerSpec
 import com.example.playback.EqualizerState
-import com.example.ui.components.BitChordGlassIconPill
-import com.example.ui.theme.LocalReduceDynamicBlur
+import com.example.ui.components.BitChordSegmentedPill
+import com.example.ui.components.BitChordSubScreenHeader
+import com.example.ui.components.BitChordSwitch
+import com.example.ui.components.BitChordThickSlider
 import com.example.ui.theme.TabularMonoTextStyle
-import com.example.ui.theme.glassBorderColor
-import com.example.ui.theme.glassSurfaceColor
+import com.example.ui.theme.bitChordDividerColor
+import com.example.ui.theme.isLightScheme
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private enum class EqualizerViewMode(val label: String) {
@@ -95,21 +96,40 @@ private enum class EqualizerViewMode(val label: String) {
     MANUAL("Manual")
 }
 
+private enum class ToneScope(val label: String, val subtitle: String, val qScale: Float) {
+    BROAD("Broad", "Gentle musical tilt across the full spectrum", 1.8f),
+    FOCUSED("Focused", "Targeted presence curve with tighter Q", 3.0f)
+}
+
+private data class SevenBandSlot(
+    val label: String,
+    val tenBandIndices: List<Int>
+)
+
+private val SEVEN_BAND_SLOTS = listOf(
+    SevenBandSlot("60", listOf(0, 1)),
+    SevenBandSlot("150", listOf(2)),
+    SevenBandSlot("400", listOf(3, 4)),
+    SevenBandSlot("1k", listOf(5)),
+    SevenBandSlot("2.5k", listOf(6, 7)),
+    SevenBandSlot("6k", listOf(8)),
+    SevenBandSlot("14k", listOf(9))
+)
+
 /**
- * Maps 2D Tone Pad coordinates:
- * - x in [0f..1f]: 0 = Warm (low-end lift, gentle treble roll-off), 1 = Bright (air & sparkle lift)
- * - y in [0f..1f]: 0 = Vocal / Mid Focus (1kHz–4kHz presence), 1 = Scooped / V-Shape (bass + treble energy)
- * smoothly into a 10-band graphic EQ curve (31 Hz .. 16 kHz, ±9 dB musical range).
+ * Maps 2D Tone Matrix coordinates into a 10-band EQ curve (31 Hz .. 16 kHz).
+ * x in [0..1]: Warm (-1) .. Bright (+1)
+ * y in [0..1]: Vocal Focus (+1, top) .. Deep V-Shape (-1, bottom)
  */
-private fun tonePadToTenBands(x: Float, y: Float): List<Float> {
-    val nx = ((x.coerceIn(0f, 1f)) - 0.5f) * 2f // -1 (Warm) .. +1 (Bright)
-    val ny = ((0.5f - y.coerceIn(0f, 1f))) * 2f // +1 (Top = Vocal/Mid Focus) .. -1 (Bottom = V-Shape/Deep)
+private fun tonePadToTenBands(x: Float, y: Float, scope: ToneScope): List<Float> {
+    val nx = ((x.coerceIn(0f, 1f)) - 0.5f) * 2f
+    val ny = (0.5f - y.coerceIn(0f, 1f)) * 2f
     return List(EqualizerSpec.BAND_COUNT) { idx ->
-        val pos = idx.toFloat() / (EqualizerSpec.BAND_COUNT - 1).toFloat() // 0..1 across spectrum
-        val tilt = (pos - 0.5f) * 2f // -1 at 31Hz .. +1 at 16kHz
+        val pos = idx.toFloat() / (EqualizerSpec.BAND_COUNT - 1).toFloat()
+        val tilt = (pos - 0.5f) * 2f
         val tiltDb = nx * tilt * 7.5f
 
-        val midDist = (pos - 0.5f) * 2.2f
+        val midDist = (pos - 0.5f) * scope.qScale
         val midBell = exp(-(midDist * midDist)).toFloat()
         val contourDb = ny * ((midBell * 2f) - 1f) * 6.5f
 
@@ -133,10 +153,12 @@ private fun estimateTonePadCoords(bands: List<Float>): Pair<Float, Float> {
 @Composable
 fun EqualizerScreen(
     state: EqualizerState,
+    balance: Float = 0f,
     onToggleMaster: (Boolean) -> Unit,
     onSelectPreset: (EqualizerPreset) -> Unit,
     onChangeBandDb: (bandIndex: Int, db: Float) -> Unit,
     onApplyTonePadBands: (List<Float>) -> Unit,
+    onChangeBalance: (Float) -> Unit = {},
     onToggleBassBoost: (Boolean) -> Unit,
     onChangeBassBoostStrength: (Int) -> Unit,
     onToggleVirtualizer: (Boolean) -> Unit,
@@ -147,8 +169,10 @@ fun EqualizerScreen(
 ) {
     BackHandler { onBack() }
 
+    val context = LocalContext.current
     var viewMode by rememberSaveable { mutableStateOf(EqualizerViewMode.DYNAMIC) }
-    val reduceBlur = LocalReduceDynamicBlur.current
+    var toneScope by rememberSaveable { mutableStateOf(ToneScope.BROAD) }
+    var showPresetPicker by remember { mutableStateOf(false) }
 
     val initialCoords = remember(state.preset) { estimateTonePadCoords(state.bandLevelsDb) }
     var padX by rememberSaveable { mutableFloatStateOf(initialCoords.first) }
@@ -173,499 +197,658 @@ fun EqualizerScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
         ) {
-            // Top App Bar with Circular Back button and Master On/Off Switch
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BitChordGlassIconPill(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    onClick = onBack,
-                    modifier = Modifier.testTag("equalizer_back_btn")
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Equalizer",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = if (state.enabled) "10-Band DSP • ${state.preset.label}" else "Bypassed (Off)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                TextButton(
-                    onClick = {
-                        padX = 0.5f
-                        padY = 0.5f
-                        onResetFlat()
-                    },
-                    modifier = Modifier.testTag("equalizer_reset_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.RestartAlt,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Flat")
-                }
-                Switch(
-                    checked = state.enabled,
-                    onCheckedChange = onToggleMaster,
-                    modifier = Modifier.testTag("equalizer_master_switch")
-                )
-            }
-
-            // Dynamic / Manual Segmented Pill Switcher
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.glassSurfaceColor(0.80f, reduceBlur),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    EqualizerViewMode.entries.forEach { mode ->
-                        val selected = viewMode == mode
-                        Surface(
-                            shape = CircleShape,
-                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(CircleShape)
-                                .clickable { viewMode = mode }
-                                .testTag("eq_mode_${mode.name.lowercase()}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 9.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (mode == EqualizerViewMode.DYNAMIC) {
-                                        Icons.Rounded.TouchApp
-                                    } else {
-                                        Icons.Rounded.GraphicEq
-                                    },
-                                    contentDescription = null,
-                                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            // Exact BitChord Sub-Screen Header: Top-left 38dp `<` button + 32sp ExtraBold "Equalizer"
+            BitChordSubScreenHeader(
+                title = "Equalizer",
+                onBack = onBack,
+                backTestTag = "equalizer_back_btn"
+            )
 
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Top Master Equalizer Card + Caption (Pages 13–15)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggleMaster(!state.enabled) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(14.dp))
+                            Text(
+                                text = "Equalizer",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            BitChordSwitch(
+                                checked = state.enabled,
+                                onCheckedChange = onToggleMaster,
+                                modifier = Modifier.testTag("equalizer_master_switch")
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Shapes the sound inside Zero Play, before it reaches the system.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                }
+
+                // Dynamic / Manual Segmented Pill Switcher (Pages 13–15)
+                BitChordSegmentedPill(
+                    options = EqualizerViewMode.entries.map { it.label },
+                    selectedIndex = if (viewMode == EqualizerViewMode.DYNAMIC) 0 else 1,
+                    onSelect = { idx ->
+                        viewMode = if (idx == 0) EqualizerViewMode.DYNAMIC else EqualizerViewMode.MANUAL
+                    },
+                    testTagPrefix = "eq_mode"
+                )
+
+                // Animated Dynamic Tone Matrix OR Manual 7-Band EQ
                 AnimatedContent(
                     targetState = viewMode,
                     label = "eq_mode_transition"
                 ) { mode ->
                     if (mode == EqualizerViewMode.DYNAMIC) {
-                        TwoDTonePadCard(
+                        BitChordDynamicToneSection(
                             padX = padX,
                             padY = padY,
+                            scope = toneScope,
                             enabled = state.enabled,
                             onPadChanged = { nx, ny ->
                                 padX = nx
                                 padY = ny
-                                onApplyTonePadBands(tonePadToTenBands(nx, ny))
+                                onApplyTonePadBands(tonePadToTenBands(nx, ny, toneScope))
+                            },
+                            onSelectScope = { newScope ->
+                                toneScope = newScope
+                                onApplyTonePadBands(tonePadToTenBands(padX, padY, newScope))
                             }
                         )
                     } else {
-                        TenBandGraphicEqCard(
+                        BitChordManualBandsSection(
                             state = state,
-                            onChangeBandDb = onChangeBandDb
+                            onOpenPresetPicker = { showPresetPicker = true },
+                            onChangeSevenBand = { slot, db ->
+                                slot.tenBandIndices.forEach { tenIdx ->
+                                    onChangeBandDb(tenIdx, db)
+                                }
+                            },
+                            onResetAllBands = {
+                                padX = 0.5f
+                                padY = 0.5f
+                                onResetFlat()
+                            }
                         )
                     }
                 }
 
-                // Horizontally Scrollable Preset Filter Chips
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Presets",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
+                // BALANCE Card (L — 0.00 — R) (Pages 13–15)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EqSectionLabel("BALANCE")
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (state.enabled) 1f else 0.55f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "L",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "%+.2f", balance).replace("+0.00", "0.00"),
+                                    style = TabularMonoTextStyle.copy(fontSize = 14.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onChangeBalance(0f) }
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                                Text(
+                                    text = "R",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            BitChordThickSlider(
+                                value = balance.coerceIn(-1f, 1f),
+                                onValueChange = { raw ->
+                                    val snapped = if (abs(raw) < 0.05f) 0f else (raw * 20f).roundToInt() / 20f
+                                    onChangeBalance(snapped)
+                                },
+                                valueRange = -1f..1f,
+                                enabled = state.enabled,
+                                modifier = Modifier.testTag("eq_balance_slider")
+                            )
+                        }
+                    }
+                }
+
+                // System Equalizer Intent Row (Pages 13–15)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable {
+                            runCatching {
+                                val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                                    putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                                    putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }
+                        }
+                        .testTag("eq_system_equalizer_btn")
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 16.dp, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        EqualizerPreset.entries.forEach { preset ->
-                            val selected = state.preset == preset
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSelectPreset(preset) },
-                                label = {
-                                    Text(
-                                        text = preset.label,
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                },
-                                shape = CircleShape,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ),
-                                modifier = Modifier.testTag("eq_preset_${preset.name.lowercase()}")
+                        Icon(
+                            imageVector = Icons.Rounded.Equalizer,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "System equalizer",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Open Android audio effects panel",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // Audio Effects Group (Bass Boost + Surround Sound preserved cleanly)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EqSectionLabel("AUDIO EFFECTS")
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (state.enabled) 1f else 0.55f)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            MonochromeEffectRow(
+                                icon = Icons.Rounded.Speaker,
+                                title = "Bass Boost",
+                                subtitle = "Lifts sub-bass warmth cleanly",
+                                checked = state.enabled && state.bassBoostEnabled,
+                                masterEnabled = state.enabled,
+                                strength = state.bassBoostStrength,
+                                onToggle = onToggleBassBoost,
+                                onStrengthChange = onChangeBassBoostStrength,
+                                switchTestTag = "eq_bass_boost_switch",
+                                sliderTestTag = "eq_bass_boost_slider"
+                            )
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.bitChordDividerColor(),
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                            MonochromeEffectRow(
+                                icon = Icons.Rounded.SurroundSound,
+                                title = "Surround Sound",
+                                subtitle = "Expands stereo soundstage width",
+                                checked = state.enabled && state.virtualizerEnabled,
+                                masterEnabled = state.enabled,
+                                strength = state.virtualizerStrength,
+                                onToggle = onToggleVirtualizer,
+                                onStrengthChange = onChangeVirtualizerStrength,
+                                switchTestTag = "eq_virtualizer_switch",
+                                sliderTestTag = "eq_virtualizer_slider"
                             )
                         }
                     }
                 }
 
-                // Bass Boost Effect Card
-                AudioEffectSliderCard(
-                    icon = Icons.Rounded.Speaker,
-                    title = "Bass Boost",
-                    subtitle = "Lifts the bottom two octaves without touching the rest of the curve",
-                    enabled = state.enabled && state.bassBoostEnabled,
-                    masterEnabled = state.enabled,
-                    strength = state.bassBoostStrength,
-                    onToggle = onToggleBassBoost,
-                    onStrengthChange = onChangeBassBoostStrength,
-                    switchTestTag = "eq_bass_boost_switch",
-                    sliderTestTag = "eq_bass_boost_slider"
-                )
-
-                // Surround Sound (Virtualizer) Effect Card
-                AudioEffectSliderCard(
-                    icon = Icons.Rounded.SurroundSound,
-                    title = "Surround Sound",
-                    subtitle = "Widens the stereo image to simulate spatial depth",
-                    enabled = state.enabled && state.virtualizerEnabled,
-                    masterEnabled = state.enabled,
-                    strength = state.virtualizerStrength,
-                    onToggle = onToggleVirtualizer,
-                    onStrengthChange = onChangeVirtualizerStrength,
-                    switchTestTag = "eq_virtualizer_switch",
-                    sliderTestTag = "eq_virtualizer_slider"
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(28.dp))
             }
         }
+    }
+
+    if (showPresetPicker) {
+        AlertDialog(
+            onDismissRequest = { showPresetPicker = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            title = {
+                Text(
+                    text = "Preset",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    EqualizerPreset.entries.forEachIndexed { idx, preset ->
+                        val selected = state.preset == preset
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    showPresetPicker = false
+                                    onSelectPreset(preset)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 12.dp)
+                                .testTag("eq_preset_${preset.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        if (idx < EqualizerPreset.entries.lastIndex) {
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.bitChordDividerColor()
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPresetPicker = false }) {
+                    Text("Close", color = MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        )
     }
 }
 
 @Composable
-private fun TwoDTonePadCard(
+private fun EqSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(
+            letterSpacing = 0.9.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 4.dp)
+    )
+}
+
+@Composable
+private fun BitChordDynamicToneSection(
     padX: Float,
     padY: Float,
+    scope: ToneScope,
     enabled: Boolean,
-    onPadChanged: (Float, Float) -> Unit
+    onPadChanged: (Float, Float) -> Unit,
+    onSelectScope: (ToneScope) -> Unit
 ) {
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
-    val surfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val isLight = MaterialTheme.colorScheme.isLightScheme()
+    val thumbFill = if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val thumbInner = if (isLight) Color(0xFFFFFFFF) else Color(0xFF000000)
+    val dotBase = MaterialTheme.colorScheme.onSurfaceVariant
+    val dotActive = MaterialTheme.colorScheme.onSurface
 
-    val warmthLabel = when {
-        padX < 0.35f -> "Warm"
-        padX > 0.65f -> "Bright"
-        else -> "Balanced"
-    }
-    val focusLabel = when {
-        padY < 0.35f -> "Vocal Focus"
-        padY > 0.65f -> "Deep V-Curve"
-        else -> "Neutral Mids"
-    }
+    val xReadout = (((padX - 0.5f) * 12f).roundToInt()).coerceIn(-6, 6)
+    val yReadout = (((0.5f - padY) * 12f).roundToInt()).coerceIn(-6, 6)
+    val xText = if (xReadout > 0) "+$xReadout" else "$xReadout"
+    val yText = if (yReadout > 0) "+$yReadout" else "$yReadout"
 
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.58f)
-            .testTag("equalizer_tone_pad_card")
-    ) {
-        Column(
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        EqSectionLabel("TONE")
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .alpha(if (enabled) 1f else 0.55f)
+                .testTag("equalizer_tone_pad_card")
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.TouchApp,
-                        contentDescription = null,
-                        tint = primaryColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "2D Tone Pad",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Text(
-                    text = "$warmthLabel • $focusLabel",
-                    style = TabularMonoTextStyle,
-                    color = primaryColor
-                )
-            }
-
-            Text(
-                text = "Vocal / Mid Focus",
-                style = MaterialTheme.typography.labelSmall,
-                color = onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1.25f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .pointerInput(Unit) {
-                        detectTapGestures { offset ->
-                            val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            onPadChanged(nx, ny)
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, _ ->
-                            change.consume()
-                            val nx = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            val ny = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            onPadChanged(nx, ny)
-                        }
-                    }
-                    .testTag("eq_tone_pad_canvas")
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val padPx = 14.dp.toPx()
-                    val usableW = (size.width - padPx * 2f).coerceAtLeast(1f)
-                    val usableH = (size.height - padPx * 2f).coerceAtLeast(1f)
-                    val thumbCenter = Offset(
-                        x = padPx + padX.coerceIn(0f, 1f) * usableW,
-                        y = padPx + padY.coerceIn(0f, 1f) * usableH
-                    )
-
-                    // Subtle base surface
-                    drawRoundRect(
-                        color = surfaceHigh.copy(alpha = 0.65f),
-                        cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx())
-                    )
-
-                    // Ambient radial glow under thumb
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                primaryColor.copy(alpha = if (enabled) 0.34f else 0.14f),
-                                Color.Transparent
-                            ),
-                            center = thumbCenter,
-                            radius = size.minDimension * 0.45f
-                        ),
-                        radius = size.minDimension * 0.45f,
-                        center = thumbCenter
-                    )
-
-                    // Center crosshair axes
-                    drawLine(
-                        color = onSurfaceVariant.copy(alpha = 0.22f),
-                        start = Offset(size.width / 2f, padPx),
-                        end = Offset(size.width / 2f, size.height - padPx),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                    drawLine(
-                        color = onSurfaceVariant.copy(alpha = 0.22f),
-                        start = Offset(padPx, size.height / 2f),
-                        end = Offset(size.width - padPx, size.height / 2f),
-                        strokeWidth = 1.dp.toPx()
-                    )
-
-                    // 11 x 9 Dotted Matrix Grid
-                    val cols = 11
-                    val rows = 9
-                    for (r in 0 until rows) {
-                        val cy = padPx + (r.toFloat() / (rows - 1)) * usableH
-                        for (c in 0 until cols) {
-                            val cx = padPx + (c.toFloat() / (cols - 1)) * usableW
-                            val dist = kotlin.math.hypot(cx - thumbCenter.x, cy - thumbCenter.y)
-                            val proximity = (1f - (dist / (size.minDimension * 0.35f))).coerceIn(0f, 1f)
-                            val dotColor = if (proximity > 0.1f && enabled) {
-                                primaryColor.copy(alpha = 0.28f + proximity * 0.68f)
-                            } else {
-                                onSurfaceVariant.copy(alpha = 0.24f)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // 13 x 9 Dotted Matrix Canvas
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp)
+                        .aspectRatio(1.42f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .pointerInput(enabled) {
+                            if (!enabled) return@pointerInput
+                            detectTapGestures { offset ->
+                                val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                onPadChanged(nx, ny)
                             }
-                            drawCircle(
-                                color = dotColor,
-                                radius = (1.6f + proximity * 1.4f).dp.toPx(),
-                                center = Offset(cx, cy)
+                        }
+                        .pointerInput(enabled) {
+                            if (!enabled) return@pointerInput
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                val nx = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val ny = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                onPadChanged(nx, ny)
+                            }
+                        }
+                        .testTag("eq_tone_pad_canvas")
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val padPx = 14.dp.toPx()
+                        val usableW = (size.width - padPx * 2f).coerceAtLeast(1f)
+                        val usableH = (size.height - padPx * 2f).coerceAtLeast(1f)
+                        val thumbCenter = Offset(
+                            x = padPx + padX.coerceIn(0f, 1f) * usableW,
+                            y = padPx + padY.coerceIn(0f, 1f) * usableH
+                        )
+
+                        // Exact 13 x 9 Dotted Matrix (BitChord Pages 13–14)
+                        val cols = 13
+                        val rows = 9
+                        for (r in 0 until rows) {
+                            val cy = padPx + (r.toFloat() / (rows - 1)) * usableH
+                            for (c in 0 until cols) {
+                                val cx = padPx + (c.toFloat() / (cols - 1)) * usableW
+                                val dist = hypot(cx - thumbCenter.x, cy - thumbCenter.y)
+                                val proximity = (1f - (dist / (size.minDimension * 0.30f))).coerceIn(0f, 1f)
+                                val isCenterDot = r == 4 && c == 6
+                                val dotColor = when {
+                                    proximity > 0.08f && enabled -> dotActive.copy(alpha = 0.28f + proximity * 0.62f)
+                                    isCenterDot -> dotActive.copy(alpha = 0.42f)
+                                    else -> dotBase.copy(alpha = 0.28f)
+                                }
+                                drawCircle(
+                                    color = dotColor,
+                                    radius = (1.7f + proximity * 1.1f).dp.toPx(),
+                                    center = Offset(cx, cy)
+                                )
+                            }
+                        }
+
+                        // Crisp Monochrome Circle Thumb
+                        drawCircle(
+                            color = thumbFill.copy(alpha = 0.14f),
+                            radius = 18.dp.toPx(),
+                            center = thumbCenter
+                        )
+                        drawCircle(
+                            color = thumbFill,
+                            radius = 11.dp.toPx(),
+                            center = thumbCenter
+                        )
+                        drawCircle(
+                            color = thumbInner,
+                            radius = 3.5.dp.toPx(),
+                            center = thumbCenter
+                        )
+                    }
+                }
+
+                // Live Numeric Readouts Row (+X / +Y)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (xReadout < 0) "Warmth" else "Brightness",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = xText,
+                            style = TabularMonoTextStyle.copy(fontSize = 13.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (yReadout >= 0) "Presence" else "Bass Depth",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = yText,
+                            style = TabularMonoTextStyle.copy(fontSize = 13.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.bitChordDividerColor()
+                )
+
+                // Broad / Focused Checkmark Rows (Pages 13–14)
+                ToneScope.entries.forEachIndexed { idx, item ->
+                    val selected = scope == item
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = enabled) { onSelectScope(item) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("eq_tone_scope_${item.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = item.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
-
-                    // Draggable Tactile Thumb
-                    drawCircle(
-                        color = primaryColor.copy(alpha = 0.25f),
-                        radius = 18.dp.toPx(),
-                        center = thumbCenter
-                    )
-                    drawCircle(
-                        color = primaryColor,
-                        radius = 11.dp.toPx(),
-                        center = thumbCenter
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = 4.dp.toPx(),
-                        center = thumbCenter
-                    )
+                    if (idx < ToneScope.entries.lastIndex) {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.bitChordDividerColor(),
+                            modifier = Modifier.padding(start = 16.dp)
+                        )
+                    }
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Warm", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
-                Text("Scooped / V-Shape", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
-                Text("Bright", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
-            }
         }
+
+        Text(
+            text = "Drag the dot horizontally for warmth or air, and vertically for vocal presence or bass punch.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
     }
 }
 
 @Composable
-private fun TenBandGraphicEqCard(
+private fun BitChordManualBandsSection(
     state: EqualizerState,
-    onChangeBandDb: (Int, Float) -> Unit
+    onOpenPresetPicker: () -> Unit,
+    onChangeSevenBand: (SevenBandSlot, Float) -> Unit,
+    onResetAllBands: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.glassBorderColor()
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (state.enabled) 1f else 0.52f)
-            .testTag("equalizer_bands_card")
-    ) {
-        Column(
+    val normBands = remember(state.bandLevelsDb) { EqualizerSpec.normalizeBands(state.bandLevelsDb) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Preset Selector Card (Page 15)
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 16.dp)
+                .alpha(if (state.enabled) 1f else 0.55f)
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(enabled = state.enabled, onClick = onOpenPresetPicker)
+                .testTag("eq_preset_row")
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "10-Band Graphic EQ",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
                 Text(
-                    text = "±12 dB",
-                    style = TabularMonoTextStyle,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "Preset",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = state.preset.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
+        // BANDS Card with 7 Clean Vertical Sliders + Reset All Bands (Page 15)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            EqSectionLabel("BANDS")
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(256.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .alpha(if (state.enabled) 1f else 0.55f)
+                    .testTag("equalizer_bands_card")
             ) {
-                // Left dB scale guide
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(top = 14.dp, bottom = 44.dp, end = 4.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text("+12", style = TabularMonoTextStyle.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("0", style = TabularMonoTextStyle.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("-12", style = TabularMonoTextStyle.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(232.dp)
+                            .padding(horizontal = 12.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        SEVEN_BAND_SLOTS.forEachIndexed { idx, slot ->
+                            val avgDb = slot.tenBandIndices.map { normBands[it] }.average().toFloat()
+                            BitChordVerticalBandSlider(
+                                freqLabel = slot.label,
+                                dbValue = avgDb,
+                                enabled = state.enabled,
+                                onValueChange = { newDb -> onChangeSevenBand(slot, newDb) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .testTag("eq_band_$idx")
+                            )
+                        }
+                    }
 
-                // 10 vertical frequency bands
-                val bands = EqualizerSpec.normalizeBands(state.bandLevelsDb)
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    EqualizerSpec.BAND_LABELS.forEachIndexed { index, freqLabel ->
-                        val bandDb = bands[index]
-                        VerticalEqBandColumn(
-                            freqLabel = freqLabel,
-                            dbValue = bandDb,
-                            enabled = state.enabled,
-                            onValueChange = { newDb ->
-                                onChangeBandDb(index, newDb)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("eq_band_$index")
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.bitChordDividerColor()
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = state.enabled, onClick = onResetAllBands)
+                            .padding(vertical = 15.dp)
+                            .testTag("equalizer_reset_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Reset all bands",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -675,34 +858,43 @@ private fun TenBandGraphicEqCard(
 }
 
 @Composable
-private fun VerticalEqBandColumn(
+private fun BitChordVerticalBandSlider(
     freqLabel: String,
     dbValue: Float,
     enabled: Boolean,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isLight = MaterialTheme.colorScheme.isLightScheme()
     val animatedDb by animateFloatAsState(
         targetValue = dbValue,
-        animationSpec = spring(stiffness = 420f, dampingRatio = 0.8f),
+        animationSpec = spring(stiffness = 440f, dampingRatio = 0.82f),
         label = "eq_band_$freqLabel"
     )
-    val activeColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val zeroLineColor = MaterialTheme.colorScheme.outlineVariant
-    val thumbColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val activeFill = if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val trackColor = if (isLight) Color(0xFFE5E5EA) else Color(0xFF2C2C2E)
+    val thumbFill = if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val thumbCore = if (isLight) Color(0xFFFFFFFF) else Color(0xFF000000)
 
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val dbLabel = when {
+            animatedDb > 0.25f -> "+${animatedDb.roundToInt()}"
+            animatedDb < -0.25f -> "${animatedDb.roundToInt()}"
+            else -> "0"
+        }
         Text(
-            text = freqLabel,
-            fontSize = 10.sp,
+            text = dbLabel,
+            style = TabularMonoTextStyle.copy(fontSize = 10.sp),
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            textAlign = TextAlign.Center
+            color = if (abs(animatedDb) > 0.25f) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -744,14 +936,7 @@ private fun VerticalEqBandColumn(
                     (EqualizerSpec.MAX_DB - EqualizerSpec.MIN_DB)).coerceIn(0f, 1f)
                 val thumbY = bottomY - normalized * usableHeight
 
-                drawLine(
-                    color = zeroLineColor.copy(alpha = 0.6f),
-                    start = Offset(cx - 7.dp.toPx(), zeroY),
-                    end = Offset(cx + 7.dp.toPx(), zeroY),
-                    strokeWidth = 1.dp.toPx()
-                )
-
-                val trackWidth = 4.dp.toPx()
+                val trackWidth = 6.dp.toPx()
                 drawRoundRect(
                     color = trackColor,
                     topLeft = Offset(cx - trackWidth / 2f, topY),
@@ -763,7 +948,7 @@ private fun VerticalEqBandColumn(
                 val fillHeight = abs(thumbY - zeroY)
                 if (fillHeight > 0.5f) {
                     drawLine(
-                        color = activeColor,
+                        color = activeFill,
                         start = Offset(cx, fillTop),
                         end = Offset(cx, fillTop + fillHeight),
                         strokeWidth = trackWidth,
@@ -772,34 +957,25 @@ private fun VerticalEqBandColumn(
                 }
 
                 drawCircle(
-                    color = thumbColor,
+                    color = thumbFill,
                     radius = 7.dp.toPx(),
                     center = Offset(cx, thumbY)
                 )
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.9f),
+                    color = thumbCore,
                     radius = 2.5.dp.toPx(),
                     center = Offset(cx, thumbY)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        val formattedDb = when {
-            animatedDb > 0.05f -> "+${animatedDb.roundToInt()}"
-            animatedDb < -0.05f -> "${animatedDb.roundToInt()}"
-            else -> "0"
-        }
         Text(
-            text = "${formattedDb}dB",
-            style = TabularMonoTextStyle.copy(fontSize = 9.sp),
-            fontWeight = FontWeight.SemiBold,
-            color = if (enabled && abs(animatedDb) > 0.1f) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            text = freqLabel,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             textAlign = TextAlign.Center
         )
@@ -807,11 +983,11 @@ private fun VerticalEqBandColumn(
 }
 
 @Composable
-private fun AudioEffectSliderCard(
+private fun MonochromeEffectRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    enabled: Boolean,
+    checked: Boolean,
     masterEnabled: Boolean,
     strength: Int,
     onToggle: (Boolean) -> Unit,
@@ -820,94 +996,67 @@ private fun AudioEffectSliderCard(
     sliderTestTag: String
 ) {
     val percent = ((strength.coerceIn(0, 1000) / 1000f) * 100f).roundToInt()
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-            else MaterialTheme.colorScheme.glassBorderColor()
-        ),
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (masterEnabled) 1f else 0.55f)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (enabled) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Switch(
-                    checked = enabled,
-                    enabled = masterEnabled,
-                    onCheckedChange = onToggle,
-                    modifier = Modifier.testTag(switchTestTag)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Slider(
-                    value = strength.coerceIn(0, 1000).toFloat(),
-                    onValueChange = { onStrengthChange(it.roundToInt()) },
-                    valueRange = 0f..1000f,
-                    enabled = enabled,
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(sliderTestTag)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(21.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "$percent%",
-                    style = TabularMonoTextStyle.copy(fontSize = 13.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(44.dp),
-                    textAlign = TextAlign.End
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
+            BitChordSwitch(
+                checked = checked,
+                enabled = masterEnabled,
+                onCheckedChange = onToggle,
+                modifier = Modifier.testTag(switchTestTag)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            BitChordThickSlider(
+                value = strength.coerceIn(0, 1000).toFloat(),
+                onValueChange = { onStrengthChange(it.roundToInt()) },
+                valueRange = 0f..1000f,
+                enabled = checked,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(sliderTestTag)
+            )
+            Text(
+                text = "$percent%",
+                style = TabularMonoTextStyle.copy(fontSize = 12.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(38.dp),
+                textAlign = TextAlign.End
+            )
         }
     }
 }

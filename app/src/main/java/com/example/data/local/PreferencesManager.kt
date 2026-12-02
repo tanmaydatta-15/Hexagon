@@ -37,14 +37,22 @@ class PreferencesManager(private val context: Context) {
         val FULL_BLEED_PLAYER = booleanPreferencesKey("full_bleed_player")
         val PLAYER_BLUR_BG = booleanPreferencesKey("player_blur_bg")
         val REDUCE_DYNAMIC_BLUR = booleanPreferencesKey("reduce_dynamic_blur")
+        val REDUCE_ANIMATION = booleanPreferencesKey("reduce_animation")
+        val DISABLE_BLEND_EFFECTS = booleanPreferencesKey("disable_blend_effects")
+        val LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
+        val SHOW_TOTAL_DURATION = booleanPreferencesKey("show_total_duration")
+        val BLUR_UNFOCUSED_LYRICS = booleanPreferencesKey("blur_unfocused_lyrics")
+        val HIGH_PERFORMANCE_MODE = booleanPreferencesKey("high_performance_mode")
         val SHOW_QUALITY_BADGE = booleanPreferencesKey("show_quality_badge")
         val SHOW_SONG_DNA_BADGE = booleanPreferencesKey("show_song_dna_badge")
 
         // Playback, Audio & Lyrics
         val AUDIO_QUALITY = stringPreferencesKey("audio_quality")
+        val OUTPUT_PRECISION_32BIT = booleanPreferencesKey("output_precision_32bit")
         val DEFAULT_SPEED = floatPreferencesKey("default_speed")
         val CROSSFADE = stringPreferencesKey("crossfade")
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
+        val FADE_OUT_BEFORE_PAUSING = booleanPreferencesKey("fade_out_before_pausing")
         val NORMALIZE_VOLUME = booleanPreferencesKey("normalize_volume")
         val GAPLESS_FLOW = booleanPreferencesKey("gapless_flow")
         val PAUSE_HEADSET_DISCONNECT = booleanPreferencesKey("pause_headset_disconnect")
@@ -55,6 +63,7 @@ class PreferencesManager(private val context: Context) {
         val EXCLUDE_EXPLICIT = booleanPreferencesKey("exclude_explicit")
         val AUTO_PIP_VIDEO = booleanPreferencesKey("auto_pip_video")
         val PERSISTENT_QUEUE = booleanPreferencesKey("persistent_queue")
+        val FILTER_NON_MUSIC_AUDIO = booleanPreferencesKey("filter_non_music_audio")
 
         // Seal Downloader
         val SEAL_DOWNLOAD_MODE = stringPreferencesKey("seal_download_mode")
@@ -103,6 +112,7 @@ class PreferencesManager(private val context: Context) {
         val EQ_BASS_STRENGTH = intPreferencesKey("eq_bass_strength")
         val EQ_VIRT_ENABLED = booleanPreferencesKey("eq_virt_enabled")
         val EQ_VIRT_STRENGTH = intPreferencesKey("eq_virt_strength")
+        val EQ_BALANCE = floatPreferencesKey("eq_balance")
 
         // Auto Update & Seal Sheet Prefs
         val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
@@ -125,19 +135,27 @@ class PreferencesManager(private val context: Context) {
     val settings: Flow<EchoSettings> = context.echoDataStore.data.map { prefs ->
         EchoSettings(
             themeMode = parseEnum(prefs[Keys.THEME_MODE], ThemeModePref.LIGHT),
-            pureBlackAmoled = prefs[Keys.PURE_BLACK_AMOLED] ?: false,
+            pureBlackAmoled = prefs[Keys.PURE_BLACK_AMOLED] ?: true,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
             showMiniProgressBar = prefs[Keys.SHOW_MINI_PROGRESS] ?: true,
-            fullBleedPlayer = prefs[Keys.FULL_BLEED_PLAYER] ?: false,
+            fullBleedPlayer = prefs[Keys.FULL_BLEED_PLAYER] ?: true,
             playerBlurBackground = prefs[Keys.PLAYER_BLUR_BG] ?: true,
             reduceDynamicBlur = prefs[Keys.REDUCE_DYNAMIC_BLUR] ?: false,
+            reduceAnimation = prefs[Keys.REDUCE_ANIMATION] ?: false,
+            disableBlendEffects = prefs[Keys.DISABLE_BLEND_EFFECTS] ?: false,
+            liquidGlass = prefs[Keys.LIQUID_GLASS] ?: true,
+            showTotalDuration = prefs[Keys.SHOW_TOTAL_DURATION] ?: false,
+            blurUnfocusedLyrics = prefs[Keys.BLUR_UNFOCUSED_LYRICS] ?: true,
+            highPerformanceMode = prefs[Keys.HIGH_PERFORMANCE_MODE] ?: false,
             showQualityBadge = prefs[Keys.SHOW_QUALITY_BADGE] ?: true,
             showSongDnaBadge = prefs[Keys.SHOW_SONG_DNA_BADGE] ?: true,
 
             audioQuality = parseEnum(prefs[Keys.AUDIO_QUALITY], AudioQualityPref.STUDIO),
+            outputPrecision32Bit = prefs[Keys.OUTPUT_PRECISION_32BIT] ?: false,
             defaultSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
             crossfade = parseEnum(prefs[Keys.CROSSFADE], CrossfadePref.OFF),
             skipSilence = prefs[Keys.SKIP_SILENCE] ?: false,
+            fadeOutBeforePausing = prefs[Keys.FADE_OUT_BEFORE_PAUSING] ?: true,
             normalizeVolume = prefs[Keys.NORMALIZE_VOLUME] ?: true,
             gaplessFlow = prefs[Keys.GAPLESS_FLOW] ?: true,
             pauseOnHeadsetDisconnect = prefs[Keys.PAUSE_HEADSET_DISCONNECT] ?: true,
@@ -148,6 +166,7 @@ class PreferencesManager(private val context: Context) {
             excludeExplicit = prefs[Keys.EXCLUDE_EXPLICIT] ?: false,
             autoPipForVideo = prefs[Keys.AUTO_PIP_VIDEO] ?: true,
             persistentQueue = prefs[Keys.PERSISTENT_QUEUE] ?: true,
+            filterNonMusicAudio = prefs[Keys.FILTER_NON_MUSIC_AUDIO] ?: true,
 
             sealDownloadMode = parseEnum(prefs[Keys.SEAL_DOWNLOAD_MODE], SealDownloadModePref.VIDEO),
             defaultDownloadPreset = parseEnum(prefs[Keys.DEFAULT_DOWNLOAD_PRESET], DownloadFormatPreset.VIDEO_MP4_HIGH),
@@ -199,6 +218,7 @@ class PreferencesManager(private val context: Context) {
             eqBassBoostStrength = (prefs[Keys.EQ_BASS_STRENGTH] ?: 0).coerceIn(0, 1000),
             eqVirtualizerEnabled = prefs[Keys.EQ_VIRT_ENABLED] ?: false,
             eqVirtualizerStrength = (prefs[Keys.EQ_VIRT_STRENGTH] ?: 0).coerceIn(0, 1000),
+            eqBalance = (prefs[Keys.EQ_BALANCE] ?: 0f).coerceIn(-1f, 1f),
 
             autoUpdateEnabled = prefs[Keys.AUTO_UPDATE_ENABLED] ?: true,
             updateChannel = parseEnum(prefs[Keys.UPDATE_CHANNEL], UpdateChannelPref.STABLE),
@@ -220,14 +240,22 @@ class PreferencesManager(private val context: Context) {
     suspend fun setFullBleedPlayer(v: Boolean) = edit { it[Keys.FULL_BLEED_PLAYER] = v }
     suspend fun setPlayerBlurBackground(v: Boolean) = edit { it[Keys.PLAYER_BLUR_BG] = v }
     suspend fun setReduceDynamicBlur(v: Boolean) = edit { it[Keys.REDUCE_DYNAMIC_BLUR] = v }
+    suspend fun setReduceAnimation(v: Boolean) = edit { it[Keys.REDUCE_ANIMATION] = v }
+    suspend fun setDisableBlendEffects(v: Boolean) = edit { it[Keys.DISABLE_BLEND_EFFECTS] = v }
+    suspend fun setLiquidGlass(v: Boolean) = edit { it[Keys.LIQUID_GLASS] = v }
+    suspend fun setShowTotalDuration(v: Boolean) = edit { it[Keys.SHOW_TOTAL_DURATION] = v }
+    suspend fun setBlurUnfocusedLyrics(v: Boolean) = edit { it[Keys.BLUR_UNFOCUSED_LYRICS] = v }
+    suspend fun setHighPerformanceMode(v: Boolean) = edit { it[Keys.HIGH_PERFORMANCE_MODE] = v }
     suspend fun setShowQualityBadge(v: Boolean) = edit { it[Keys.SHOW_QUALITY_BADGE] = v }
     suspend fun setShowSongDnaBadge(v: Boolean) = edit { it[Keys.SHOW_SONG_DNA_BADGE] = v }
 
     // Playback, Audio & Lyrics
     suspend fun setAudioQuality(v: AudioQualityPref) = edit { it[Keys.AUDIO_QUALITY] = v.name }
+    suspend fun setOutputPrecision32Bit(v: Boolean) = edit { it[Keys.OUTPUT_PRECISION_32BIT] = v }
     suspend fun setDefaultSpeed(v: Float) = edit { it[Keys.DEFAULT_SPEED] = v }
     suspend fun setCrossfade(v: CrossfadePref) = edit { it[Keys.CROSSFADE] = v.name }
     suspend fun setSkipSilence(v: Boolean) = edit { it[Keys.SKIP_SILENCE] = v }
+    suspend fun setFadeOutBeforePausing(v: Boolean) = edit { it[Keys.FADE_OUT_BEFORE_PAUSING] = v }
     suspend fun setNormalizeVolume(v: Boolean) = edit { it[Keys.NORMALIZE_VOLUME] = v }
     suspend fun setGaplessFlow(v: Boolean) = edit { it[Keys.GAPLESS_FLOW] = v }
     suspend fun setPauseOnHeadsetDisconnect(v: Boolean) = edit { it[Keys.PAUSE_HEADSET_DISCONNECT] = v }
@@ -238,6 +266,8 @@ class PreferencesManager(private val context: Context) {
     suspend fun setExcludeExplicit(v: Boolean) = edit { it[Keys.EXCLUDE_EXPLICIT] = v }
     suspend fun setAutoPipForVideo(v: Boolean) = edit { it[Keys.AUTO_PIP_VIDEO] = v }
     suspend fun setPersistentQueue(v: Boolean) = edit { it[Keys.PERSISTENT_QUEUE] = v }
+    suspend fun setFilterNonMusicAudio(v: Boolean) = edit { it[Keys.FILTER_NON_MUSIC_AUDIO] = v }
+    suspend fun setEqBalance(v: Float) = edit { it[Keys.EQ_BALANCE] = v.coerceIn(-1f, 1f) }
 
     // Seal Downloader
     suspend fun setSealDownloadMode(v: SealDownloadModePref) = edit { it[Keys.SEAL_DOWNLOAD_MODE] = v.name }
