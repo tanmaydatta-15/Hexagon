@@ -1,0 +1,8 @@
+Hexagon is a fast, ad-free, 100% account-free offline & hybrid Android media suite engineered by Tanmay Datta.
+
+Key Features:
+• High-Fidelity Audio & Synced Lyrics: Media3 ExoPlayer with word-synced lyrics (LrcLib, Genius, embedded tags), offline Romanized transliteration, 13×9 2D Tone Pad & 5-band manual equalizer, sleep timer, and custom playlists.
+• Gesture Video Player & PiP: Hardware & dav1d AV1 software decoding, double-tap seek, swipe volume/brightness gestures, and Picture-in-Picture support.
+• Next-Gen Media Studio: Convert photos to AVIF & JPEG XL, transcode videos to AV1/HEVC/H.264/MKV, and extract audio to FLAC, Opus, MP3, or AOMedia Audio (IAMF) via FFmpegKit full-gpl.
+• Hardware Codec Radar: Live inspection of on-device hardware & software decoders/encoders.
+• Hybrid Downloader & Binary-Delta OTA: NewPipeExtractor fast path + yt-dlp universal extraction and lightweight xdelta3 OTA updates from GitHub Releases.

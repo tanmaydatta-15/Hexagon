@@ -24,6 +24,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Zero Play"
+rootProject.name = "Hexagon"
 
 include(":app")

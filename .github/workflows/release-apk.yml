@@ -1,4 +1,4 @@
-name: Build & Publish Zero Play OTA APK
+name: Build & Publish Hexagon OTA APK
 
 on:
   push:
@@ -21,7 +21,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: zeroplay-ota-${{ github.ref }}
+  group: hexagon-ota-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -79,7 +79,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-keystore
-          key: zeroplay-ci-debug-keystore-v1
+          key: hexagon-ci-debug-keystore-v1
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
@@ -111,7 +111,7 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=Zero Play Debug,O=ZeroPlay,C=US"
+              -dname "CN=Hexagon Debug,O=Hexagon,C=US"
             mkdir -p .ci-keystore
             cp debug.keystore .ci-keystore/debug.keystore
           fi
@@ -162,9 +162,9 @@ jobs:
               f.write(f"version_name={final_vname}\n")
               f.write(f"version_code={final_vcode}\n")
               f.write(f"tag={tag}\n")
-              f.write(f"apk_filename=ZeroPlay-{tag}.apk\n")
+              f.write(f"apk_filename=Hexagon-{tag}.apk\n")
 
-          print(f"Building Zero Play {final_vname} (versionCode={final_vcode}, tag={tag})")
+          print(f"Building Hexagon {final_vname} (versionCode={final_vcode}, tag={tag})")
           PY
 
       - name: Install xdelta3 for Delta OTA Patching
@@ -173,7 +173,7 @@ jobs:
           sudo apt-get update -qq || true
           sudo apt-get install -y -qq xdelta3 || true
 
-      - name: Build Zero Play Per-ABI & Universal APKs
+      - name: Build Hexagon Per-ABI & Universal APKs
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Generate Delta Patch & Package OTA Release Assets
@@ -198,8 +198,8 @@ jobs:
             ARM64_SRC="$UNIV_SRC"
           fi
 
-          ARM64_NAME="ZeroPlay-${META_TAG}-arm64-v8a.apk"
-          UNIV_NAME="ZeroPlay-${META_TAG}-universal.apk"
+          ARM64_NAME="Hexagon-${META_TAG}-arm64-v8a.apk"
+          UNIV_NAME="Hexagon-${META_TAG}-universal.apk"
           cp "$ARM64_SRC" "release_assets/${ARM64_NAME}"
           if [ -f "$UNIV_SRC" ]; then
             cp "$UNIV_SRC" "release_assets/${UNIV_NAME}"
@@ -216,8 +216,8 @@ jobs:
           sha_short = os.environ.get("GITHUB_SHA", "")[:7]
           token = os.environ.get("GITHUB_TOKEN", "")
 
-          arm64_name = f"ZeroPlay-{tag}-arm64-v8a.apk"
-          univ_name = f"ZeroPlay-{tag}-universal.apk"
+          arm64_name = f"Hexagon-{tag}-arm64-v8a.apk"
+          univ_name = f"Hexagon-{tag}-universal.apk"
           arm64_path = pathlib.Path("release_assets") / arm64_name
           univ_path = pathlib.Path("release_assets") / univ_name
           patch_name = "update-arm64.patch"
@@ -231,7 +231,7 @@ jobs:
           patch_url = ""
           patch_size = 0
 
-          headers = {"Accept": "application/vnd.github+json", "User-Agent": "ZeroPlay-CI"}
+          headers = {"Accept": "application/vnd.github+json", "User-Agent": "Hexagon-CI"}
           if token:
               headers["Authorization"] = f"Bearer {token}"
 
@@ -257,14 +257,14 @@ jobs:
                       break
 
               if prev_manifest_url:
-                  mreq = urllib.request.Request(prev_manifest_url, headers={"User-Agent": "ZeroPlay-CI"})
+                  mreq = urllib.request.Request(prev_manifest_url, headers={"User-Agent": "Hexagon-CI"})
                   with urllib.request.urlopen(mreq, timeout=20) as mresp:
                       prev_manifest = json.loads(mresp.read().decode("utf-8"))
                       base_version_code = int(prev_manifest.get("versionCode", 0))
 
               if prev_arm64_url and base_version_code > 0 and shutil.which("xdelta3"):
                   prev_apk_path = pathlib.Path("tmp_prev/previous-arm64.apk")
-                  dl_req = urllib.request.Request(prev_arm64_url, headers={"User-Agent": "ZeroPlay-CI"})
+                  dl_req = urllib.request.Request(prev_arm64_url, headers={"User-Agent": "Hexagon-CI"})
                   with urllib.request.urlopen(dl_req, timeout=90) as dl_resp:
                       prev_apk_path.write_bytes(dl_resp.read())
 
@@ -299,7 +299,7 @@ jobs:
               "versionName": version_name,
               "versionCode": version_code,
               "tagName": tag,
-              "title": f"Zero Play {tag}",
+              "title": f"Hexagon {tag}",
               "baseVersionCode": base_version_code,
               "patchUrl": patch_url,
               "patchSize": patch_size,
@@ -310,7 +310,7 @@ jobs:
               "sha256": arm64_sha256,
               "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "prerelease": prerelease,
-              "notes": f"Automated Zero Play OTA build {tag} (versionCode {version_code}) from commit {sha_short}."
+              "notes": f"Automated Hexagon OTA build {tag} (versionCode {version_code}) from commit {sha_short}."
           }
           pathlib.Path("release_assets/version.json").write_text(
               json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
@@ -322,14 +322,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: Zero Play ${{ steps.meta.outputs.tag }}
+          name: Hexagon ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
           body: |
-            Automated Zero Play per-ABI & delta-patched OTA release for [`${{ github.repository }}`](https://github.com/${{ github.repository }}).
+            Automated Hexagon per-ABI & delta-patched OTA release for [`${{ github.repository }}`](https://github.com/${{ github.repository }}).
             - **Version:** `${{ steps.meta.outputs.version_name }}` (`versionCode: ${{ steps.meta.outputs.version_code }}`)
             - **Commit:** `${{ github.sha }}`
             - **OTA Delta:** Includes `arm64-v8a` split APK, universal fallback APK, and `xdelta3` binary delta patch (`update-arm64.patch`) when a prior release exists.
-            - Install directly or update inside **Zero Play → Settings → Auto update**.
+            - Install directly or update inside **Hexagon → Settings → Auto update**.
           prerelease: ${{ inputs.prerelease == true }}
           files: |
             release_assets/*.apk

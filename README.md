@@ -1,175 +1,122 @@
 <div align="center">
-  <img src="app/src/main/res/drawable/ic_zero_play_logo.png" alt="Zero Play Logo" width="128" height="128" />
-  <h1>Zero Play</h1>
-  <p><strong>Unified</strong> — An all-in-one Android Audio Player, Video Player, Media Downloader, and Photo/Video/Audio Converter built with Kotlin &amp; Jetpack Compose.</p>
 
-  <p>
-    <a href="https://github.com/tanmaydatta-15/Zero-play-/releases">
-      <img src="https://img.shields.io/github/v/release/tanmaydatta-15/Zero-play-?include_prereleases&style=for-the-badge&color=FF5A1F&label=Latest%20APK" alt="Latest Release" />
-    </a>
-    <img src="https://img.shields.io/badge/Kotlin-2.0%2B-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin" />
-    <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
-    <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+" />
-    <a href="LICENSE">
-      <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge" alt="GPL-3.0 License" />
-    </a>
-  </p>
+<img src="public/assets/hexagon-banner.svg" alt="Hexagon — Unified Offline-First Android Media Suite" width="100%" />
+
+<br />
+<br />
+
+<a href="https://github.com/tanmaydatta-15/Hexagon/releases/latest">
+  <img src="public/assets/badge-github.svg" alt="Get it on GitHub" height="54" />
+</a>
+&nbsp;&nbsp;
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tanmaydatta-15/Hexagon">
+  <img src="public/assets/badge-obtainium.svg" alt="Track with Obtainium" height="54" />
+</a>
+
+<br />
+<br />
+
+![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-30D158?style=for-the-badge&logo=android&logoColor=white)
+[![GitHub Release](https://img.shields.io/github/v/release/tanmaydatta-15/Hexagon?style=for-the-badge&color=2563EB&label=Release)](https://github.com/tanmaydatta-15/Hexagon/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/tanmaydatta-15/Hexagon/total?style=for-the-badge&color=7C3AED&label=Downloads)](https://github.com/tanmaydatta-15/Hexagon/releases)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=for-the-badge)](LICENSE)
+![OTA Binary Delta](https://img.shields.io/badge/OTA-xdelta3%20Binary%20Delta-10B981?style=for-the-badge)
+
 </div>
 
 ---
 
-## Overview
+## Why Hexagon?
 
-**Zero Play** delivers a clean, ad-free mobile media suite powered by Jetpack Compose and AndroidX Media3. Designed with Material 3 Expressive surfaces, it unifies offline & stream audio/video playback, real-time synchronized lyrics, Picture-in-Picture video, direct media stream downloading, hardware-accelerated media conversion, and built-in GitHub self-updates in a single native Android APK.
+Modern Android media tools force you to juggle five bloated apps—one for local lossless music, another for video playback, a third for `yt-dlp` downloads, a fourth for FFmpeg conversion, and a fifth for tag editing—usually behind cloud logins and telemetry walls.
 
-> [!NOTE]
-> **Built-In GitHub Self-Update:** Zero Play checks [`tanmaydatta-15/Zero-play-`](https://github.com/tanmaydatta-15/Zero-play-/releases) directly inside **Settings → Auto update** (supporting both **Stable** and **Preview** channels) and supports Play Store-style binary delta patching.
-
-## 📸 Screenshots
-
-| Now Playing | Media Converter | Video Remuxer | Download Manager |
-| :---: | :---: | :---: | :---: |
-| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="200" alt="Now Playing UI" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="200" alt="AVIF and JXL Converter" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="200" alt="Video Converter" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="200" alt="Download Configurator" /> |
-
-
-## Table of Contents
-
-- [Overview](#overview)
-- [Features](#features)
-- [Installation & Setup](#installation--setup)
-- [Developed & Designed By](#developed--designed-by)
-- [Core Stack & Acknowledgements](#core-stack--acknowledgements)
-- [Legal Disclaimer & Terms of Use](#legal-disclaimer--terms-of-use)
+**Hexagon** unifies everything into a single, **100% offline-first, account-free** Jetpack Compose suite engineered by **Tanmay Datta**:
+- **Zero Accounts, Zero Telemetry:** No Google/YouTube Music login, no Spotify sync, no Discord RPC, no Last.fm/ListenBrainz scrobbling, and no cloud tracking. Your vault stays strictly on your device.
+- **Bit-Accurate Native Media Engines:** Powered by **Media3 / ExoPlayer**, **NextLib / dav1d** software AV1 fallback, **yt-dlp**, **NewPipeExtractor**, **FFmpegKit**, **Room**, and **DataStore**.
+- **Whisper-Thin Binary Delta OTA Updates:** Built-in `xdelta3` binary-delta self-updater downloads tiny binary diffs directly from GitHub Releases and verifies integrity before installing.
 
 ---
 
 ## Features
 
-<details>
-<summary><strong>Audio & Video Playback</strong></summary>
+| Pillar | Capabilities |
+| :--- | :--- |
+| **Hi-Fi Audio & Lyrics Player** | Full-bleed artwork mode with `96dp` status scrim, active Audio Spec Line, word-synced blurred lyrics (`LRCLIB` + `Genius` + embedded LRC), offline **`文A` Romanized transliteration** (Devanagari, Bengali, Arabic/Urdu, Japanese, Korean, Cyrillic, Greek), Lyrics sync offset stepper, Sleep Timer, system Media Output Switcher, and 10-band Equalizer + 2D Tone Pad. |
+| **Smart Queue & Local Vault** | Drag-to-reorder queue, multi-select `Select` & delete, `Clear` upcoming queue, persisted **AutoPlay similar local music**, Room-backed custom playlists, MediaStore smart scanner (filters out `.js`/`.ts`/`.json`/scripts, `<100 KB` & `<2s` junk), and **Folder include/exclude filter**. |
+| **Animated Replay Story Deck** | 100% local private analytics: Home **`REPLAY ▸`** pill, Library listening summary carousel (`YOUR LISTENING EXPERIENCE`, `TOP SONG`), Weekly/Monthly/Yearly/Lifetime Replay, Peak Listening Hour clock, and **1-tap PNG Share (`↑`)** via Android `FileProvider`. |
+| **Video Player** | Gesture controls (double-tap seek, vertical volume & brightness swipe), Picture-in-Picture (PiP), speed/repeat controls, and hardware + `dav1d` AV1 decoding. |
+| **Hybrid Downloader** | **NewPipeExtractor + yt-dlp + FFmpegKit** local media downloader with configurable format/container/quality presets, Wi-Fi-only guard, metadata/artwork embedding, and subtitle muxing. |
+| **Photo Studio & Video/Audio Forge** | Local batch conversion for **AVIF, JPEG XL, WebP** (with GPS/EXIF stripping), **AV1 / HEVC / H.264** video compression, and **IAMF (AOMedia) / Opus / FLAC / MP3 / M4A** audio extraction. |
+| **Audio Tag Editor & Diagnostics** | Grouped Material 3 Tag Editor (11 ID3/Vorbis/MP4 fields + embedded cover & LRC editor), **Codec Radar** hardware MediaCodec diagnostics, and **Granular Cache Controls** with live byte readouts for Artwork, Lyrics, and Temp files. |
 
-- **Media3 ExoPlayer & MediaSessionService:** Background playback with rich system notification artwork (album covers & video frame thumbnails), Audio Focus handling, and headset disconnect auto-pause.
-- **Full-Featured Video Player:** Smooth status bar contrast, slim interactive scrubber, `-10s` / `+10s` quick seek controls, **Fit / Zoom** aspect ratio toggle, and **Picture-in-Picture (PiP)** support.
-- **Audio Engine Controls:** Skip Silence toggle, volume normalization, adjustable playback speed (`0.75x` – `2.0x`), gapless queue flow, and crossfade options.
+---
 
-</details>
+## Screenshots
 
-<details>
-<summary><strong>Discovery, Lyrics & Library</strong></summary>
+<div align="center">
 
-- **Mood & Station Curations:** Pill-shaped mood filters (`Feel good`, `Romance`, `Relax`, `Party`, `Energy`), carousel highlights, Forgotten Favorites, and Station / Listen Together queues.
-- **Synchronized Lyrics & Audio Telemetry:** Word-by-word animated synced lyrics alongside song format quality badges (`FLAC`, `WAV`, `M4A`, `MP4`) and Song DNA info sheets.
-- **Organized Library:** Custom playlists, quick category tiles (`Liked`, `Downloaded`, `Exported`, `Cached`, `Top 50`, `Local`), sorting controls, and a toggleable **2-Column Circular Artist Portrait Grid**.
+| Home & Mood Vault | Full-Bleed Now Playing | Synced & Romanized Lyrics |
+| :---: | :---: | :---: |
+| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="240" alt="Hexagon Home Screen" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="240" alt="Hexagon Now Playing" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="240" alt="Hexagon Synced Lyrics" /> |
 
-</details>
-
-<details>
-<summary><strong>Configure Before Download</strong></summary>
-
-- **Flexible Download Modes:** Switch cleanly between **Audio**, **Video**, and **Commands** segments with `Auto` or `Custom` format selection.
-- **Granular Quality Controls:**
-  - **Preferred video format:** Choose **Legacy** (MP4 / H.264 compatibility) or **Quality** (AV1 / VP9 / H.265).
-  - **Video quality limit:** Select `Best quality`, `2160p`, `1440p`, `1080p`, `720p`, `480p`, `360p`, or `Lowest quality`.
-  - **Audio format & quality:** Choose `Not specified (default)`, `M4A / AAC`, `MP3`, `Opus`, or `FLAC` with quality caps and conversion toggle.
-- **Batch & Extras:** Support for playlist/multi-line links, subtitle embedding, thumbnail saving, and direct stream validation that prevents saving HTML webpages as broken media files.
-
-</details>
+</div>
 
 <details>
-<summary><strong>Photo, Video & Audio Converter / Compressor</strong></summary>
-
-- **Video Compressor:** Hardware-accelerated H.264 / HEVC compression via Media3 `Transformer` with live estimated file size & savings readout, custom bitrate slider, optional audio stripping, and `Movies/ZeroPlay` export.
-- **Photo Batch Converter:** Batch compress, scale (`25%` – `100%`), strip EXIF metadata, and convert photos between **WebP**, **JPEG**, and **PNG** using the zero-permission Android Photo Picker.
-- **Audio Extractor:** Extract clean `.m4a` audio tracks directly from any video using `MediaExtractor` + `MediaMuxer`.
-- **Smart Storage Guard:** Automatically skips saving compressed files if space savings fall below `10%`.
-
-</details>
-
-<details>
-<summary><strong>Customization & Self-Update Engine</strong></summary>
-
-- **Themes:** Material 3 Expressive with **System**, **Light**, **Dark**, **Pure Black AMOLED**, and **Material You Dynamic Color**.
-- **In-App Auto Update:** Pre-configured for [`tanmaydatta-15/Zero-play-`](https://github.com/tanmaydatta-15/Zero-play-) with **Stable** and **Preview** channels, background update checks, per-ABI delta patch downloads, SHA-256 verification, and native Android `PackageInstaller` installation.
-
+<summary><strong>More Screenshots (Library, Studio, Replay & Settings)</strong></summary>
+<br />
+<div align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="260" alt="Hexagon Library & Settings" />
+</div>
 </details>
 
 ---
 
-## Installation & Setup
+## Download & Which APK Should I Download?
 
-### Android Installation
+Grab the latest signed APK from [**GitHub Releases**](https://github.com/tanmaydatta-15/Hexagon/releases/latest) or track automatic updates with [**Obtainium**](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tanmaydatta-15/Hexagon) (or Hexagon's built-in `xdelta3` OTA updater).
 
-1. Download the latest pre-compiled APK from the [**Releases Page**](https://github.com/tanmaydatta-15/Zero-play-/releases).
-2. Install the APK on your Android device (`Android 7.0+` / API 24+).
-3. Once installed, open **Settings → Auto update** to receive future releases directly inside the app.
+| APK Variant | Recommended For | Architecture | Notes |
+| :--- | :--- | :--- | :--- |
+| **`Hexagon-vX.Y.Z-arm64-v8a.apk`** | **Almost all modern Android phones (2018+)** | `arm64-v8a` | Smallest download & supports binary-delta OTA patches (`update-arm64.patch`). |
+| **`Hexagon-vX.Y.Z-universal.apk`** | Older 32-bit devices, tablets, emulators, or unsure | `arm64-v8a` + `armeabi-v7a` + `x86_64` | Universal compatibility across every ABI. |
 
-<details>
-<summary><strong>Building from Source</strong></summary>
-
-```bash
-git clone https://github.com/tanmaydatta-15/Zero-play-.git
-cd Zero-play-
-base64 -d debug.keystore.base64 > debug.keystore
-gradle assembleDebug
+### APK Signing Certificate (SHA-256 Fingerprint)
+Verify authenticity before sideloading (`apksigner verify --print-certs Hexagon-*.apk`):
+```text
+Package: com.tanmaydatta.hexagon
+Source:  https://github.com/tanmaydatta-15/Hexagon/releases
+Verify:  Compare against SHA256SUMS.txt attached to every GitHub Release
 ```
 
-The compiled APK will be generated at `app/build/outputs/apk/debug/app-debug.apk` (and copied to `./app-debug.apk`).
+---
 
-Automated builds are also configured in [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml): pushing version updates (`versionCode` / `versionName` in `app/build.gradle.kts`) automatically builds and publishes an APK release on GitHub.
+## Acknowledgments
 
-</details>
+Hexagon stands on the shoulders of extraordinary open-source projects:
+- [**AndroidX Media3 & ExoPlayer**](https://github.com/androidx/media) — Native audio/video playback & media sessions
+- [**yt-dlp**](https://github.com/yt-dlp/yt-dlp) & [**youtubedl-android**](https://github.com/yausername/youtubedl-android) — Local URL media extraction
+- [**NewPipeExtractor**](https://github.com/TeamNewPipe/NewPipeExtractor) — Fast metadata & stream resolution
+- [**FFmpegKit**](https://github.com/arthenica/ffmpeg-kit) — Local transcoding, muxing & audio forge
+- [**NextLib / dav1d**](https://github.com/anilbeesetti/nextlib) — High-performance software AV1 & codec extensions
+- [**BitChord**](https://github.com/kushagrasinghx/BitChord) — GPL-3.0 UI design & Replay inspiration
+- [**Seal**](https://github.com/JunkFood02/Seal) — Downloader workflow inspiration
+- [**LRCLIB**](https://lrclib.net) & [**Coil**](https://github.com/coil-kt/coil) — Synced lyrics & smooth artwork loading
 
 ---
 
-## Developed & Designed By
+## License & Copyright
 
-**Tanmay Datta** — *Unified*
+**Hexagon** is free and open-source software licensed under the [**GNU General Public License v3.0 (GPL-3.0)**](LICENSE).
 
-- Instagram: [@tanmay.sudo](https://www.instagram.com/tanmay.sudo?dmpr=MXdncXZob2xja2k2dA==)
-- Repository: [tanmaydatta-15/Zero-play-](https://github.com/tanmaydatta-15/Zero-play-)
-
----
-
-## Core Stack & Acknowledgements
-
-Zero Play is licensed under **GPL-3.0** and is built with modern open-source Android libraries:
-
-| Technology | Role |
-| :--- | :--- |
-| **Jetpack Compose & Material 3** | Declarative UI, adaptive layouts, floating glass pills, and Material 3 Expressive styling |
-| **AndroidX Media3 & NextLib** | `ExoPlayer`, `MediaSessionService`, `Transformer` video compression, and `dav1d` AV1 software decoding |
-| **Room & Jetpack DataStore** | Local library persistence, custom playlists, Replay listening history, conversion logs, and preferences |
-| **Coil Compose & AndroidX Palette** | Fast asynchronous artwork loading and dynamic `vibrantSwatch` / `dominantSwatch` extraction |
-| **NewPipeExtractor, yt-dlp & FFmpegKit** | Hybrid stream resolution, remuxing, and next-gen AVIF / JXL / IAMF / Opus / FLAC / AV1 encoding |
-| **Kotlin Coroutines & Flow** | Reactive state management and background media processing |
-
-### Open-Source Inspiration & GPL-3.0 Attributions
-
-Zero Play gratefully acknowledges the following open-source Android projects:
-
-- **[BitChord](https://github.com/kushagrasinghx/BitChord)** (`kushagrasinghx/BitChord`, GPL-3.0) — Inspiration for UI architecture, detached floating frosted-glass pill navigation, stacked mini-player, Replay stats pager, 2D Tone Pad equalizer, and synced blurred lyrics (including upstream lyrics animation credit to **binimum**).
-- **[Seal](https://github.com/JunkFood02/Seal)** (`JunkFood02/Seal`, GPL-3.0) & **[YTDLnis](https://github.com/deniscerri/ytdlnis)** (`deniscerri/ytdlnis`, GPL-3.0) — Inspiration for media downloader configuration flows and `yt-dlp` / `FFmpegKit` pipelines.
-- **OuterTune / Metrolist** (GPL-3.0) — Inspiration for audio queue management and multi-source (`LrcLib` / `Genius` / Embedded) lyrics provider concepts.
-- **[NextPlayer](https://github.com/anilbeesetti/nextplayer)** (`anilbeesetti/nextplayer`, GPL-3.0) & **Media3 NextLib** — Video player gesture controls and `dav1d` software decoding diagnostics.
+> Copyright © 2025–2026 **Tanmay Datta** (`@tanmaydatta-15`).  
+> See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md) for community and security guidelines.
 
 ---
 
-## Legal Disclaimer & Terms of Use
+## Star History
 
-### 1. Free, Open-Source & Non-Commercial
-Zero Play is a free, open-source Android project created for personal and educational use. There are no ads, paywalls, subscriptions, or hidden fees inside the application.
-
-### 2. Local Playback & User-Provided Streams
-All offline playback, photo/video compression, and audio extraction run locally on the user's device. When using the media downloader, Zero Play only fetches direct media URLs explicitly provided by the user.
-
-### 3. No Hosting of Copyrighted Material
-This repository does not host, distribute, or store any third-party audio, video, or copyrighted media files.
-
-### 4. User Responsibility
-The software is provided **"AS IS"**, without warranty of any kind. Users are solely responsible for ensuring that their use of any third-party stream URLs complies with applicable local copyright laws and platform terms of service.
-
----
-
-<p align="center">
-  Licensed under <a href="LICENSE">GPL-3.0</a> • Unified
-</p>
+<div align="center">
+  <a href="https://star-history.com/#tanmaydatta-15/Hexagon&Date">
+    <img src="https://api.star-history.com/svg?repos=tanmaydatta-15/Hexagon&type=Date" alt="Star History Chart for tanmaydatta-15/Hexagon" width="720" />
+  </a>
+</div>

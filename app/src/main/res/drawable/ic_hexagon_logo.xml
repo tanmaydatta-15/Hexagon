@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Circular obsidian badge -->
+    <path
+        android:fillColor="#141416"
+        android:pathData="M24,2 A22,22 0 1,1 23.99,2 Z" />
+    <!-- Geometric Hexagon ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M24,9.5 L36.6,16.75 L36.6,31.25 L24,38.5 L11.4,31.25 L11.4,16.75 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.8" />
+    <!-- Subtle inner facet -->
+    <path
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M24,14 L32.7,19 L32.7,29 L24,34 L15.3,29 L15.3,19 Z" />
+    <!-- Emerald green (#30D158) play core -->
+    <path
+        android:fillColor="#30D158"
+        android:pathData="M20.8,18.2 L30.6,24 L20.8,29.8 Z" />
+</vector>

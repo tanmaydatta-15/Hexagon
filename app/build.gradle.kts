@@ -9,11 +9,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.tanmaydatta.hexagon"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.echomusic.kxmvqr"
+    applicationId = "com.tanmaydatta.hexagon"
     minSdk = 24
     targetSdk = 36
     versionCode = 4
@@ -134,7 +134,7 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
-  // Unused — Zero Play uses state-driven navigation with BackHandler
+  // Unused — Hexagon uses state-driven navigation with BackHandler
   // implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.palette.ktx)
   implementation(libs.androidx.room.ktx)
