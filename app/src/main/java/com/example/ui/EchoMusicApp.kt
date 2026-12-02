@@ -31,17 +31,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Transform
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
-import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -77,19 +78,23 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.data.local.ThemeModePref
+import com.example.data.local.EchoSettings
+import com.example.data.model.JobStatus
+import com.example.data.model.MediaTrack
 import com.example.data.model.MediaType
 import com.example.ui.components.DrawerDestination
 import com.example.ui.components.EchoMiniPlayerBar
 import com.example.ui.components.EchoNavigationDrawerSheet
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AutoUpdateScreen
-import com.example.ui.screens.ConvertScreen
 import com.example.ui.screens.EqualizerScreen
+import com.example.ui.screens.ExploreScreen
 import com.example.ui.screens.FoldersScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryScreen
@@ -109,6 +114,9 @@ import com.example.ui.sheets.PhotoConverterSheet
 import com.example.ui.sheets.PlaylistEditorSheet
 import com.example.ui.sheets.SongInfoBottomSheet
 import com.example.ui.sheets.VideoCompressorSheet
+import com.example.ui.theme.glassBorderColor
+import com.example.ui.theme.glassSurfaceColor
+import com.example.ui.theme.rememberArtworkPalette
 import kotlinx.coroutines.launch
 
 enum class EchoTab(
@@ -118,9 +126,9 @@ enum class EchoTab(
     val testTag: String
 ) {
     HOME(R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
-    SEARCH(R.string.nav_search, Icons.Rounded.Search, Icons.Outlined.Search, "nav_tab_search"),
-    CONVERT(R.string.nav_convert, Icons.Rounded.Transform, Icons.Outlined.Transform, "nav_tab_convert"),
-    LIBRARY(R.string.nav_library, Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_tab_library")
+    EXPLORE(R.string.nav_explore, Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_tab_explore"),
+    LIBRARY(R.string.nav_library, Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_tab_library"),
+    SEARCH(R.string.nav_search, Icons.Rounded.Search, Icons.Outlined.Search, "nav_tab_search")
 }
 
 @Composable
@@ -143,11 +151,8 @@ fun EchoMusicApp(
     val isCurrentTrackVideo by viewModel.isCurrentTrackVideo.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
-    val systemInDark = isSystemInDarkTheme()
-    val isDarkThemeActive = when (settings.themeMode) {
-        ThemeModePref.SYSTEM -> systemInDark
-        ThemeModePref.DARK -> true
-        ThemeModePref.LIGHT -> false
+    val activeDownloadsCount = remember(downloads) {
+        downloads.count { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED }
     }
 
     var currentTab by rememberSaveable { mutableStateOf(EchoTab.HOME) }
@@ -260,529 +265,534 @@ fun EchoMusicApp(
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val useNavigationRail = maxWidth >= 680.dp
 
-            Row(modifier = Modifier.fillMaxSize()) {
-                if (useNavigationRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxHeight()
-                    ) {
-                        EchoTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { currentTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes)
-                                    )
-                                },
-                                label = { Text(stringResource(tab.labelRes)) },
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (useNavigationRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxHeight()
+                        ) {
+                            EchoTab.entries.forEach { tab ->
+                                val selected = currentTab == tab
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { currentTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = stringResource(tab.labelRes)
+                                        )
+                                    },
+                                    label = { Text(stringResource(tab.labelRes)) },
+                                    modifier = Modifier.testTag(tab.testTag)
+                                )
+                            }
                         }
                     }
-                }
 
-                Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    contentWindowInsets = WindowInsets.statusBars,
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                    bottomBar = {
+                    Scaffold(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentWindowInsets = WindowInsets.statusBars,
+                        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                        bottomBar = {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(bottom = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                AnimatedVisibility(
+                                    visible = hasActiveTrack,
+                                    enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                                    exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+                                ) {
+                                    EchoMiniPlayerBarHost(
+                                        viewModel = viewModel,
+                                        showProgressBar = settings.showMiniProgressBar
+                                    )
+                                }
+                                if (!useNavigationRail) {
+                                    EchoFloatingPillNavBar(
+                                        currentTab = currentTab,
+                                        onSelectTab = { currentTab = it }
+                                    )
+                                }
+                            }
+                        }
+                    ) { innerPadding ->
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(bottom = 10.dp),
+                                .fillMaxSize()
+                                .padding(innerPadding),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            val pendingRelease = uiState.availableRelease
                             AnimatedVisibility(
-                                visible = hasActiveTrack,
-                                enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                                exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+                                visible = pendingRelease != null && !uiState.dismissedOtaBanner
                             ) {
-                                EchoMiniPlayerBarHost(
-                                    viewModel = viewModel,
-                                    showProgressBar = settings.showMiniProgressBar
-                                )
-                            }
-                            if (!useNavigationRail) {
-                                EchoFloatingPillNavBar(
-                                    currentTab = currentTab,
-                                    onSelectTab = { currentTab = it }
-                                )
-                            }
-                        }
-                    }
-                ) { innerPadding ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        val pendingRelease = uiState.availableRelease
-                        AnimatedVisibility(
-                            visible = pendingRelease != null && !uiState.dismissedOtaBanner
-                        ) {
-                            pendingRelease?.let { rel ->
-                                Surface(
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = 760.dp)
-                                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                                        .clickable { viewModel.openAutoUpdate(true) }
-                                        .testTag("ota_update_banner")
-                                ) {
-                                    Row(
+                                pendingRelease?.let { rel ->
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            .widthIn(max = 760.dp)
+                                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                                            .clickable { viewModel.openAutoUpdate(true) }
+                                            .testTag("ota_update_banner")
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SystemUpdateAlt,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Update ${rel.resolvedVersionLabel} available",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                            Text(
-                                                text = "Tap to download & install from GitHub",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                            )
-                                        }
-                                        FilledTonalButton(
-                                            onClick = { viewModel.openAutoUpdate(true) },
-                                            shape = CircleShape,
-                                            modifier = Modifier.testTag("ota_banner_update_btn")
-                                        ) {
-                                            Text("Update", style = MaterialTheme.typography.labelMedium)
-                                        }
-                                        IconButton(
-                                            onClick = viewModel::dismissOtaBanner,
-                                            modifier = Modifier.size(36.dp)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = "Dismiss update banner",
+                                                imageVector = Icons.Rounded.SystemUpdateAlt,
+                                                contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(18.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Update ${rel.resolvedVersionLabel} available",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                                Text(
+                                                    text = "Tap to download & install from GitHub",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                                )
+                                            }
+                                            FilledTonalButton(
+                                                onClick = { viewModel.openAutoUpdate(true) },
+                                                shape = CircleShape,
+                                                modifier = Modifier.testTag("ota_banner_update_btn")
+                                            ) {
+                                                Text("Update", style = MaterialTheme.typography.labelMedium)
+                                            }
+                                            IconButton(
+                                                onClick = viewModel::dismissOtaBanner,
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Dismiss update banner",
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            val contentModifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = 760.dp)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                val contentModifier = Modifier
+                                    .fillMaxSize()
+                                    .widthIn(max = 760.dp)
 
-                            when (currentTab) {
-                            EchoTab.HOME -> HomeScreen(
-                                tracks = tracks,
-                                currentTrackId = currentTrackId,
-                                onTopBarAction = viewModel::openTopSheet,
-                                onLogoClick = { viewModel.openAbout(true) },
-                                onOpenDrawer = openDrawer,
-                                onOpenDownloader = { viewModel.openDownloadSheet() },
-                                onRescanMedia = viewModel::rescanMediaStore,
-                                onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
-                                onPlayTrack = viewModel::playTrack,
-                                onPlayNext = viewModel::playNextInQueue,
-                                onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-                                onToggleLike = viewModel::toggleLike,
-                                onConvertOrExtract = { track ->
-                                    if (track.mediaType == MediaType.VIDEO) {
-                                        viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
-                                    } else {
-                                        currentTab = EchoTab.CONVERT
-                                        viewModel.openAudioExtractor()
-                                    }
-                                },
-                                onShowSongInfo = viewModel::openSongInfo,
-                                modifier = contentModifier
-                            )
+                                when (currentTab) {
+                                    EchoTab.HOME -> HomeScreen(
+                                        tracks = tracks,
+                                        currentTrackId = currentTrackId,
+                                        activeDownloadsCount = activeDownloadsCount,
+                                        hasAvailableUpdate = uiState.availableRelease != null,
+                                        onOpenDownloadsQueue = { viewModel.openTopSheet(EchoTopSheetType.DOWNLOADS_QUEUE) },
+                                        onOpenAutoUpdate = { viewModel.openAutoUpdate(true) },
+                                        onOpenSettings = { viewModel.openSettings(true) },
+                                        onLogoClick = { viewModel.openAbout(true) },
+                                        onOpenDrawer = openDrawer,
+                                        onOpenDownloader = { viewModel.openDownloadSheet() },
+                                        onRescanMedia = viewModel::rescanMediaStore,
+                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
+                                        onPlayTrack = viewModel::playTrack,
+                                        onPlayNext = viewModel::playNextInQueue,
+                                        onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
+                                        onToggleLike = viewModel::toggleLike,
+                                        onConvertOrExtract = { track ->
+                                            if (track.mediaType == MediaType.VIDEO) {
+                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
+                                            } else {
+                                                currentTab = EchoTab.EXPLORE
+                                                viewModel.openAudioExtractor()
+                                            }
+                                        },
+                                        onShowSongInfo = viewModel::openSongInfo,
+                                        modifier = contentModifier
+                                    )
 
-                            EchoTab.SEARCH -> SearchScreen(
-                                searchQuery = uiState.searchQuery,
-                                matchingTracks = chartTracks,
-                                currentTrackId = currentTrackId,
-                                onSearchQueryChange = viewModel::updateSearchQuery,
-                                onOpenDownloaderSheet = viewModel::openDownloadSheet,
-                                onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
-                                onLogoClick = { viewModel.openAbout(true) },
-                                onOpenDrawer = openDrawer,
-                                onPlayTrack = viewModel::playTrack,
-                                onPlayNext = viewModel::playNextInQueue,
-                                onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-                                onToggleLike = viewModel::toggleLike,
-                                onConvertOrExtract = { track ->
-                                    if (track.mediaType == MediaType.VIDEO) {
-                                        viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
-                                    } else {
-                                        currentTab = EchoTab.CONVERT
-                                        viewModel.openAudioExtractor()
-                                    }
-                                },
-                                onShowSongInfo = viewModel::openSongInfo,
-                                modifier = contentModifier
-                            )
+                                    EchoTab.EXPLORE -> ExploreScreen(
+                                        tracks = tracks,
+                                        conversionJobs = conversionJobs,
+                                        downloads = downloads,
+                                        onOpenPhotoConverter = viewModel::openPhotoConverter,
+                                        onOpenVideoCompressor = { viewModel.openVideoConverter() },
+                                        onOpenAudioExtractor = { viewModel.openAudioExtractor() },
+                                        onOpenDownloader = { viewModel.openDownloadSheet() },
+                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
+                                        onOpenEqualizer = { viewModel.openEqualizer(true) },
+                                        onOpenSettings = { viewModel.openSettings(true) },
+                                        onPlayTrack = viewModel::playTrack,
+                                        onRetryDownload = viewModel::retryDownload,
+                                        onDismissDownload = viewModel::dismissDownload,
+                                        onRetryFailedConversions = viewModel::retryFailedConversions,
+                                        onClearFinishedConversions = viewModel::clearFinishedConversions,
+                                        onLogoClick = { viewModel.openAbout(true) },
+                                        onOpenDrawer = openDrawer,
+                                        modifier = contentModifier
+                                    )
 
-                            EchoTab.CONVERT -> ConvertScreen(
-                                conversionJobs = conversionJobs,
-                                downloads = downloads,
-                                onOpenPhotoConverter = viewModel::openPhotoConverter,
-                                onOpenVideoCompressor = { viewModel.openVideoConverter() },
-                                onOpenAudioExtractor = { viewModel.openAudioExtractor() },
-                                onOpenDownloader = { viewModel.openDownloadSheet() },
-                                onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
-                                onRetryDownload = viewModel::retryDownload,
-                                onDismissDownload = viewModel::dismissDownload,
-                                onRetryFailedConversions = viewModel::retryFailedConversions,
-                                onClearFinishedConversions = viewModel::clearFinishedConversions,
-                                onTopBarAction = viewModel::openTopSheet,
-                                onLogoClick = { viewModel.openAbout(true) },
-                                onOpenDrawer = openDrawer,
-                                modifier = contentModifier
-                            )
+                                    EchoTab.LIBRARY -> LibraryScreen(
+                                        tracks = tracks,
+                                        playlists = playlists,
+                                        artistArtworks = artistArtworks,
+                                        currentTrackId = currentTrackId,
+                                        selectedChip = uiState.selectedLibraryChip,
+                                        sortOption = uiState.librarySortOption,
+                                        sortAscending = uiState.librarySortAscending,
+                                        selectedQuickCategory = uiState.selectedQuickCategory,
+                                        selectedPlaylistId = uiState.selectedPlaylistId,
+                                        onSelectChip = viewModel::selectLibraryChip,
+                                        onCycleSortOption = viewModel::cycleSortOption,
+                                        onToggleSortDirection = viewModel::toggleSortDirection,
+                                        onOpenQuickCategory = viewModel::openQuickCategory,
+                                        onOpenPlaylist = viewModel::openPlaylist,
+                                        onCreatePlaylistClick = viewModel::openCreatePlaylistEditor,
+                                        onEditPlaylist = viewModel::openEditPlaylistEditor,
+                                        onDeletePlaylist = viewModel::deletePlaylist,
+                                        onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
+                                        onRescanMedia = viewModel::rescanMediaStore,
+                                        onOpenSettings = { viewModel.openSettings(true) },
+                                        onLogoClick = { viewModel.openAbout(true) },
+                                        onOpenDrawer = openDrawer,
+                                        onPlayTrack = viewModel::playTrack,
+                                        onPlayNext = viewModel::playNextInQueue,
+                                        onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
+                                        onToggleLike = viewModel::toggleLike,
+                                        onConvertOrExtract = { track ->
+                                            if (track.mediaType == MediaType.VIDEO) {
+                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
+                                            } else {
+                                                currentTab = EchoTab.EXPLORE
+                                                viewModel.openAudioExtractor()
+                                            }
+                                        },
+                                        onShowSongInfo = viewModel::openSongInfo,
+                                        onChangeArtistImage = viewModel::saveManualArtistImage,
+                                        onRequestPrefetchArtists = viewModel::prefetchArtistImages,
+                                        modifier = contentModifier
+                                    )
 
-                            EchoTab.LIBRARY -> LibraryScreen(
-                                tracks = tracks,
-                                playlists = playlists,
-                                artistArtworks = artistArtworks,
-                                currentTrackId = currentTrackId,
-                                selectedChip = uiState.selectedLibraryChip,
-                                sortOption = uiState.librarySortOption,
-                                sortAscending = uiState.librarySortAscending,
-                                selectedQuickCategory = uiState.selectedQuickCategory,
-                                selectedPlaylistId = uiState.selectedPlaylistId,
-                                onSelectChip = viewModel::selectLibraryChip,
-                                onCycleSortOption = viewModel::cycleSortOption,
-                                onToggleSortDirection = viewModel::toggleSortDirection,
-                                onOpenQuickCategory = viewModel::openQuickCategory,
-                                onOpenPlaylist = viewModel::openPlaylist,
-                                onCreatePlaylistClick = viewModel::openCreatePlaylistEditor,
-                                onEditPlaylist = viewModel::openEditPlaylistEditor,
-                                onDeletePlaylist = viewModel::deletePlaylist,
-                                onRemoveTrackFromPlaylist = viewModel::removeTrackFromPlaylist,
-                                onRescanMedia = viewModel::rescanMediaStore,
-                                onTopBarAction = viewModel::openTopSheet,
-                                onLogoClick = { viewModel.openAbout(true) },
-                                onOpenDrawer = openDrawer,
-                                onPlayTrack = viewModel::playTrack,
-                                onPlayNext = viewModel::playNextInQueue,
-                                onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-                                onToggleLike = viewModel::toggleLike,
-                                onConvertOrExtract = { track ->
-                                    if (track.mediaType == MediaType.VIDEO) {
-                                        viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
-                                    } else {
-                                        currentTab = EchoTab.CONVERT
-                                        viewModel.openAudioExtractor()
-                                    }
-                                },
-                                onShowSongInfo = viewModel::openSongInfo,
-                                onChangeArtistImage = viewModel::saveManualArtistImage,
-                                onRequestPrefetchArtists = viewModel::prefetchArtistImages,
-                                modifier = contentModifier
-                            )
-                        }
+                                    EchoTab.SEARCH -> SearchScreen(
+                                        searchQuery = uiState.searchQuery,
+                                        matchingTracks = chartTracks,
+                                        currentTrackId = currentTrackId,
+                                        onSearchQueryChange = viewModel::updateSearchQuery,
+                                        onOpenDownloaderSheet = viewModel::openDownloadSheet,
+                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
+                                        onLogoClick = { viewModel.openAbout(true) },
+                                        onOpenDrawer = openDrawer,
+                                        onPlayTrack = viewModel::playTrack,
+                                        onPlayNext = viewModel::playNextInQueue,
+                                        onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
+                                        onToggleLike = viewModel::toggleLike,
+                                        onConvertOrExtract = { track ->
+                                            if (track.mediaType == MediaType.VIDEO) {
+                                                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
+                                            } else {
+                                                currentTab = EchoTab.EXPLORE
+                                                viewModel.openAudioExtractor()
+                                            }
+                                        },
+                                        onShowSongInfo = viewModel::openSongInfo,
+                                        modifier = contentModifier
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Full-Screen Dedicated Video Player or Music Now Playing Overlay
-        AnimatedVisibility(
-            visible = (uiState.isPlayerExpanded || uiState.isInPipMode) && hasActiveTrack,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it }),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            ExpandedPlayerOverlayHost(
-                viewModel = viewModel,
-                tracks = tracks,
-                isVideo = isCurrentTrackVideo,
-                isFullScreenVideo = uiState.isFullScreenVideo,
-                isInPipMode = uiState.isInPipMode,
-                settings = settings,
-                onSwitchToConvertTab = { currentTab = EchoTab.CONVERT },
-                onEnterPipMode = onEnterPipMode
-            )
-        }
-
-        // Full-Screen Folders Overlay
-        AnimatedVisibility(
-            visible = uiState.showFoldersScreen && !uiState.isInPipMode,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it })
-        ) {
-            FoldersScreen(
-                tracks = tracks,
-                currentTrackId = currentTrackId,
-                onPlayTrack = viewModel::playTrack,
-                onPlayNext = viewModel::playNextInQueue,
-                onToggleLike = viewModel::toggleLike,
-                onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
-                onShowSongInfo = viewModel::openSongInfo,
-                onBack = { viewModel.openFolders(false) }
-            )
-        }
-
-        // Full-Screen Listening Stats Overlay
-        AnimatedVisibility(
-            visible = uiState.showListeningStatsScreen && !uiState.isInPipMode,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it })
-        ) {
-            ListeningStatsScreen(
-                tracks = tracks,
-                currentTrackId = currentTrackId,
-                onPlayTrack = viewModel::playTrack,
-                onShowSongInfo = viewModel::openSongInfo,
-                onBack = { viewModel.openListeningStats(false) }
-            )
-        }
-
-        // Full-Screen Settings Overlay
-        AnimatedVisibility(
-            visible = uiState.showSettingsScreen && !uiState.isInPipMode,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it })
-        ) {
-            SettingsScreen(
-                settings = settings,
-                trackCount = tracks.size,
-                playlistCount = playlists.size,
-                conversionCount = conversionJobs.size,
-                viewModel = viewModel,
-                onBack = { viewModel.openSettings(false) }
-            )
-        }
-
-        // Full-Screen 10-Band Equalizer & Audio Effects Overlay
-        AnimatedVisibility(
-            visible = uiState.showEqualizerScreen && !uiState.isInPipMode,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it })
-        ) {
-            EqualizerScreen(
-                state = settings.toEqualizerState(),
-                onToggleMaster = viewModel::setEqEnabled,
-                onSelectPreset = viewModel::selectEqPreset,
-                onChangeBandDb = viewModel::setEqBandDb,
-                onToggleBassBoost = viewModel::setEqBassBoostEnabled,
-                onChangeBassBoostStrength = viewModel::setEqBassBoostStrength,
-                onToggleVirtualizer = viewModel::setEqVirtualizerEnabled,
-                onChangeVirtualizerStrength = viewModel::setEqVirtualizerStrength,
-                onResetFlat = viewModel::resetEqualizerFlat,
-                onBack = { viewModel.openEqualizer(false) }
-            )
-        }
-
-        // Full-Screen About Zero Play Overlay
-        AnimatedVisibility(
-            visible = uiState.showAboutScreen && !uiState.isInPipMode,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it })
-        ) {
-            AboutScreen(
-                onOpenAutoUpdate = { viewModel.openAutoUpdate(true) },
-                onBack = { viewModel.openAbout(false) }
-            )
-        }
-
-        // Full-Screen Auto Update Overlay
-        AnimatedVisibility(
-            visible = uiState.showAutoUpdateScreen && !uiState.isInPipMode,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it })
-        ) {
-            AutoUpdateScreen(
-                installedVersionLabel = viewModel.getInstalledVersionLabel(),
-                autoUpdateEnabled = settings.autoUpdateEnabled,
-                selectedChannel = settings.updateChannel,
-                updateRepoSlug = settings.updateRepoSlug,
-                directUpdateFeedUrl = settings.directUpdateFeedUrl,
-                isCheckingUpdates = uiState.isCheckingUpdates,
-                updateCheckResultMessage = uiState.updateCheckResultMessage,
-                availableRelease = uiState.availableRelease,
-                latestGitHubRelease = uiState.latestGitHubRelease,
-                isDownloadingUpdate = uiState.isDownloadingUpdate,
-                updateDownloadProgress = uiState.updateDownloadProgress,
-                updateDownloadStage = uiState.updateDownloadStage,
-                downloadedApkPath = uiState.downloadedApkPath,
-                needsInstallPermission = uiState.needsInstallPermission,
-                onToggleAutoUpdate = viewModel::setAutoUpdateEnabled,
-                onSelectChannel = viewModel::setUpdateChannel,
-                onCheckForUpdates = viewModel::checkForUpdates,
-                onDownloadAndInstall = { viewModel.downloadAndInstallUpdate() },
-                onForceDownloadRelease = { rel -> viewModel.downloadAndInstallUpdate(rel) },
-                onRetryInstallApk = viewModel::retryInstallDownloadedApk,
-                onOpenUnknownSourcesSettings = viewModel::openUnknownSourcesSettings,
-                onBack = { viewModel.openAutoUpdate(false) }
-            )
-        }
-
-        // Full-Screen Audio Tag Editor Overlay
-        AnimatedVisibility(
-            visible = uiState.tagEditorTrack != null && !uiState.isInPipMode,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it })
-        ) {
-            uiState.tagEditorTrack?.let { editTrack ->
-                TagEditorScreen(
-                    track = editTrack,
-                    initialMetadata = uiState.tagEditorInitialMetadata,
-                    onSaveCompleted = { tags, artUri, writtenToFile ->
-                        viewModel.onTagEditorSaved(editTrack, tags, artUri, writtenToFile)
-                    },
-                    onShowMessage = viewModel::showStatus,
-                    onBack = viewModel::dismissTagEditor
+            // Full-Screen Dedicated Video Player or Music Now Playing Overlay
+            AnimatedVisibility(
+                visible = (uiState.isPlayerExpanded || uiState.isInPipMode) && hasActiveTrack,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it }),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                ExpandedPlayerOverlayHost(
+                    viewModel = viewModel,
+                    tracks = tracks,
+                    isVideo = isCurrentTrackVideo,
+                    isFullScreenVideo = uiState.isFullScreenVideo,
+                    isInPipMode = uiState.isInPipMode,
+                    settings = settings,
+                    onSwitchToExploreTab = { currentTab = EchoTab.EXPLORE },
+                    onEnterPipMode = onEnterPipMode
                 )
             }
-        }
 
-        // Bottom Sheets & Dialogs
-        uiState.downloadSheetUrl?.let { initialUrl ->
-            MediaDownloaderSheet(
-                initialUrl = initialUrl,
-                defaultMode = settings.sealDownloadMode,
-                defaultPreset = settings.defaultDownloadPreset,
-                defaultPreferredVideoFormat = settings.sealPreferredVideoFormat,
-                defaultPreferredCodec = settings.preferredDownloadCodec,
-                defaultVideoContainer = settings.sealVideoContainer,
-                defaultVideoQualityLimit = settings.sealVideoQualityLimit,
-                defaultAudioFormat = settings.sealAudioFormat,
-                defaultAudioQuality = settings.sealAudioQuality,
-                defaultMp3Bitrate = settings.mp3Bitrate,
-                defaultConvertAudio = settings.convertSealAudio,
-                defaultEmbedSubtitles = settings.embedSubtitles,
-                defaultSaveThumbnail = settings.saveDownloadThumbnail,
-                onSaveConfigurePrefs = viewModel::saveSealConfigurePrefs,
-                onDismiss = viewModel::dismissDownloadSheet,
-                onStartDownload = viewModel::startDownload
-            )
-        }
-
-        if (uiState.showPhotoConverterSheet) {
-            PhotoConverterSheet(
-                defaultFormat = settings.defaultPhotoFormat,
-                defaultQuality = settings.defaultPhotoQuality,
-                defaultScalePercent = settings.defaultPhotoScalePercent,
-                defaultSkipSmall = settings.skipSmallCompressionSavings,
-                onDismiss = viewModel::dismissConverterSheets,
-                onStartConvert = viewModel::startPhotoBatchConvert
-            )
-        }
-
-        if (uiState.showVideoConverterSheet) {
-            VideoCompressorSheet(
-                preselectedUri = uiState.preselectedConverterUri,
-                preselectedTitle = uiState.preselectedConverterTitle,
-                inspectedMetrics = uiState.inspectedVideoMetrics,
-                defaultPreset = settings.defaultVideoPreset,
-                defaultCodec = settings.defaultVideoCodec,
-                defaultContainer = settings.defaultVideoContainer,
-                defaultBitrateMbps = settings.defaultVideoBitrateMbps,
-                defaultStripAudio = settings.stripVideoAudioByDefault,
-                defaultSkipSmall = settings.skipSmallCompressionSavings,
-                onInspectVideo = viewModel::inspectVideoForSheet,
-                onDismiss = viewModel::dismissConverterSheets,
-                onStartCompress = viewModel::startVideoCompress
-            )
-        }
-
-        if (uiState.showAudioExtractorSheet) {
-            AudioExtractorSheet(
-                preselectedUri = uiState.preselectedConverterUri,
-                preselectedTitle = uiState.preselectedConverterTitle,
-                defaultMp3Bitrate = settings.mp3Bitrate,
-                onDismiss = viewModel::dismissConverterSheets,
-                onStartExtract = viewModel::startAudioExtract
-            )
-        }
-
-        if (uiState.showDeviceInfoDialog) {
-            CodecDiagnosticSheet(
-                onDismiss = { viewModel.openDeviceInfo(false) }
-            )
-        }
-
-        if (uiState.showCreatePlaylistDialog) {
-            CreatePlaylistDialog(
-                onDismiss = viewModel::dismissCreatePlaylistDialog,
-                onCreate = { name -> viewModel.createPlaylist(name) }
-            )
-        }
-
-        if (uiState.showPlaylistEditorSheet) {
-            val liveEditingPlaylist = uiState.editingPlaylist?.let { edit ->
-                playlists.find { it.id == edit.id } ?: edit
+            // Full-Screen Folders Overlay
+            AnimatedVisibility(
+                visible = uiState.showFoldersScreen && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                FoldersScreen(
+                    tracks = tracks,
+                    currentTrackId = currentTrackId,
+                    onPlayTrack = viewModel::playTrack,
+                    onPlayNext = viewModel::playNextInQueue,
+                    onToggleLike = viewModel::toggleLike,
+                    onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
+                    onShowSongInfo = viewModel::openSongInfo,
+                    onBack = { viewModel.openFolders(false) }
+                )
             }
-            PlaylistEditorSheet(
-                editingPlaylist = liveEditingPlaylist,
-                allTracks = tracks,
-                onSave = viewModel::savePlaylistEditor,
-                onDelete = viewModel::deletePlaylist,
-                onDismiss = viewModel::dismissPlaylistEditor
-            )
-        }
 
-        uiState.trackForPlaylistDialog?.let { track ->
-            AddToPlaylistDialog(
-                track = track,
-                playlists = playlists,
-                onDismiss = viewModel::dismissPlaylistPicker,
-                onSelectPlaylist = { playlistId -> viewModel.addTrackToPlaylist(playlistId, track) },
-                onCreateNewPlaylist = { name -> viewModel.createPlaylist(name, track.id) }
-            )
-        }
+            // Full-Screen Listening Stats Overlay
+            AnimatedVisibility(
+                visible = uiState.showListeningStatsScreen && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                ListeningStatsScreen(
+                    tracks = tracks,
+                    currentTrackId = currentTrackId,
+                    onPlayTrack = viewModel::playTrack,
+                    onShowSongInfo = viewModel::openSongInfo,
+                    onBack = { viewModel.openListeningStats(false) }
+                )
+            }
 
-        uiState.songInfoTrack?.let { infoTrack ->
-            val liveTrack = tracks.find { it.id == infoTrack.id } ?: infoTrack
-            SongInfoBottomSheet(
-                track = liveTrack,
-                onEditTags = { details -> viewModel.openTagEditor(liveTrack, details) },
-                onDismiss = viewModel::dismissSongInfo
-            )
-        }
+            // Full-Screen Settings Overlay
+            AnimatedVisibility(
+                visible = uiState.showSettingsScreen && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                SettingsScreen(
+                    settings = settings,
+                    trackCount = tracks.size,
+                    playlistCount = playlists.size,
+                    conversionCount = conversionJobs.size,
+                    viewModel = viewModel,
+                    onBack = { viewModel.openSettings(false) }
+                )
+            }
 
-        uiState.activeTopSheet?.let { sheetType ->
-            EchoTopActionSheet(
-                sheetType = sheetType,
-                tracks = tracks,
-                darkTheme = isDarkThemeActive,
-                dynamicColor = settings.dynamicColor,
-                onToggleDarkTheme = { dark ->
-                    viewModel.setThemeMode(if (dark) ThemeModePref.DARK else ThemeModePref.LIGHT)
-                },
-                onToggleDynamicColor = viewModel::setDynamicColor,
-                onRescanMedia = viewModel::rescanMediaStore,
-                onPlayTrack = { track -> viewModel.playTrack(track, tracks) },
-                onOpenFullSettings = { viewModel.openSettings(true) },
-                onDismiss = { viewModel.openTopSheet(null) }
-            )
-        }
+            // Full-Screen 10-Band Equalizer & Audio Effects Overlay
+            AnimatedVisibility(
+                visible = uiState.showEqualizerScreen && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                EqualizerScreen(
+                    state = settings.toEqualizerState(),
+                    onToggleMaster = viewModel::setEqEnabled,
+                    onSelectPreset = viewModel::selectEqPreset,
+                    onChangeBandDb = viewModel::setEqBandDb,
+                    onToggleBassBoost = viewModel::setEqBassBoostEnabled,
+                    onChangeBassBoostStrength = viewModel::setEqBassBoostStrength,
+                    onToggleVirtualizer = viewModel::setEqVirtualizerEnabled,
+                    onChangeVirtualizerStrength = viewModel::setEqVirtualizerStrength,
+                    onResetFlat = viewModel::resetEqualizerFlat,
+                    onBack = { viewModel.openEqualizer(false) }
+                )
+            }
+
+            // Full-Screen About Zero Play Overlay
+            AnimatedVisibility(
+                visible = uiState.showAboutScreen && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                AboutScreen(
+                    onOpenAutoUpdate = { viewModel.openAutoUpdate(true) },
+                    onBack = { viewModel.openAbout(false) }
+                )
+            }
+
+            // Full-Screen Auto Update Overlay
+            AnimatedVisibility(
+                visible = uiState.showAutoUpdateScreen && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                AutoUpdateScreen(
+                    installedVersionLabel = viewModel.getInstalledVersionLabel(),
+                    autoUpdateEnabled = settings.autoUpdateEnabled,
+                    selectedChannel = settings.updateChannel,
+                    updateRepoSlug = settings.updateRepoSlug,
+                    directUpdateFeedUrl = settings.directUpdateFeedUrl,
+                    isCheckingUpdates = uiState.isCheckingUpdates,
+                    updateCheckResultMessage = uiState.updateCheckResultMessage,
+                    availableRelease = uiState.availableRelease,
+                    latestGitHubRelease = uiState.latestGitHubRelease,
+                    isDownloadingUpdate = uiState.isDownloadingUpdate,
+                    updateDownloadProgress = uiState.updateDownloadProgress,
+                    updateDownloadStage = uiState.updateDownloadStage,
+                    downloadedApkPath = uiState.downloadedApkPath,
+                    needsInstallPermission = uiState.needsInstallPermission,
+                    onToggleAutoUpdate = viewModel::setAutoUpdateEnabled,
+                    onSelectChannel = viewModel::setUpdateChannel,
+                    onCheckForUpdates = viewModel::checkForUpdates,
+                    onDownloadAndInstall = { viewModel.downloadAndInstallUpdate() },
+                    onForceDownloadRelease = { rel -> viewModel.downloadAndInstallUpdate(rel) },
+                    onRetryInstallApk = viewModel::retryInstallDownloadedApk,
+                    onOpenUnknownSourcesSettings = viewModel::openUnknownSourcesSettings,
+                    onBack = { viewModel.openAutoUpdate(false) }
+                )
+            }
+
+            // Full-Screen Audio Tag Editor Overlay
+            AnimatedVisibility(
+                visible = uiState.tagEditorTrack != null && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })
+            ) {
+                uiState.tagEditorTrack?.let { editTrack ->
+                    TagEditorScreen(
+                        track = editTrack,
+                        initialMetadata = uiState.tagEditorInitialMetadata,
+                        onSaveCompleted = { tags, artUri, writtenToFile ->
+                            viewModel.onTagEditorSaved(editTrack, tags, artUri, writtenToFile)
+                        },
+                        onShowMessage = viewModel::showStatus,
+                        onBack = viewModel::dismissTagEditor
+                    )
+                }
+            }
+
+            // Bottom Sheets & Dialogs
+            uiState.downloadSheetUrl?.let { initialUrl ->
+                MediaDownloaderSheet(
+                    initialUrl = initialUrl,
+                    defaultMode = settings.sealDownloadMode,
+                    defaultPreset = settings.defaultDownloadPreset,
+                    defaultPreferredVideoFormat = settings.sealPreferredVideoFormat,
+                    defaultPreferredCodec = settings.preferredDownloadCodec,
+                    defaultVideoContainer = settings.sealVideoContainer,
+                    defaultVideoQualityLimit = settings.sealVideoQualityLimit,
+                    defaultAudioFormat = settings.sealAudioFormat,
+                    defaultAudioQuality = settings.sealAudioQuality,
+                    defaultMp3Bitrate = settings.mp3Bitrate,
+                    defaultConvertAudio = settings.convertSealAudio,
+                    defaultEmbedSubtitles = settings.embedSubtitles,
+                    defaultSaveThumbnail = settings.saveDownloadThumbnail,
+                    onSaveConfigurePrefs = viewModel::saveSealConfigurePrefs,
+                    onDismiss = viewModel::dismissDownloadSheet,
+                    onStartDownload = viewModel::startDownload
+                )
+            }
+
+            if (uiState.showPhotoConverterSheet) {
+                PhotoConverterSheet(
+                    defaultFormat = settings.defaultPhotoFormat,
+                    defaultQuality = settings.defaultPhotoQuality,
+                    defaultScalePercent = settings.defaultPhotoScalePercent,
+                    defaultSkipSmall = settings.skipSmallCompressionSavings,
+                    onDismiss = viewModel::dismissConverterSheets,
+                    onStartConvert = viewModel::startPhotoBatchConvert
+                )
+            }
+
+            if (uiState.showVideoConverterSheet) {
+                VideoCompressorSheet(
+                    preselectedUri = uiState.preselectedConverterUri,
+                    preselectedTitle = uiState.preselectedConverterTitle,
+                    inspectedMetrics = uiState.inspectedVideoMetrics,
+                    defaultPreset = settings.defaultVideoPreset,
+                    defaultCodec = settings.defaultVideoCodec,
+                    defaultContainer = settings.defaultVideoContainer,
+                    defaultBitrateMbps = settings.defaultVideoBitrateMbps,
+                    defaultStripAudio = settings.stripVideoAudioByDefault,
+                    defaultSkipSmall = settings.skipSmallCompressionSavings,
+                    onInspectVideo = viewModel::inspectVideoForSheet,
+                    onDismiss = viewModel::dismissConverterSheets,
+                    onStartCompress = viewModel::startVideoCompress
+                )
+            }
+
+            if (uiState.showAudioExtractorSheet) {
+                AudioExtractorSheet(
+                    preselectedUri = uiState.preselectedConverterUri,
+                    preselectedTitle = uiState.preselectedConverterTitle,
+                    defaultMp3Bitrate = settings.mp3Bitrate,
+                    onDismiss = viewModel::dismissConverterSheets,
+                    onStartExtract = viewModel::startAudioExtract
+                )
+            }
+
+            if (uiState.showDeviceInfoDialog) {
+                CodecDiagnosticSheet(
+                    onDismiss = { viewModel.openDeviceInfo(false) }
+                )
+            }
+
+            if (uiState.showCreatePlaylistDialog) {
+                CreatePlaylistDialog(
+                    onDismiss = viewModel::dismissCreatePlaylistDialog,
+                    onCreate = { name -> viewModel.createPlaylist(name) }
+                )
+            }
+
+            if (uiState.showPlaylistEditorSheet) {
+                val liveEditingPlaylist = uiState.editingPlaylist?.let { edit ->
+                    playlists.find { it.id == edit.id } ?: edit
+                }
+                PlaylistEditorSheet(
+                    editingPlaylist = liveEditingPlaylist,
+                    allTracks = tracks,
+                    onSave = viewModel::savePlaylistEditor,
+                    onDelete = viewModel::deletePlaylist,
+                    onDismiss = viewModel::dismissPlaylistEditor
+                )
+            }
+
+            uiState.trackForPlaylistDialog?.let { track ->
+                AddToPlaylistDialog(
+                    track = track,
+                    playlists = playlists,
+                    onDismiss = viewModel::dismissPlaylistPicker,
+                    onSelectPlaylist = { playlistId -> viewModel.addTrackToPlaylist(playlistId, track) },
+                    onCreateNewPlaylist = { name -> viewModel.createPlaylist(name, track.id) }
+                )
+            }
+
+            uiState.songInfoTrack?.let { infoTrack ->
+                val liveTrack = tracks.find { it.id == infoTrack.id } ?: infoTrack
+                SongInfoBottomSheet(
+                    track = liveTrack,
+                    onEditTags = { details -> viewModel.openTagEditor(liveTrack, details) },
+                    onDismiss = viewModel::dismissSongInfo
+                )
+            }
+
+            uiState.activeTopSheet?.let { sheetType ->
+                EchoTopActionSheet(
+                    sheetType = sheetType,
+                    tracks = tracks,
+                    downloads = downloads,
+                    onOpenNewDownload = { viewModel.openDownloadSheet() },
+                    onRetryDownload = { taskId ->
+                        downloads.find { it.id == taskId }?.let { viewModel.retryDownload(it) }
+                    },
+                    onDismissDownload = viewModel::dismissDownload,
+                    onPlayTrack = { track -> viewModel.playTrack(track, tracks) },
+                    onDismiss = { viewModel.openTopSheet(null) }
+                )
+            }
         }
     }
 }
@@ -793,9 +803,16 @@ private fun EchoMiniPlayerBarHost(
     showProgressBar: Boolean
 ) {
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val track = playbackState.currentTrack
+    val palette = rememberArtworkPalette(
+        artworkUri = track?.artworkUriString,
+        artworkResId = track?.artworkResId,
+        fallbackAccent = MaterialTheme.colorScheme.primary
+    )
     EchoMiniPlayerBar(
         playbackState = playbackState,
         showProgressBar = showProgressBar,
+        accentColor = palette.vibrant,
         onExpand = { viewModel.setPlayerExpanded(true) },
         onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
         onSkipNext = { viewModel.playbackController.skipNext() },
@@ -806,15 +823,17 @@ private fun EchoMiniPlayerBarHost(
 @Composable
 private fun ExpandedPlayerOverlayHost(
     viewModel: EchoViewModel,
-    tracks: List<com.example.data.model.MediaTrack>,
+    tracks: List<MediaTrack>,
     isVideo: Boolean,
     isFullScreenVideo: Boolean,
     isInPipMode: Boolean,
-    settings: com.example.data.local.EchoSettings,
-    onSwitchToConvertTab: () -> Unit,
+    settings: EchoSettings,
+    onSwitchToExploreTab: () -> Unit,
     onEnterPipMode: () -> Unit
 ) {
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
+
     if (isVideo) {
         val videoLibrary = remember(tracks) {
             tracks.filter { it.mediaType == MediaType.VIDEO }
@@ -844,6 +863,7 @@ private fun ExpandedPlayerOverlayHost(
     } else {
         NowPlayingScreen(
             playbackState = playbackState,
+            lyricsState = lyricsState,
             isFullBleedMode = settings.fullBleedPlayer,
             playerBlurBackground = settings.playerBlurBackground,
             showQualityBadge = settings.showQualityBadge,
@@ -862,17 +882,24 @@ private fun ExpandedPlayerOverlayHost(
                 )
             },
             onSetSpeed = { viewModel.playbackController.setPlaybackSpeed(it) },
+            onSetPitch = viewModel::setPlaybackPitch,
             onToggleShuffle = { viewModel.playbackController.toggleShuffle() },
             onCycleRepeat = { viewModel.playbackController.cycleRepeatMode() },
-            onConvertOrExtract = {
+            onConvertOrExtract = { track ->
                 viewModel.setPlayerExpanded(false)
-                onSwitchToConvertTab()
-                viewModel.openAudioExtractor()
+                onSwitchToExploreTab()
+                viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
             },
             onAddToPlaylist = viewModel::openPlaylistPickerForTrack,
             onSelectQueueTrack = { track ->
                 viewModel.playTrack(track, playbackState.queue)
             },
+            onMoveQueueItem = viewModel::moveQueueItem,
+            onLoadLyrics = viewModel::loadLyricsForTrack,
+            onSelectLyricsProvider = viewModel::selectLyricsProvider,
+            onSearchLyricsManually = viewModel::searchLyricsManually,
+            onAdjustLyricsOffset = viewModel::adjustLyricsOffset,
+            onResetLyricsOffset = viewModel::resetLyricsOffset,
             onOpenEqualizer = {
                 viewModel.openEqualizer(true)
             },
@@ -885,31 +912,26 @@ private fun ExpandedPlayerOverlayHost(
     }
 }
 
+/**
+ * BitChord translucent liquid-glass 4-tab floating pill navigation bar (Home, Explore, Library, Search).
+ */
 @Composable
 private fun EchoFloatingPillNavBar(
     currentTab: EchoTab,
     onSelectTab: (EchoTab) -> Unit
 ) {
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val dockColor = if (isLight) {
-        MaterialTheme.colorScheme.surfaceContainerLowest
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .widthIn(max = 390.dp)
+            .widthIn(max = 396.dp)
             .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = CircleShape,
-        color = dockColor,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLight) 0.80f else 0.55f)
-        ),
+        color = MaterialTheme.colorScheme.glassSurfaceColor(0.84f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
         tonalElevation = if (isLight) 0.dp else 6.dp,
-        shadowElevation = if (isLight) 10.dp else 12.dp
+        shadowElevation = if (isLight) 12.dp else 14.dp
     ) {
         Row(
             modifier = Modifier
@@ -923,7 +945,7 @@ private fun EchoFloatingPillNavBar(
                 Surface(
                     shape = CircleShape,
                     color = if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (isLight) 0.14f else 0.24f)
                     } else {
                         Color.Transparent
                     },
@@ -937,29 +959,29 @@ private fun EchoFloatingPillNavBar(
                     Column(
                         modifier = Modifier.padding(vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Icon(
                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                             contentDescription = stringResource(tab.labelRes),
                             tint = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
+                                MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             modifier = Modifier.size(21.dp)
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = stringResource(tab.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
+                                MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

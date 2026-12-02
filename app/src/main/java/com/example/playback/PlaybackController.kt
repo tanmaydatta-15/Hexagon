@@ -50,6 +50,7 @@ data class PlaybackUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1.0f,
+    val playbackPitch: Float = 1.0f,
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val isVideoContent: Boolean = false
@@ -307,6 +308,30 @@ class PlaybackController(
         }
     }
 
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val currentQueue = _uiState.value.queue.toMutableList()
+        if (fromIndex !in currentQueue.indices || toIndex !in currentQueue.indices || fromIndex == toIndex) return
+        val item = currentQueue.removeAt(fromIndex)
+        currentQueue.add(toIndex, item)
+
+        val currentTrackId = _uiState.value.currentTrack?.id
+        val newCurrentIndex = currentTrackId?.let { id ->
+            currentQueue.indexOfFirst { it.id == id }
+        }?.takeIf { it >= 0 } ?: _uiState.value.currentIndex
+
+        mediaController?.let { controller ->
+            if (fromIndex in 0 until controller.mediaItemCount && toIndex in 0 until controller.mediaItemCount) {
+                runCatching { controller.moveMediaItem(fromIndex, toIndex) }
+            }
+        }
+        _uiState.update { state ->
+            state.copy(
+                queue = currentQueue,
+                currentIndex = newCurrentIndex
+            )
+        }
+    }
+
     private fun buildMediaItem(track: MediaTrack, artworkBytes: ByteArray?): MediaItem {
         val cleanArtist = sanitizeArtist(track.artist, track.mediaType)
         val metaBuilder = MediaMetadata.Builder()
@@ -530,8 +555,21 @@ class PlaybackController(
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        mediaController?.setPlaybackSpeed(speed)
-        _uiState.update { it.copy(playbackSpeed = speed) }
+        val clamped = speed.coerceIn(0.5f, 2.5f)
+        val pitch = _uiState.value.playbackPitch
+        mediaController?.setPlaybackParameters(
+            androidx.media3.common.PlaybackParameters(clamped, pitch)
+        )
+        _uiState.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    fun setPlaybackPitch(pitch: Float) {
+        val clamped = pitch.coerceIn(0.5f, 2.0f)
+        val speed = _uiState.value.playbackSpeed
+        mediaController?.setPlaybackParameters(
+            androidx.media3.common.PlaybackParameters(speed, clamped)
+        )
+        _uiState.update { it.copy(playbackPitch = clamped) }
     }
 
     fun toggleShuffle() {

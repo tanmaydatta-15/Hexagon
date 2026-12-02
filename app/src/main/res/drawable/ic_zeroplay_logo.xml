@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+
+    <!-- Circular crimson-coral gradient container -->
+    <path android:pathData="M32,1.5 A30.5,30.5 0 1,0 32,62.5 A30.5,30.5 0 1,0 32,1.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="8"
+                android:startY="6"
+                android:endX="58"
+                android:endY="60"
+                android:type="linear">
+                <item android:color="#FFFF4D6D" android:offset="0.0" />
+                <item android:color="#FFFF2D55" android:offset="0.48" />
+                <item android:color="#FFE11D48" android:offset="0.82" />
+                <item android:color="#FF9F1239" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle top-left gloss glow -->
+    <path android:pathData="M32,1.5 A30.5,30.5 0 1,0 32,62.5 A30.5,30.5 0 1,0 32,1.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="20"
+                android:centerY="16"
+                android:gradientRadius="36"
+                android:type="radial">
+                <item android:color="#3DFFFFFF" android:offset="0.0" />
+                <item android:color="#00FFFFFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Specular inner rim -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M32,2.5 A29.5,29.5 0 1,0 32,61.5 A29.5,29.5 0 1,0 32,2.5 Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#38FFFFFF" />
+
+    <!-- Top curved chord arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M18,22 C24.5,18.2 35.5,18.2 46,22"
+        android:strokeWidth="5.4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Middle diagonal sound-wave arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M20.5,35.8 C27,31.4 37,30.6 43.5,26.6"
+        android:strokeWidth="5.0"
+        android:strokeColor="#F7FFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Bottom curved chord arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M18,42.5 C28.5,46.2 39.5,46.2 46,42.5"
+        android:strokeWidth="5.4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+</vector>

@@ -28,9 +28,9 @@ enum class CrossfadePref(val label: String, val seconds: Int) {
 }
 
 enum class LyricsPriorityPref(val label: String) {
-    SYNCED_FIRST("Synced LRC -> Embedded"),
-    EMBEDDED_FIRST("Embedded Tags -> Auto"),
-    AUTO_MATCH("Auto Match")
+    SYNCED_FIRST("LrcLib (Synced) → Genius → Embedded"),
+    EMBEDDED_FIRST("Embedded → LrcLib → Genius"),
+    AUTO_MATCH("Genius → LrcLib → Embedded")
 }
 
 enum class ChartRegionPref(val label: String) {

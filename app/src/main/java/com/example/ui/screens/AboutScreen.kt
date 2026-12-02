@@ -211,20 +211,14 @@ fun AboutScreen(
                                 .padding(horizontal = 20.dp, vertical = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Box(
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_zeroplay_logo),
+                                contentDescription = "Zero Play Logo",
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(88.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_zero_play_logo),
-                                    contentDescription = "Zero Play Logo",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
+                            )
 
                             Spacer(modifier = Modifier.height(14.dp))
 

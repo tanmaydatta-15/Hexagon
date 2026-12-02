@@ -34,9 +34,11 @@ import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Videocam
@@ -51,6 +53,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
@@ -1843,17 +1846,16 @@ fun AddToPlaylistDialog(
 fun EchoTopActionSheet(
     sheetType: EchoTopSheetType,
     tracks: List<MediaTrack>,
-    darkTheme: Boolean,
-    dynamicColor: Boolean,
-    onToggleDarkTheme: (Boolean) -> Unit,
-    onToggleDynamicColor: (Boolean) -> Unit,
-    onRescanMedia: () -> Unit,
+    downloads: List<com.example.data.model.DownloadTaskUi> = emptyList(),
+    onOpenNewDownload: () -> Unit = {},
+    onRetryDownload: (String) -> Unit = {},
+    onDismissDownload: (String) -> Unit = {},
     onPlayTrack: (MediaTrack) -> Unit,
-    onOpenFullSettings: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
@@ -1866,7 +1868,7 @@ fun EchoTopActionSheet(
                 EchoTopSheetType.HISTORY -> {
                     Text("Recently Played", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(10.dp))
-                    val recent = tracks.filter { it.playCount > 0 }.sortedByDescending { it.playCount }.take(6)
+                    val recent = tracks.filter { it.playCount > 0 }.sortedByDescending { it.playCount }.take(8)
                     if (recent.isEmpty()) {
                         Text(
                             text = "No playback history yet. Play a local or downloaded track to see it here.",
@@ -1894,51 +1896,117 @@ fun EchoTopActionSheet(
                         }
                     }
                 }
+                EchoTopSheetType.DOWNLOADS_QUEUE -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Downloads Queue",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                onDismiss()
+                                onOpenNewDownload()
+                            },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("New URL", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    if (downloads.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "No active yt-dlp downloads",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Paste any YouTube, SoundCloud, Instagram, or direct media URL to download or extract audio.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        downloads.take(6).forEachIndexed { idx, task ->
+                            Surface(
+                                shape = groupedCardShape(idx, downloads.take(6).size),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 2.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = task.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val statusDetail = when (task.status) {
+                                                com.example.data.model.JobStatus.COMPLETED -> "Completed"
+                                                com.example.data.model.JobStatus.FAILED -> task.errorMessage ?: "Failed"
+                                                com.example.data.model.JobStatus.RUNNING -> listOfNotNull(task.speedLabel, task.etaLabel).joinToString(" • ").ifBlank { "${(task.progress * 100).toInt()}%" }
+                                                com.example.data.model.JobStatus.QUEUED -> "Queued"
+                                            }
+                                            Text(
+                                                text = "${task.preset.label} • $statusDetail",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (task.status == com.example.data.model.JobStatus.FAILED) {
+                                            IconButton(onClick = { onRetryDownload(task.id) }) {
+                                                Icon(Icons.Rounded.Refresh, contentDescription = "Retry")
+                                            }
+                                        }
+                                        IconButton(onClick = { onDismissDownload(task.id) }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss")
+                                        }
+                                    }
+                                    if (task.status == com.example.data.model.JobStatus.RUNNING ||
+                                        task.status == com.example.data.model.JobStatus.QUEUED
+                                    ) {
+                                        LinearProgressIndicator(
+                                            progress = { task.progress.coerceIn(0f, 1f) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(CircleShape)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 EchoTopSheetType.CODECS,
                 EchoTopSheetType.DOWNLOAD -> {
                     onDismiss()
-                }
-                EchoTopSheetType.PROFILE -> {
-                    Text("Zero Play Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Dark Theme", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = darkTheme, onCheckedChange = onToggleDarkTheme)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Material You Dynamic Color", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(checked = dynamicColor, onCheckedChange = onToggleDynamicColor)
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = {
-                            onRescanMedia()
-                            onDismiss()
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Rescan Device Audio & Video")
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                            onOpenFullSettings()
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Open Full Settings")
-                    }
                 }
             }
         }

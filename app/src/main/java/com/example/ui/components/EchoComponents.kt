@@ -122,45 +122,96 @@ fun safeDrawableResId(
 }
 
 /**
- * Stitch circular coral-terracotta music badge (`#E2725B`) used in the minimal Top App Bar
- * and brand headers across Zero Play.
+ * BitChord-inspired vector circular emblem (`ic_zeroplay_logo`) used across headers,
+ * navigation drawer, settings, and about screens.
  */
 @Composable
 fun ZeroPlayBrandBadge(
-    size: Dp = 34.dp,
+    size: Dp = 36.dp,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val clickableModifier = if (onClick != null) {
-        modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(ZeroPlayBrandCoral, ZeroPlayBrandCoralEnd)
-                )
-            )
-            .clickable(onClick = onClick)
-    } else {
-        modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(ZeroPlayBrandCoral, ZeroPlayBrandCoralEnd)
-                )
-            )
-    }
+    val base = modifier
+        .size(size)
+        .clip(CircleShape)
+    val finalMod = if (onClick != null) base.clickable(onClick = onClick) else base
+    Image(
+        painter = painterResource(id = R.drawable.ic_zeroplay_logo),
+        contentDescription = "Zero Play",
+        contentScale = ContentScale.Crop,
+        modifier = finalMod
+    )
+}
+
+/**
+ * Translucent liquid-glass icon pill with 1.dp hairline border and optional badge count or update dot.
+ */
+@Composable
+fun BitChordGlassIconPill(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    badgeCount: Int = 0,
+    showBadgeDot: Boolean = false,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    modifier: Modifier = Modifier
+) {
+    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
     Box(
-        modifier = clickableModifier,
+        modifier = modifier.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = Icons.Rounded.MusicNote,
-            contentDescription = "Zero Play",
-            tint = Color.White,
-            modifier = Modifier.size(size * 0.56f)
-        )
+        Surface(
+            shape = CircleShape,
+            color = if (isLight) {
+                MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.90f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+            },
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isLight) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
+            ),
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        if (badgeCount > 0) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 2.dp)
+            ) {
+                Text(
+                    text = if (badgeCount > 9) "9+" else badgeCount.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        } else if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
     }
 }
 
@@ -202,21 +253,17 @@ fun EchoTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onMenuClick != null) {
-            IconButton(
+            BitChordGlassIconPill(
+                icon = Icons.Rounded.Menu,
+                contentDescription = "Open navigation menu",
                 onClick = onMenuClick,
                 modifier = Modifier.testTag("topbar_drawer_menu_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Menu,
-                    contentDescription = "Open navigation menu",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            Spacer(modifier = Modifier.width(4.dp))
+            )
+            Spacer(modifier = Modifier.width(8.dp))
         }
         ZeroPlayBrandBadge(
             size = 34.dp,
@@ -226,7 +273,7 @@ fun EchoTopBar(
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),
@@ -234,54 +281,19 @@ fun EchoTopBar(
             overflow = TextOverflow.Ellipsis
         )
         if (showActions) {
-            IconButton(
-                onClick = { onActionClick(EchoTopSheetType.CODECS) },
-                modifier = Modifier.testTag("topbar_codecs_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeveloperBoard,
-                    contentDescription = "Codec Diagnostics",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(
+            BitChordGlassIconPill(
+                icon = Icons.Rounded.Download,
+                contentDescription = stringResource(R.string.action_download),
                 onClick = { onActionClick(EchoTopSheetType.DOWNLOAD) },
                 modifier = Modifier.testTag("topbar_download_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Download,
-                    contentDescription = stringResource(R.string.action_download),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            BitChordGlassIconPill(
+                icon = Icons.Rounded.History,
+                contentDescription = stringResource(R.string.action_history),
                 onClick = { onActionClick(EchoTopSheetType.HISTORY) },
                 modifier = Modifier.testTag("topbar_history_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.History,
-                    contentDescription = stringResource(R.string.action_history),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
-                    .clickable { onActionClick(EchoTopSheetType.PROFILE) }
-                    .padding(6.dp)
-                    .testTag("topbar_profile_btn"),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_cover_aurora_1794995218098),
-                    contentDescription = stringResource(R.string.action_profile),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                )
-            }
+            )
         }
     }
 }
@@ -735,6 +747,7 @@ fun EchoQuickAccessCard(
 fun EchoMiniPlayerBar(
     playbackState: PlaybackUiState,
     showProgressBar: Boolean = true,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     onExpand: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -747,155 +760,177 @@ fun EchoMiniPlayerBar(
     } else 0f
 
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val pillShape = RoundedCornerShape(28.dp)
-    val containerColor = if (isLight) {
-        MaterialTheme.colorScheme.surfaceContainerLowest
+    val pillShape = RoundedCornerShape(24.dp)
+    val baseGlass = if (isLight) {
+        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f)
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f)
     }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 14.dp, vertical = 4.dp)
             .clip(pillShape)
             .clickable(onClick = onExpand)
             .testTag("mini_player_bar"),
         shape = pillShape,
-        color = containerColor,
+        color = baseGlass,
         border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isLight) 0.8f else 0.55f)
+            width = 1.dp,
+            color = if (isLight) {
+                accentColor.copy(alpha = 0.24f)
+            } else {
+                Color.White.copy(alpha = 0.14f)
+            }
         ),
         tonalElevation = if (isLight) 0.dp else 6.dp,
-        shadowElevation = if (isLight) 8.dp else 10.dp
+        shadowElevation = if (isLight) 10.dp else 14.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = if (showProgressBar) 6.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    TrackArtwork(
-                        track = track,
-                        cornerRadius = 14.dp,
-                        decodeSizePx = 144,
-                        modifier = Modifier.size(44.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = if (isLight) 0.12f else 0.22f),
+                            Color.Transparent
+                        )
                     )
-                    if (playbackState.isBuffering && !playbackState.isPlaying) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.Black.copy(alpha = 0.48f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                color = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(11.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val subtitleText = remember(track.id, track.artist, track.mimeType, track.uriString) {
-                        "${cleanArtistLabel(track)} • ${formatTrackQualityBadge(track)}"
-                    }
-                    Text(
-                        text = subtitleText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                // Primary Play / Pause circular button
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .clickable(onClick = onTogglePlayPause)
-                        .testTag("mini_player_play_pause"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.action_play_pause),
-                                tint = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                    }
-                }
-
-                IconButton(
-                    onClick = onSkipNext,
-                    modifier = Modifier.testTag("mini_player_next")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = stringResource(R.string.action_skip_next),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                // Close / Dismiss (X) button to stop playback and remove the mini-player pill
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("mini_player_dismiss")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close player",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-
-            if (showProgressBar) {
-                Box(
+                )
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 18.dp, bottom = 5.dp)
-                        .height(2.5.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                        .padding(
+                            start = 10.dp,
+                            end = 4.dp,
+                            top = 8.dp,
+                            bottom = if (showProgressBar) 6.dp else 8.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        TrackArtwork(
+                            track = track,
+                            cornerRadius = 12.dp,
+                            decodeSizePx = 144,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        if (playbackState.isBuffering && !playbackState.isPlaying) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.Black.copy(alpha = 0.48f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(11.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subtitleText = remember(track.id, track.artist, track.mimeType, track.uriString) {
+                            "${cleanArtistLabel(track)} • ${formatTrackQualityBadge(track)}"
+                        }
+                        Text(
+                            text = subtitleText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    // Primary Play / Pause circular button with dynamic accent fill
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(progress)
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onTogglePlayPause)
+                            .testTag("mini_player_play_pause"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = accentColor,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = stringResource(R.string.action_play_pause),
+                                    tint = if (accentColor.luminance() > 0.52f) Color(0xFF111115) else Color.White,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onSkipNext,
+                        modifier = Modifier.testTag("mini_player_next")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = stringResource(R.string.action_skip_next),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    // Close / Dismiss (X) button to stop playback and remove the mini-player pill
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("mini_player_dismiss")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close player",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+
+                if (showProgressBar) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 5.dp)
                             .height(2.5.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .background(accentColor)
+                        )
+                    }
                 }
             }
         }

@@ -1,8 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_zero_play_logo"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle inner specular circular rim inside safe zone -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,23 A31,31 0 1,0 54,85 A31,31 0 1,0 54,23 Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#28FFFFFF" />
+
+    <!-- Soft drop depth for the 3 organic sound-chord / abstract Z arcs -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,39.5 C43,34.5 58,34.5 74,39.5"
+        android:strokeWidth="7.4"
+        android:strokeColor="#24000000"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37,60.5 C46,54.5 62,53.5 71,47.5"
+        android:strokeWidth="7.0"
+        android:strokeColor="#24000000"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,70.5 C50,75.5 65,75.5 74,70.5"
+        android:strokeWidth="7.4"
+        android:strokeColor="#24000000"
+        android:strokeLineCap="round" />
+
+    <!-- Top bold curved chord arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,38 C43,33 58,33 74,38"
+        android:strokeWidth="7.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Middle diagonal sound-wave arc subtly tracing a 'Z' chord spine -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37,59 C46,53 62,52 71,46"
+        android:strokeWidth="6.8"
+        android:strokeColor="#F7FFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Bottom bold curved chord arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,69 C50,74 65,74 74,69"
+        android:strokeWidth="7.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+</vector>

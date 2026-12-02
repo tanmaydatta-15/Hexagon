@@ -166,7 +166,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Profile Summary Card
+            // Zero Play Local Engine Summary Card
             item {
                 Surface(
                     modifier = Modifier
@@ -181,18 +181,14 @@ fun SettingsScreen(
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.size(54.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_zero_play_logo),
-                                contentDescription = "Zero Play Logo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_zeroplay_logo),
+                            contentDescription = "Zero Play Logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                        )
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

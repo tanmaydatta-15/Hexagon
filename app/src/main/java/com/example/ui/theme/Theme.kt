@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -10,15 +11,16 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 private val EchoShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
+    extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 private val EchoDarkColorScheme = darkColorScheme(
@@ -63,10 +65,10 @@ private val EchoAmoledColorScheme = EchoDarkColorScheme.copy(
     surface = Color.Black,
     surfaceDim = Color.Black,
     surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF140D0B),
-    surfaceContainer = Color(0xFF1C1310),
-    surfaceContainerHigh = Color(0xFF261B17),
-    surfaceContainerHighest = Color(0xFF322420)
+    surfaceContainerLow = Color(0xFF0C0C10),
+    surfaceContainer = Color(0xFF131318),
+    surfaceContainerHigh = Color(0xFF1B1B22),
+    surfaceContainerHighest = Color(0xFF24242E)
 )
 
 private val EchoLightColorScheme = lightColorScheme(
@@ -106,6 +108,26 @@ private val EchoLightColorScheme = lightColorScheme(
     inversePrimary = EchoLightInversePrimary
 )
 
+/**
+ * Liquid-glass translucent surface fill adapting to Light, Dark, and Pure Black AMOLED themes.
+ */
+fun ColorScheme.glassSurfaceColor(alpha: Float = 0.78f): Color {
+    val isLight = background.luminance() > 0.5f
+    return if (isLight) {
+        surfaceContainerLowest.copy(alpha = (alpha + 0.14f).coerceAtMost(0.95f))
+    } else {
+        surfaceContainerHigh.copy(alpha = alpha)
+    }
+}
+
+/**
+ * Subtle 1.dp specular hairline border for BitChord floating glass components.
+ */
+fun ColorScheme.glassBorderColor(): Color {
+    val isLight = background.luminance() > 0.5f
+    return if (isLight) BitChordGlassBorderLight else BitChordGlassBorderDark
+}
+
 @Composable
 fun EchoMusicTheme(
     darkTheme: Boolean = false,
@@ -118,7 +140,11 @@ fun EchoMusicTheme(
             val context = LocalContext.current
             val base = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             if (darkTheme && pureBlackAmoled) {
-                base.copy(background = Color.Black, surface = Color.Black)
+                base.copy(
+                    background = Color.Black,
+                    surface = Color.Black,
+                    surfaceContainerLowest = Color.Black
+                )
             } else {
                 base
             }

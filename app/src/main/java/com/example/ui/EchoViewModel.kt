@@ -50,6 +50,9 @@ import com.example.data.repository.EchoRepository
 import com.example.data.repository.MediaCatalogSeed
 import com.example.downloader.MediaDownloadManager
 import com.example.metadata.EditableAudioTags
+import com.example.metadata.LyricsProvider
+import com.example.metadata.LyricsRepository
+import com.example.metadata.LyricsUiState
 import com.example.metadata.SongDetailedMetadata
 import com.example.playback.EqualizerPreset
 import com.example.playback.EqualizerSpec
@@ -61,6 +64,7 @@ import com.example.updater.AppUpdateManager
 import com.example.updater.UpdateCheckOutcome
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -78,7 +82,7 @@ enum class EchoTopSheetType {
     CODECS,
     DOWNLOAD,
     HISTORY,
-    PROFILE
+    DOWNLOADS_QUEUE
 }
 
 @Immutable
@@ -140,6 +144,8 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     private val downloadManager = MediaDownloadManager(application, repository)
     private val converterEngine = MediaConverterEngine(application, repository)
     private val updateManager = AppUpdateManager(application)
+    private val lyricsRepository = LyricsRepository(application)
+    private var lyricsJob: Job? = null
 
     val playbackController = PlaybackController(application) { trackId ->
         viewModelScope.launch { repository.recordPlay(trackId) }
@@ -147,6 +153,9 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(EchoAppUiState())
     val uiState: StateFlow<EchoAppUiState> = _uiState.asStateFlow()
+
+    private val _lyricsState = MutableStateFlow(LyricsUiState())
+    val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
 
     val allTracks: StateFlow<List<MediaTrack>> = repository.allTracks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -1398,9 +1407,159 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun loadLyricsForTrack(track: MediaTrack) {
+        if (_lyricsState.value.trackId == track.id && _lyricsState.value.results.isNotEmpty()) {
+            return
+        }
+        lyricsJob?.cancel()
+        val ordered = lyricsRepository.orderedProviders(settings.value.lyricsPriority)
+        val initialProvider = ordered.first()
+        _lyricsState.value = LyricsUiState(
+            trackId = track.id,
+            activeProvider = initialProvider,
+            isLoading = true,
+            customQueryTitle = track.title,
+            customQueryArtist = track.artist.takeUnless { it.equals("<unknown>", true) }.orEmpty()
+        )
+        lyricsJob = viewModelScope.launch {
+            var foundAny = false
+            for (provider in ordered) {
+                val res = lyricsRepository.fetchFromProvider(track, provider)
+                if (res != null && res.hasLyrics) {
+                    _lyricsState.update { state ->
+                        if (state.trackId != track.id) state
+                        else state.copy(
+                            activeProvider = if (!foundAny) provider else state.activeProvider,
+                            results = state.results + (provider to res),
+                            isLoading = false,
+                            errorMessage = null
+                        )
+                    }
+                    foundAny = true
+                }
+            }
+            if (!foundAny) {
+                _lyricsState.update { state ->
+                    if (state.trackId != track.id) state
+                    else state.copy(
+                        isLoading = false,
+                        errorMessage = "No lyrics found on LrcLib, Genius, or embedded tags. Try manual search."
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectLyricsProvider(provider: LyricsProvider, track: MediaTrack) {
+        val current = _lyricsState.value
+        val cached = current.results[provider]
+        if (current.trackId == track.id && cached != null) {
+            _lyricsState.update { it.copy(activeProvider = provider, isLoading = false, errorMessage = null) }
+            return
+        }
+        lyricsJob?.cancel()
+        _lyricsState.update {
+            it.copy(
+                trackId = track.id,
+                activeProvider = provider,
+                isLoading = true,
+                errorMessage = null
+            )
+        }
+        lyricsJob = viewModelScope.launch {
+            val res = lyricsRepository.fetchFromProvider(
+                track = track,
+                provider = provider,
+                titleOverride = _lyricsState.value.customQueryTitle.takeIf { it.isNotBlank() },
+                artistOverride = _lyricsState.value.customQueryArtist.takeIf { it.isNotBlank() }
+            )
+            _lyricsState.update { state ->
+                if (state.trackId != track.id) state
+                else if (res != null && res.hasLyrics) {
+                    state.copy(
+                        activeProvider = provider,
+                        results = state.results + (provider to res),
+                        isLoading = false,
+                        errorMessage = null
+                    )
+                } else {
+                    state.copy(
+                        activeProvider = provider,
+                        isLoading = false,
+                        errorMessage = "No ${provider.label} lyrics matched \"${track.title}\"."
+                    )
+                }
+            }
+        }
+    }
+
+    fun searchLyricsManually(
+        track: MediaTrack,
+        title: String,
+        artist: String,
+        provider: LyricsProvider = _lyricsState.value.activeProvider
+    ) {
+        val cleanTitle = title.trim()
+        val cleanArtist = artist.trim()
+        if (cleanTitle.isEmpty()) return
+        lyricsJob?.cancel()
+        _lyricsState.update {
+            it.copy(
+                trackId = track.id,
+                activeProvider = provider,
+                isLoading = true,
+                customQueryTitle = cleanTitle,
+                customQueryArtist = cleanArtist,
+                errorMessage = null
+            )
+        }
+        lyricsJob = viewModelScope.launch {
+            val res = lyricsRepository.fetchFromProvider(
+                track = track,
+                provider = provider,
+                titleOverride = cleanTitle,
+                artistOverride = cleanArtist,
+                bypassCache = true
+            )
+            _lyricsState.update { state ->
+                if (state.trackId != track.id) state
+                else if (res != null && res.hasLyrics) {
+                    state.copy(
+                        activeProvider = provider,
+                        results = state.results + (provider to res),
+                        isLoading = false,
+                        errorMessage = null
+                    )
+                } else {
+                    state.copy(
+                        isLoading = false,
+                        errorMessage = "No ${provider.label} match for \"$cleanTitle\"."
+                    )
+                }
+            }
+        }
+    }
+
+    fun adjustLyricsOffset(deltaMs: Long) {
+        _lyricsState.update { state ->
+            state.copy(syncOffsetMs = (state.syncOffsetMs + deltaMs).coerceIn(-3000L, 3000L))
+        }
+    }
+
+    fun resetLyricsOffset() {
+        _lyricsState.update { it.copy(syncOffsetMs = 0L) }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        playbackController.moveQueueItem(fromIndex, toIndex)
+    }
+
+    fun setPlaybackPitch(pitch: Float) {
+        playbackController.setPlaybackPitch(pitch)
+    }
+
     fun openTopSheet(type: EchoTopSheetType?) {
         when (type) {
-            EchoTopSheetType.PROFILE -> _uiState.update { it.copy(showSettingsScreen = true, activeTopSheet = null) }
             EchoTopSheetType.CODECS -> _uiState.update { it.copy(showDeviceInfoDialog = true, activeTopSheet = null) }
             EchoTopSheetType.DOWNLOAD -> _uiState.update { it.copy(downloadSheetUrl = "", activeTopSheet = null) }
             else -> _uiState.update { it.copy(activeTopSheet = type) }
