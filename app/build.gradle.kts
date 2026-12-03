@@ -9,15 +9,15 @@ plugins {
 }
 
 android {
-  namespace = "com.tanmaydatta.hexagon"
+  namespace = "com.tanmaydatta.onecraft"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.tanmaydatta.hexagon"
+    applicationId = "com.tanmaydatta.onecraft"
     minSdk = 24
     targetSdk = 36
-    versionCode = 22
-    versionName = "2.1.1.22"
+    versionCode = 23
+    versionName = "3.0.0"
     buildConfigField("long", "BUILD_TIMESTAMP_MS", "${System.currentTimeMillis()}L")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -31,7 +31,7 @@ android {
     abi {
       isEnable = true
       reset()
-      include("arm64-v8a")
+      include("arm64-v8a", "armeabi-v7a")
       isUniversalApk = false
     }
   }
@@ -96,6 +96,16 @@ android {
         "**/libavdevice.so"
       )
     }
+    resources {
+      excludes += listOf(
+        "META-INF/AL2.0",
+        "META-INF/LGPL2.1",
+        "META-INF/DEPENDENCIES",
+        "META-INF/NOTICE*",
+        "META-INF/LICENSE*",
+        "DebugProbesKt.bin"
+      )
+    }
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -116,7 +126,27 @@ tasks.register<Delete>("cleanStaleRootApk") {
   delete(rootProject.layout.projectDirectory.file("app-debug.apk"))
 }
 
+// Conditional Rust native core build (gracefully skipped when cargo-ndk is unavailable locally)
+val buildRustCore = tasks.register<Exec>("buildRustCore") {
+  workingDir = rootProject.file("crates/onecraft-core")
+  val hasCargo = System.getenv("PATH")
+    ?.split(File.pathSeparator)
+    ?.any { File(it, "cargo").canExecute() || File(it, "cargo.exe").canExecute() } == true
+  onlyIf {
+    hasCargo && workingDir.resolve("Cargo.toml").exists() &&
+      System.getenv("ONECRAFT_BUILD_RUST") == "1"
+  }
+  commandLine(
+    "cargo", "ndk",
+    "-t", "arm64-v8a",
+    "-t", "armeabi-v7a",
+    "-o", project.file("src/main/jniLibs").absolutePath,
+    "build", "--release"
+  )
+}
+
 afterEvaluate {
+  tasks.findByName("preBuild")?.dependsOn(buildRustCore)
   tasks.findByName("assembleDebug")?.finalizedBy("cleanStaleRootApk")
 }
 
@@ -129,12 +159,13 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
+  implementation(libs.androidx.biometric)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
-  // Unused — Hexagon uses state-driven navigation with BackHandler
+  // Unused — OneCraft uses state-driven navigation with BackHandler
   // implementation(libs.androidx.navigation.compose)
   implementation(libs.androidx.palette.ktx)
   implementation(libs.androidx.room.ktx)

@@ -1,6 +1,6 @@
 {
-  "name": "Hexagon",
-  "description": "Hexagon offline & hybrid media suite, next-gen studio converter, hardware codec radar, and synced lyrics player by Tanmay Datta.",
+  "name": "OneCraft",
+  "description": "OneCraft offline & hybrid media suite, next-gen studio converter, hardware codec radar, and synced lyrics player by Tanmay Datta.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

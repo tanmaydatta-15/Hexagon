@@ -1,4 +1,4 @@
-# Hexagon ProGuard / R8 Keep Rules
+# OneCraft ProGuard / R8 Keep Rules
 
 # Keep native JNI entry points across all bundled engines
 -keepclassmembers class * {
@@ -40,11 +40,11 @@
 # Room Database & Entities
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
--keep class com.tanmaydatta.hexagon.data.local.** { *; }
+-keep class com.tanmaydatta.onecraft.data.local.** { *; }
 
 # AndroidX DataStore Preferences & WorkManager
 -keep class androidx.datastore.preferences.** { *; }
--keep class com.tanmaydatta.hexagon.downloader.MediaDownloadWorker { *; }
+-keep class com.tanmaydatta.onecraft.downloader.MediaDownloadWorker { *; }
 
 # AndroidX Palette & Coil image loading
 -keep class androidx.palette.graphics.** { *; }

@@ -24,6 +24,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Hexagon"
+rootProject.name = "OneCraft"
 
 include(":app")

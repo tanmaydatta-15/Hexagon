@@ -1,0 +1,444 @@
+package com.tanmaydatta.onecraft.data.local
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.tanmaydatta.onecraft.converter.PhotoTargetFormat
+import com.tanmaydatta.onecraft.converter.VideoCodecOption
+import com.tanmaydatta.onecraft.converter.VideoCompressionPreset
+import com.tanmaydatta.onecraft.data.model.DownloadFormatPreset
+import com.tanmaydatta.onecraft.data.model.Mp3BitrateOption
+import com.tanmaydatta.onecraft.data.model.VideoContainerOption
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.oneCraftDataStore by preferencesDataStore(name = "onecraft_preferences")
+
+class PreferencesManager(private val context: Context) {
+    companion object {
+        const val DEFAULT_UPDATE_REPO_SLUG = "tanmaydatta-15/OneCraft"
+        const val DEFAULT_GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft"
+        private val LEGACY_DEFAULT_REPO_SLUGS = setOf(
+            "nilimadas567345-sudo/Zero-play-",
+            "https://github.com/nilimadas567345-sudo/Zero-play-",
+            "http://github.com/nilimadas567345-sudo/Zero-play-",
+            "tanmaydatta-15/Zero-play-",
+            "tanmaydatta-15/Zero-play",
+            "https://github.com/tanmaydatta-15/Zero-play-",
+            "https://github.com/tanmaydatta-15/Zero-play",
+            "http://github.com/tanmaydatta-15/Zero-play-",
+            "http://github.com/tanmaydatta-15/Zero-play"
+        )
+    }
+
+    private object Keys {
+        // Appearance
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val PURE_BLACK_AMOLED = booleanPreferencesKey("pure_black_amoled")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val SHOW_MINI_PROGRESS = booleanPreferencesKey("show_mini_progress")
+        val FULL_BLEED_PLAYER = booleanPreferencesKey("full_bleed_player")
+        val PLAYER_BLUR_BG = booleanPreferencesKey("player_blur_bg")
+        val REDUCE_DYNAMIC_BLUR = booleanPreferencesKey("reduce_dynamic_blur")
+        val REDUCE_ANIMATION = booleanPreferencesKey("reduce_animation")
+        val DISABLE_BLEND_EFFECTS = booleanPreferencesKey("disable_blend_effects")
+        val LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
+        val GLASS_MODE = stringPreferencesKey("glass_mode")
+        val SPRING_MOTION = stringPreferencesKey("spring_motion")
+        val ADAPTIVE_GLASS_LUMINANCE = booleanPreferencesKey("adaptive_glass_luminance")
+        val GLASS_HAPTICS_ENABLED = booleanPreferencesKey("glass_haptics_enabled")
+        val SHOW_TOTAL_DURATION = booleanPreferencesKey("show_total_duration")
+        val BLUR_UNFOCUSED_LYRICS = booleanPreferencesKey("blur_unfocused_lyrics")
+        val HIGH_PERFORMANCE_MODE = booleanPreferencesKey("high_performance_mode")
+        val SHOW_QUALITY_BADGE = booleanPreferencesKey("show_quality_badge")
+        val SHOW_SONG_DNA_BADGE = booleanPreferencesKey("show_song_dna_badge")
+
+        // Playback, Audio & Lyrics
+        val AUDIO_QUALITY = stringPreferencesKey("audio_quality")
+        val OUTPUT_PRECISION_32BIT = booleanPreferencesKey("output_precision_32bit")
+        val DEFAULT_SPEED = floatPreferencesKey("default_speed")
+        val CROSSFADE = stringPreferencesKey("crossfade")
+        val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
+        val FADE_OUT_BEFORE_PAUSING = booleanPreferencesKey("fade_out_before_pausing")
+        val NORMALIZE_VOLUME = booleanPreferencesKey("normalize_volume")
+        val GAPLESS_FLOW = booleanPreferencesKey("gapless_flow")
+        val PAUSE_HEADSET_DISCONNECT = booleanPreferencesKey("pause_headset_disconnect")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val WORD_BY_WORD_LYRICS = booleanPreferencesKey("word_by_word_lyrics")
+        val LYRICS_PRIORITY = stringPreferencesKey("lyrics_priority")
+        val CHART_REGION = stringPreferencesKey("chart_region")
+        val EXCLUDE_EXPLICIT = booleanPreferencesKey("exclude_explicit")
+        val AUTO_PIP_VIDEO = booleanPreferencesKey("auto_pip_video")
+        val PERSISTENT_QUEUE = booleanPreferencesKey("persistent_queue")
+        val AUTO_PLAY_SIMILAR = booleanPreferencesKey("auto_play_similar")
+        val FILTER_NON_MUSIC_AUDIO = booleanPreferencesKey("filter_non_music_audio")
+
+        // Media Downloader
+        val DL_DOWNLOAD_MODE = stringPreferencesKey("dl_download_mode")
+        val DEFAULT_DOWNLOAD_PRESET = stringPreferencesKey("default_download_preset")
+        val DL_VIDEO_CONTAINER = stringPreferencesKey("dl_video_container")
+        val DL_VIDEO_RES = stringPreferencesKey("dl_video_res")
+        val DL_AUDIO_FORMAT = stringPreferencesKey("dl_audio_format")
+        val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
+        val CONCURRENT_DOWNLOADS = intPreferencesKey("concurrent_downloads")
+        val EMBED_DOWNLOAD_METADATA = booleanPreferencesKey("embed_download_metadata")
+        val EMBED_SUBTITLES = booleanPreferencesKey("embed_subtitles")
+        val SPLIT_SUBFOLDERS = booleanPreferencesKey("split_subfolders")
+        val RESTRICT_FILENAMES = booleanPreferencesKey("restrict_filenames")
+        val FILENAME_TEMPLATE = stringPreferencesKey("filename_template")
+        val USE_COOKIES_AUTH = booleanPreferencesKey("use_cookies_auth")
+        val DL_USER_AGENT = stringPreferencesKey("dl_user_agent")
+        val AUTO_IMPORT_DOWNLOADS = booleanPreferencesKey("auto_import_downloads")
+
+        // Video Lab
+        val DEFAULT_VIDEO_PRESET = stringPreferencesKey("default_video_preset")
+        val DEFAULT_VIDEO_CODEC = stringPreferencesKey("default_video_codec")
+        val DEFAULT_VIDEO_BITRATE = floatPreferencesKey("default_video_bitrate")
+        val STRIP_VIDEO_AUDIO = booleanPreferencesKey("strip_video_audio")
+        val HW_ENCODER_PRIORITY = booleanPreferencesKey("hw_encoder_priority")
+        val KEEP_ORIGINAL_VIDEO = booleanPreferencesKey("keep_original_video")
+
+        // Photo Studio
+        val DEFAULT_PHOTO_FORMAT = stringPreferencesKey("default_photo_format")
+        val DEFAULT_PHOTO_QUALITY = intPreferencesKey("default_photo_quality")
+        val DEFAULT_PHOTO_SCALE = intPreferencesKey("default_photo_scale")
+        val STRIP_PHOTO_EXIF = booleanPreferencesKey("strip_photo_exif")
+        val PHOTO_PREFIX = stringPreferencesKey("photo_prefix")
+        val KEEP_ORIGINAL_PHOTO = booleanPreferencesKey("keep_original_photo")
+
+        // Storage & Library
+        val SKIP_SMALL_SAVINGS = booleanPreferencesKey("skip_small_savings")
+        val AUTO_SCAN_LAUNCH = booleanPreferencesKey("auto_scan_launch")
+        val AUTO_DOWNLOAD_ARTIST_IMAGES = booleanPreferencesKey("auto_download_artist_images")
+        val CACHE_LIMIT = stringPreferencesKey("cache_limit")
+        val EXCLUDED_FOLDERS = stringSetPreferencesKey("excluded_folders")
+        val FOLDER_WHITELIST_MODE = booleanPreferencesKey("folder_whitelist_mode")
+        val PINNED_STUDIO_TOOLS = stringPreferencesKey("pinned_studio_tools")
+
+        // 10-Band Equalizer & Audio Effects
+        val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        val EQ_PRESET = stringPreferencesKey("eq_preset")
+        val EQ_BAND_LEVELS = stringPreferencesKey("eq_band_levels")
+        val EQ_BASS_ENABLED = booleanPreferencesKey("eq_bass_enabled")
+        val EQ_BASS_STRENGTH = intPreferencesKey("eq_bass_strength")
+        val EQ_VIRT_ENABLED = booleanPreferencesKey("eq_virt_enabled")
+        val EQ_VIRT_STRENGTH = intPreferencesKey("eq_virt_strength")
+        val EQ_BALANCE = floatPreferencesKey("eq_balance")
+
+        // Auto Update & Download Sheet Prefs
+        val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
+        val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
+        val UPDATE_REPO_SLUG = stringPreferencesKey("update_repo_slug")
+        val DIRECT_UPDATE_FEED_URL = stringPreferencesKey("direct_update_feed_url")
+        val DL_PREFERRED_VIDEO_FORMAT = stringPreferencesKey("dl_preferred_video_format")
+        val DL_VIDEO_QUALITY_LIMIT = stringPreferencesKey("dl_video_quality_limit")
+        val DL_AUDIO_QUALITY = stringPreferencesKey("dl_audio_quality")
+        val SAVE_DOWNLOAD_THUMBNAIL = booleanPreferencesKey("save_download_thumbnail")
+        val CONVERT_DL_AUDIO = booleanPreferencesKey("convert_dl_audio")
+        val PREFERRED_DOWNLOAD_CODEC = stringPreferencesKey("preferred_download_codec")
+        val MP3_BITRATE = stringPreferencesKey("mp3_bitrate")
+        val DEFAULT_VIDEO_CONTAINER = stringPreferencesKey("default_video_container")
+
+        // Seal yt-dlp Auto-Updater & Pro Downloads
+        val YTDLP_CHANNEL = stringPreferencesKey("ytdlp_channel")
+        val YTDLP_AUTO_UPDATE = stringPreferencesKey("ytdlp_auto_update")
+        val DL_INCOGNITO_MODE = booleanPreferencesKey("dl_incognito_mode")
+        val DL_ARCHIVE_ENABLED = booleanPreferencesKey("dl_archive_enabled")
+        val DL_CONCURRENT_FRAGMENTS = intPreferencesKey("dl_concurrent_fragments")
+        val DL_RATE_LIMIT_KBPS = intPreferencesKey("dl_rate_limit_kbps")
+        val DL_FORCE_IPV4 = booleanPreferencesKey("dl_force_ipv4")
+        val DL_CUSTOM_CLI_TEMPLATE = stringPreferencesKey("dl_custom_cli_template")
+
+        // Privacy, Security & What's New
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
+        val APP_LOCK_USE_BIOMETRIC = booleanPreferencesKey("app_lock_use_biometric")
+        val LAST_SEEN_WHATS_NEW_VERSION = intPreferencesKey("last_seen_whats_new_version")
+    }
+
+    private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T =
+        raw?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: fallback
+
+    val settings: Flow<OneCraftSettings> = context.oneCraftDataStore.data.map { prefs ->
+        OneCraftSettings(
+            themeMode = parseEnum(prefs[Keys.THEME_MODE], ThemeModePref.LIGHT),
+            pureBlackAmoled = prefs[Keys.PURE_BLACK_AMOLED] ?: true,
+            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+            showMiniProgressBar = prefs[Keys.SHOW_MINI_PROGRESS] ?: true,
+            fullBleedPlayer = prefs[Keys.FULL_BLEED_PLAYER] ?: true,
+            playerBlurBackground = prefs[Keys.PLAYER_BLUR_BG] ?: true,
+            reduceDynamicBlur = prefs[Keys.REDUCE_DYNAMIC_BLUR] ?: false,
+            reduceAnimation = prefs[Keys.REDUCE_ANIMATION] ?: false,
+            disableBlendEffects = prefs[Keys.DISABLE_BLEND_EFFECTS] ?: false,
+            liquidGlass = prefs[Keys.LIQUID_GLASS] ?: true,
+            glassMode = parseEnum(
+                prefs[Keys.GLASS_MODE],
+                if (prefs[Keys.LIQUID_GLASS] == false) GlassModePref.AMOLED_OFF else GlassModePref.FROSTED
+            ),
+            springMotion = parseEnum(prefs[Keys.SPRING_MOTION], SpringMotionPref.BALANCED),
+            adaptiveGlassLuminance = prefs[Keys.ADAPTIVE_GLASS_LUMINANCE] ?: true,
+            glassHapticsEnabled = prefs[Keys.GLASS_HAPTICS_ENABLED] ?: true,
+            showTotalDuration = prefs[Keys.SHOW_TOTAL_DURATION] ?: false,
+            blurUnfocusedLyrics = prefs[Keys.BLUR_UNFOCUSED_LYRICS] ?: true,
+            highPerformanceMode = prefs[Keys.HIGH_PERFORMANCE_MODE] ?: false,
+            showQualityBadge = prefs[Keys.SHOW_QUALITY_BADGE] ?: true,
+            showSongDnaBadge = prefs[Keys.SHOW_SONG_DNA_BADGE] ?: true,
+
+            audioQuality = parseEnum(prefs[Keys.AUDIO_QUALITY], AudioQualityPref.STUDIO),
+            outputPrecision32Bit = prefs[Keys.OUTPUT_PRECISION_32BIT] ?: false,
+            defaultSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
+            crossfade = parseEnum(prefs[Keys.CROSSFADE], CrossfadePref.OFF),
+            skipSilence = prefs[Keys.SKIP_SILENCE] ?: false,
+            fadeOutBeforePausing = prefs[Keys.FADE_OUT_BEFORE_PAUSING] ?: true,
+            normalizeVolume = prefs[Keys.NORMALIZE_VOLUME] ?: true,
+            gaplessFlow = prefs[Keys.GAPLESS_FLOW] ?: true,
+            pauseOnHeadsetDisconnect = prefs[Keys.PAUSE_HEADSET_DISCONNECT] ?: true,
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
+            wordByWordLyrics = prefs[Keys.WORD_BY_WORD_LYRICS] ?: true,
+            lyricsPriority = parseEnum(prefs[Keys.LYRICS_PRIORITY], LyricsPriorityPref.SYNCED_FIRST),
+            chartRegion = parseEnum(prefs[Keys.CHART_REGION], ChartRegionPref.SYSTEM_DEFAULT),
+            excludeExplicit = prefs[Keys.EXCLUDE_EXPLICIT] ?: false,
+            autoPipForVideo = prefs[Keys.AUTO_PIP_VIDEO] ?: true,
+            persistentQueue = prefs[Keys.PERSISTENT_QUEUE] ?: true,
+            autoPlaySimilar = prefs[Keys.AUTO_PLAY_SIMILAR] ?: true,
+            filterNonMusicAudio = prefs[Keys.FILTER_NON_MUSIC_AUDIO] ?: true,
+
+            downloadMode = parseEnum(prefs[Keys.DL_DOWNLOAD_MODE], DownloadModePref.VIDEO),
+            defaultDownloadPreset = parseEnum(prefs[Keys.DEFAULT_DOWNLOAD_PRESET], DownloadFormatPreset.VIDEO_MP4_HIGH),
+            downloadVideoContainer = parseEnum(prefs[Keys.DL_VIDEO_CONTAINER], VideoContainerPref.MP4),
+            preferredDownloadCodec = parseEnum(prefs[Keys.PREFERRED_DOWNLOAD_CODEC], VideoCodecPreference.AUTO),
+            downloadVideoResolution = parseEnum(prefs[Keys.DL_VIDEO_RES], VideoResolutionPref.RES_1080P),
+            downloadAudioFormat = parseEnum(prefs[Keys.DL_AUDIO_FORMAT], AudioFormatPref.NOT_SPECIFIED),
+            preferredVideoFormat = parseEnum(prefs[Keys.DL_PREFERRED_VIDEO_FORMAT], PreferredVideoFormatPref.QUALITY),
+            videoQualityLimit = parseEnum(prefs[Keys.DL_VIDEO_QUALITY_LIMIT], VideoQualityLimitPref.BEST),
+            downloadAudioQuality = parseEnum(prefs[Keys.DL_AUDIO_QUALITY], DownloadAudioQualityPref.UNLIMITED),
+            mp3Bitrate = parseEnum(prefs[Keys.MP3_BITRATE], Mp3BitrateOption.KBPS_320),
+            saveDownloadThumbnail = prefs[Keys.SAVE_DOWNLOAD_THUMBNAIL] ?: true,
+            convertDownloadedAudio = prefs[Keys.CONVERT_DL_AUDIO] ?: false,
+            wifiOnlyDownloads = prefs[Keys.WIFI_ONLY_DOWNLOADS] ?: false,
+            concurrentDownloads = prefs[Keys.CONCURRENT_DOWNLOADS] ?: 2,
+            embedDownloadMetadata = prefs[Keys.EMBED_DOWNLOAD_METADATA] ?: true,
+            embedSubtitles = prefs[Keys.EMBED_SUBTITLES] ?: false,
+            splitSubfolders = prefs[Keys.SPLIT_SUBFOLDERS] ?: true,
+            restrictFilenames = prefs[Keys.RESTRICT_FILENAMES] ?: true,
+            filenameTemplate = parseEnum(prefs[Keys.FILENAME_TEMPLATE], FilenameTemplatePref.TITLE_ARTIST),
+            useCookiesAuth = prefs[Keys.USE_COOKIES_AUTH] ?: false,
+            downloadUserAgent = parseEnum(prefs[Keys.DL_USER_AGENT], UserAgentPref.ANDROID_MOBILE),
+            autoImportDownloads = prefs[Keys.AUTO_IMPORT_DOWNLOADS] ?: true,
+
+            defaultVideoPreset = parseEnum(prefs[Keys.DEFAULT_VIDEO_PRESET], VideoCompressionPreset.BALANCED_720P),
+            defaultVideoCodec = parseEnum(prefs[Keys.DEFAULT_VIDEO_CODEC], VideoCodecOption.AUTO),
+            defaultVideoContainer = parseEnum(prefs[Keys.DEFAULT_VIDEO_CONTAINER], VideoContainerOption.MP4),
+            defaultVideoBitrateMbps = prefs[Keys.DEFAULT_VIDEO_BITRATE] ?: 3.0f,
+            stripVideoAudioByDefault = prefs[Keys.STRIP_VIDEO_AUDIO] ?: false,
+            hardwareEncoderPriority = prefs[Keys.HW_ENCODER_PRIORITY] ?: true,
+            keepOriginalVideo = prefs[Keys.KEEP_ORIGINAL_VIDEO] ?: true,
+
+            defaultPhotoFormat = parseEnum(prefs[Keys.DEFAULT_PHOTO_FORMAT], PhotoTargetFormat.WEBP),
+            defaultPhotoQuality = prefs[Keys.DEFAULT_PHOTO_QUALITY] ?: 80,
+            defaultPhotoScalePercent = prefs[Keys.DEFAULT_PHOTO_SCALE] ?: 100,
+            stripPhotoExif = prefs[Keys.STRIP_PHOTO_EXIF] ?: true,
+            photoOutputPrefix = parseEnum(prefs[Keys.PHOTO_PREFIX], PhotoPrefixPref.ONECRAFT),
+            keepOriginalPhoto = prefs[Keys.KEEP_ORIGINAL_PHOTO] ?: true,
+
+            skipSmallCompressionSavings = prefs[Keys.SKIP_SMALL_SAVINGS] ?: true,
+            autoScanOnLaunch = prefs[Keys.AUTO_SCAN_LAUNCH] ?: true,
+            autoDownloadArtistImages = prefs[Keys.AUTO_DOWNLOAD_ARTIST_IMAGES] ?: true,
+            cacheLimit = parseEnum(prefs[Keys.CACHE_LIMIT], CacheLimitPref.GB_1),
+            excludedFolders = prefs[Keys.EXCLUDED_FOLDERS] ?: emptySet(),
+            folderWhitelistMode = prefs[Keys.FOLDER_WHITELIST_MODE] ?: false,
+            pinnedStudioTools = prefs[Keys.PINNED_STUDIO_TOOLS]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: DEFAULT_PINNED_STUDIO_TOOLS,
+
+            eqEnabled = prefs[Keys.EQ_ENABLED] ?: false,
+            eqPreset = parseEnum(prefs[Keys.EQ_PRESET], com.tanmaydatta.onecraft.playback.EqualizerPreset.FLAT),
+            eqBandLevelsDb = com.tanmaydatta.onecraft.playback.EqualizerSpec.decodeBandLevels(prefs[Keys.EQ_BAND_LEVELS]),
+            eqBassBoostEnabled = prefs[Keys.EQ_BASS_ENABLED] ?: false,
+            eqBassBoostStrength = (prefs[Keys.EQ_BASS_STRENGTH] ?: 0).coerceIn(0, 1000),
+            eqVirtualizerEnabled = prefs[Keys.EQ_VIRT_ENABLED] ?: false,
+            eqVirtualizerStrength = (prefs[Keys.EQ_VIRT_STRENGTH] ?: 0).coerceIn(0, 1000),
+            eqBalance = (prefs[Keys.EQ_BALANCE] ?: 0f).coerceIn(-1f, 1f),
+
+            autoUpdateEnabled = prefs[Keys.AUTO_UPDATE_ENABLED] ?: true,
+            updateChannel = parseEnum(prefs[Keys.UPDATE_CHANNEL], UpdateChannelPref.STABLE),
+            updateRepoSlug = prefs[Keys.UPDATE_REPO_SLUG]
+                ?.trim()
+                ?.takeIf { stored ->
+                    stored.isNotBlank() &&
+                        !stored.contains("zero-play", ignoreCase = true) &&
+                        !stored.contains("zeroplay", ignoreCase = true) &&
+                        LEGACY_DEFAULT_REPO_SLUGS.none { it.equals(stored, ignoreCase = true) }
+                }
+                ?: DEFAULT_UPDATE_REPO_SLUG,
+            directUpdateFeedUrl = prefs[Keys.DIRECT_UPDATE_FEED_URL].orEmpty(),
+
+            ytDlpChannel = parseEnum(prefs[Keys.YTDLP_CHANNEL], YtDlpChannelPref.STABLE),
+            ytDlpAutoUpdateInterval = parseEnum(prefs[Keys.YTDLP_AUTO_UPDATE], YtDlpAutoUpdatePref.EVERY_WEEK),
+            downloadIncognitoMode = prefs[Keys.DL_INCOGNITO_MODE] ?: false,
+            downloadArchiveEnabled = prefs[Keys.DL_ARCHIVE_ENABLED] ?: false,
+            downloadConcurrentFragments = (prefs[Keys.DL_CONCURRENT_FRAGMENTS] ?: 8).coerceIn(1, 16),
+            downloadRateLimitKbps = (prefs[Keys.DL_RATE_LIMIT_KBPS] ?: 0).coerceAtLeast(0),
+            downloadForceIpv4 = prefs[Keys.DL_FORCE_IPV4] ?: false,
+            downloadCustomCliTemplate = prefs[Keys.DL_CUSTOM_CLI_TEMPLATE].orEmpty(),
+
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH].orEmpty(),
+            appLockUseBiometric = prefs[Keys.APP_LOCK_USE_BIOMETRIC] ?: true,
+            lastSeenWhatsNewVersionCode = prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] ?: 0
+        )
+    }
+
+    // Appearance
+    suspend fun setThemeMode(mode: ThemeModePref) = edit { it[Keys.THEME_MODE] = mode.name }
+    suspend fun setPureBlackAmoled(v: Boolean) = edit { it[Keys.PURE_BLACK_AMOLED] = v }
+    suspend fun setDynamicColor(v: Boolean) = edit { it[Keys.DYNAMIC_COLOR] = v }
+    suspend fun setShowMiniProgressBar(v: Boolean) = edit { it[Keys.SHOW_MINI_PROGRESS] = v }
+    suspend fun setFullBleedPlayer(v: Boolean) = edit { it[Keys.FULL_BLEED_PLAYER] = v }
+    suspend fun setPlayerBlurBackground(v: Boolean) = edit { it[Keys.PLAYER_BLUR_BG] = v }
+    suspend fun setReduceDynamicBlur(v: Boolean) = edit { it[Keys.REDUCE_DYNAMIC_BLUR] = v }
+    suspend fun setReduceAnimation(v: Boolean) = edit { it[Keys.REDUCE_ANIMATION] = v }
+    suspend fun setDisableBlendEffects(v: Boolean) = edit { it[Keys.DISABLE_BLEND_EFFECTS] = v }
+    suspend fun setLiquidGlass(v: Boolean) = edit {
+        it[Keys.LIQUID_GLASS] = v
+        if (!v) {
+            it[Keys.GLASS_MODE] = GlassModePref.AMOLED_OFF.name
+        } else if (it[Keys.GLASS_MODE] == GlassModePref.AMOLED_OFF.name) {
+            it[Keys.GLASS_MODE] = GlassModePref.FROSTED.name
+        }
+    }
+    suspend fun setGlassMode(mode: GlassModePref) = edit {
+        it[Keys.GLASS_MODE] = mode.name
+        it[Keys.LIQUID_GLASS] = mode != GlassModePref.AMOLED_OFF
+    }
+    suspend fun setSpringMotion(preset: SpringMotionPref) = edit { it[Keys.SPRING_MOTION] = preset.name }
+    suspend fun setAdaptiveGlassLuminance(v: Boolean) = edit { it[Keys.ADAPTIVE_GLASS_LUMINANCE] = v }
+    suspend fun setGlassHapticsEnabled(v: Boolean) = edit { it[Keys.GLASS_HAPTICS_ENABLED] = v }
+    suspend fun setShowTotalDuration(v: Boolean) = edit { it[Keys.SHOW_TOTAL_DURATION] = v }
+    suspend fun setBlurUnfocusedLyrics(v: Boolean) = edit { it[Keys.BLUR_UNFOCUSED_LYRICS] = v }
+    suspend fun setHighPerformanceMode(v: Boolean) = edit { it[Keys.HIGH_PERFORMANCE_MODE] = v }
+    suspend fun setShowQualityBadge(v: Boolean) = edit { it[Keys.SHOW_QUALITY_BADGE] = v }
+    suspend fun setShowSongDnaBadge(v: Boolean) = edit { it[Keys.SHOW_SONG_DNA_BADGE] = v }
+
+    // Playback, Audio & Lyrics
+    suspend fun setAudioQuality(v: AudioQualityPref) = edit { it[Keys.AUDIO_QUALITY] = v.name }
+    suspend fun setOutputPrecision32Bit(v: Boolean) = edit { it[Keys.OUTPUT_PRECISION_32BIT] = v }
+    suspend fun setDefaultSpeed(v: Float) = edit { it[Keys.DEFAULT_SPEED] = v }
+    suspend fun setCrossfade(v: CrossfadePref) = edit { it[Keys.CROSSFADE] = v.name }
+    suspend fun setSkipSilence(v: Boolean) = edit { it[Keys.SKIP_SILENCE] = v }
+    suspend fun setFadeOutBeforePausing(v: Boolean) = edit { it[Keys.FADE_OUT_BEFORE_PAUSING] = v }
+    suspend fun setNormalizeVolume(v: Boolean) = edit { it[Keys.NORMALIZE_VOLUME] = v }
+    suspend fun setGaplessFlow(v: Boolean) = edit { it[Keys.GAPLESS_FLOW] = v }
+    suspend fun setPauseOnHeadsetDisconnect(v: Boolean) = edit { it[Keys.PAUSE_HEADSET_DISCONNECT] = v }
+    suspend fun setKeepScreenOn(v: Boolean) = edit { it[Keys.KEEP_SCREEN_ON] = v }
+    suspend fun setWordByWordLyrics(v: Boolean) = edit { it[Keys.WORD_BY_WORD_LYRICS] = v }
+    suspend fun setLyricsPriority(v: LyricsPriorityPref) = edit { it[Keys.LYRICS_PRIORITY] = v.name }
+    suspend fun setChartRegion(v: ChartRegionPref) = edit { it[Keys.CHART_REGION] = v.name }
+    suspend fun setExcludeExplicit(v: Boolean) = edit { it[Keys.EXCLUDE_EXPLICIT] = v }
+    suspend fun setAutoPipForVideo(v: Boolean) = edit { it[Keys.AUTO_PIP_VIDEO] = v }
+    suspend fun setPersistentQueue(v: Boolean) = edit { it[Keys.PERSISTENT_QUEUE] = v }
+    suspend fun setAutoPlaySimilar(v: Boolean) = edit { it[Keys.AUTO_PLAY_SIMILAR] = v }
+    suspend fun setFilterNonMusicAudio(v: Boolean) = edit { it[Keys.FILTER_NON_MUSIC_AUDIO] = v }
+    suspend fun setEqBalance(v: Float) = edit { it[Keys.EQ_BALANCE] = v.coerceIn(-1f, 1f) }
+
+    // Seal Downloader
+    suspend fun setDownloadMode(v: DownloadModePref) = edit { it[Keys.DL_DOWNLOAD_MODE] = v.name }
+    suspend fun setDefaultDownloadPreset(v: DownloadFormatPreset) = edit { it[Keys.DEFAULT_DOWNLOAD_PRESET] = v.name }
+    suspend fun setDownloadVideoContainer(v: VideoContainerPref) = edit { it[Keys.DL_VIDEO_CONTAINER] = v.name }
+    suspend fun setDownloadVideoResolution(v: VideoResolutionPref) = edit { it[Keys.DL_VIDEO_RES] = v.name }
+    suspend fun setDownloadAudioFormat(v: AudioFormatPref) = edit { it[Keys.DL_AUDIO_FORMAT] = v.name }
+    suspend fun setWifiOnlyDownloads(v: Boolean) = edit { it[Keys.WIFI_ONLY_DOWNLOADS] = v }
+    suspend fun setConcurrentDownloads(v: Int) = edit { it[Keys.CONCURRENT_DOWNLOADS] = v }
+    suspend fun setEmbedDownloadMetadata(v: Boolean) = edit { it[Keys.EMBED_DOWNLOAD_METADATA] = v }
+    suspend fun setEmbedSubtitles(v: Boolean) = edit { it[Keys.EMBED_SUBTITLES] = v }
+    suspend fun setSplitSubfolders(v: Boolean) = edit { it[Keys.SPLIT_SUBFOLDERS] = v }
+    suspend fun setRestrictFilenames(v: Boolean) = edit { it[Keys.RESTRICT_FILENAMES] = v }
+    suspend fun setFilenameTemplate(v: FilenameTemplatePref) = edit { it[Keys.FILENAME_TEMPLATE] = v.name }
+    suspend fun setUseCookiesAuth(v: Boolean) = edit { it[Keys.USE_COOKIES_AUTH] = v }
+    suspend fun setDownloadUserAgent(v: UserAgentPref) = edit { it[Keys.DL_USER_AGENT] = v.name }
+    suspend fun setAutoImportDownloads(v: Boolean) = edit { it[Keys.AUTO_IMPORT_DOWNLOADS] = v }
+
+    // Minimo Video
+    suspend fun setDefaultVideoPreset(v: VideoCompressionPreset) = edit { it[Keys.DEFAULT_VIDEO_PRESET] = v.name }
+    suspend fun setDefaultVideoCodec(v: VideoCodecOption) = edit { it[Keys.DEFAULT_VIDEO_CODEC] = v.name }
+    suspend fun setDefaultVideoBitrateMbps(v: Float) = edit { it[Keys.DEFAULT_VIDEO_BITRATE] = v }
+    suspend fun setStripVideoAudioByDefault(v: Boolean) = edit { it[Keys.STRIP_VIDEO_AUDIO] = v }
+    suspend fun setHardwareEncoderPriority(v: Boolean) = edit { it[Keys.HW_ENCODER_PRIORITY] = v }
+    suspend fun setKeepOriginalVideo(v: Boolean) = edit { it[Keys.KEEP_ORIGINAL_VIDEO] = v }
+
+    // Minimo Photo
+    suspend fun setDefaultPhotoFormat(v: PhotoTargetFormat) = edit { it[Keys.DEFAULT_PHOTO_FORMAT] = v.name }
+    suspend fun setDefaultPhotoQuality(v: Int) = edit { it[Keys.DEFAULT_PHOTO_QUALITY] = v }
+    suspend fun setDefaultPhotoScalePercent(v: Int) = edit { it[Keys.DEFAULT_PHOTO_SCALE] = v }
+    suspend fun setStripPhotoExif(v: Boolean) = edit { it[Keys.STRIP_PHOTO_EXIF] = v }
+    suspend fun setPhotoOutputPrefix(v: PhotoPrefixPref) = edit { it[Keys.PHOTO_PREFIX] = v.name }
+    suspend fun setKeepOriginalPhoto(v: Boolean) = edit { it[Keys.KEEP_ORIGINAL_PHOTO] = v }
+
+    // Storage & Library
+    suspend fun setSkipSmallSavings(v: Boolean) = edit { it[Keys.SKIP_SMALL_SAVINGS] = v }
+    suspend fun setAutoScanOnLaunch(v: Boolean) = edit { it[Keys.AUTO_SCAN_LAUNCH] = v }
+    suspend fun setAutoDownloadArtistImages(v: Boolean) = edit { it[Keys.AUTO_DOWNLOAD_ARTIST_IMAGES] = v }
+    suspend fun setCacheLimit(v: CacheLimitPref) = edit { it[Keys.CACHE_LIMIT] = v.name }
+    suspend fun setExcludedFolders(folders: Set<String>) = edit { it[Keys.EXCLUDED_FOLDERS] = folders }
+    suspend fun setFolderWhitelistMode(enabled: Boolean) = edit { it[Keys.FOLDER_WHITELIST_MODE] = enabled }
+    suspend fun setPinnedStudioTools(toolIds: List<String>) = edit {
+        it[Keys.PINNED_STUDIO_TOOLS] = toolIds.distinct().joinToString(",")
+    }
+
+    // 10-Band Equalizer & Audio Effects
+    suspend fun saveEqualizerState(state: com.tanmaydatta.onecraft.playback.EqualizerState) = edit { prefs ->
+        prefs[Keys.EQ_ENABLED] = state.enabled
+        prefs[Keys.EQ_PRESET] = state.preset.name
+        prefs[Keys.EQ_BAND_LEVELS] = com.tanmaydatta.onecraft.playback.EqualizerSpec.encodeBandLevels(state.bandLevelsDb)
+        prefs[Keys.EQ_BASS_ENABLED] = state.bassBoostEnabled
+        prefs[Keys.EQ_BASS_STRENGTH] = state.bassBoostStrength.coerceIn(0, 1000)
+        prefs[Keys.EQ_VIRT_ENABLED] = state.virtualizerEnabled
+        prefs[Keys.EQ_VIRT_STRENGTH] = state.virtualizerStrength.coerceIn(0, 1000)
+    }
+
+    // Auto Update & Downloader Sheet Prefs
+    suspend fun setAutoUpdateEnabled(v: Boolean) = edit { it[Keys.AUTO_UPDATE_ENABLED] = v }
+    suspend fun setUpdateChannel(v: UpdateChannelPref) = edit { it[Keys.UPDATE_CHANNEL] = v.name }
+    suspend fun setUpdateRepoSlug(v: String) = edit { it[Keys.UPDATE_REPO_SLUG] = v.trim() }
+    suspend fun setDirectUpdateFeedUrl(v: String) = edit { it[Keys.DIRECT_UPDATE_FEED_URL] = v.trim() }
+    suspend fun setDownloadPreferredVideoFormat(v: PreferredVideoFormatPref) = edit { it[Keys.DL_PREFERRED_VIDEO_FORMAT] = v.name }
+    suspend fun setDownloadVideoQualityLimit(v: VideoQualityLimitPref) = edit { it[Keys.DL_VIDEO_QUALITY_LIMIT] = v.name }
+    suspend fun setDownloadAudioQuality(v: DownloadAudioQualityPref) = edit { it[Keys.DL_AUDIO_QUALITY] = v.name }
+    suspend fun setSaveDownloadThumbnail(v: Boolean) = edit { it[Keys.SAVE_DOWNLOAD_THUMBNAIL] = v }
+    suspend fun setConvertDownloadedAudio(v: Boolean) = edit { it[Keys.CONVERT_DL_AUDIO] = v }
+    suspend fun setPreferredDownloadCodec(v: VideoCodecPreference) = edit { it[Keys.PREFERRED_DOWNLOAD_CODEC] = v.name }
+    suspend fun setMp3Bitrate(v: Mp3BitrateOption) = edit { it[Keys.MP3_BITRATE] = v.name }
+    suspend fun setDefaultVideoContainer(v: VideoContainerOption) = edit { it[Keys.DEFAULT_VIDEO_CONTAINER] = v.name }
+
+    // Seal yt-dlp Auto-Updater & Pro Download Controls
+    suspend fun setYtDlpChannel(v: YtDlpChannelPref) = edit { it[Keys.YTDLP_CHANNEL] = v.name }
+    suspend fun setYtDlpAutoUpdateInterval(v: YtDlpAutoUpdatePref) = edit { it[Keys.YTDLP_AUTO_UPDATE] = v.name }
+    suspend fun setDownloadIncognitoMode(v: Boolean) = edit { it[Keys.DL_INCOGNITO_MODE] = v }
+    suspend fun setDownloadArchiveEnabled(v: Boolean) = edit { it[Keys.DL_ARCHIVE_ENABLED] = v }
+    suspend fun setDownloadConcurrentFragments(v: Int) = edit { it[Keys.DL_CONCURRENT_FRAGMENTS] = v.coerceIn(1, 16) }
+    suspend fun setDownloadRateLimitKbps(v: Int) = edit { it[Keys.DL_RATE_LIMIT_KBPS] = v.coerceAtLeast(0) }
+    suspend fun setDownloadForceIpv4(v: Boolean) = edit { it[Keys.DL_FORCE_IPV4] = v }
+    suspend fun setDownloadCustomCliTemplate(v: String) = edit { it[Keys.DL_CUSTOM_CLI_TEMPLATE] = v.trim() }
+
+    // Privacy, Security & What's New
+    suspend fun setAppLockEnabled(v: Boolean) = edit { it[Keys.APP_LOCK_ENABLED] = v }
+    suspend fun setAppLockPinHash(hash: String) = edit { it[Keys.APP_LOCK_PIN_HASH] = hash }
+    suspend fun setAppLockUseBiometric(v: Boolean) = edit { it[Keys.APP_LOCK_USE_BIOMETRIC] = v }
+    suspend fun setLastSeenWhatsNewVersionCode(code: Int) = edit { it[Keys.LAST_SEEN_WHATS_NEW_VERSION] = code }
+
+    suspend fun resetAllSettings() {
+        context.oneCraftDataStore.edit { it.clear() }
+    }
+
+    private suspend inline fun edit(crossinline block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        context.oneCraftDataStore.edit { block(it) }
+    }
+}

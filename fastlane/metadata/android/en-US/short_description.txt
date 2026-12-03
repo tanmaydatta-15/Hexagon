@@ -1,1 +1,1 @@
-Offline & hybrid media suite, next-gen studio converter, and synced lyrics player.
+Offline-first media player, Seal downloader, Rust core & 8-tool creative studio.

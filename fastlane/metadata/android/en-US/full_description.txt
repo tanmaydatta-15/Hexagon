@@ -1,8 +1,16 @@
-Hexagon is a fast, ad-free, 100% account-free offline & hybrid Android media suite engineered by Tanmay Datta.
+OneCraft is a unified, 100% offline-first, account-free, open-source Android media, creative, and document suite crafted by Tanmay Datta.
 
-Key Features:
-• High-Fidelity Audio & Synced Lyrics: Media3 ExoPlayer with word-synced lyrics (LrcLib, Genius, embedded tags), offline Romanized transliteration, 13×9 2D Tone Pad & 5-band manual equalizer, sleep timer, and custom playlists.
-• Gesture Video Player & PiP: Hardware & dav1d AV1 software decoding, double-tap seek, swipe volume/brightness gestures, and Picture-in-Picture support.
-• Next-Gen Media Studio: Convert photos to AVIF & JPEG XL, transcode videos to AV1/HEVC/H.264/MKV, and extract audio to FLAC, Opus, MP3, or AOMedia Audio (IAMF) via FFmpegKit full-gpl.
-• Hardware Codec Radar: Live inspection of on-device hardware & software decoders/encoders.
-• Hybrid Downloader & Binary-Delta OTA: NewPipeExtractor fast path + yt-dlp universal extraction and lightweight xdelta3 OTA updates from GitHub Releases.
+CORE CAPABILITIES:
+• High-Fidelity Media3 ExoPlayer Audio & Video: 32-bit float PCM option, dav1d AV1 software decode, 13×9 Dynamic Tone Pad EQ, synced & Romanized lyrics, PiP & full gesture video player.
+• Seal-Grade Universal Downloader: Granular video/audio format picker, subtitle & clip selection, 100% account-free Spotify link/song resolver (30s inline preview + 1:1 HD cover), Instagram Multi-Item Carousel selector, and Stable/Nightly yt-dlp Auto-Updater.
+• Complete Craft Studio Creative & Office Workbench:
+  - FilmCraft & CapCraft Video NLE (trim, speed, aspect ratios, LUTs, captions, AV1/HEVC/H.264 export)
+  - LightCraft Photo Studio (8 non-destructive sliders, EXIF scrubber, AVIF/JXL/WebP export)
+  - ProCraft & ToonCraft Canvas (layered digital paint + onion-skin animation timeline)
+  - PdfCraft Reader & Signer (native PdfRenderer viewer, pen annotation, merge & split)
+  - WordCraft Writer (Markdown & synced LRC editor with .md / .pdf export)
+  - GridCraft Sheet (CSV/XLSX spreadsheet with SUM/AVG/MIN/MAX/COUNT formulas)
+  - Audio Forge & Voice Memo (live-waveform recorder & FFmpegKit clip trimmer)
+• Rust Native Core (onecraft-core) + Artefact Liquid Glass UI, Biometric + PIN App Lock, Home Screen Widgets, floating ACTION_VIEW Quick Preview, and xdelta3 binary-delta GitHub OTA updates.
+
+Zero accounts. Zero ads. Zero telemetry. Licensed under GNU GPL-3.0.

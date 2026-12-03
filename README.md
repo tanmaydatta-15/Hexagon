@@ -1,128 +1,162 @@
 <div align="center">
 
-<img src="public/assets/hexagon-banner.svg" alt="Hexagon — Unified Offline-First Android Media Suite" width="100%" />
+<h1>O &nbsp;N &nbsp;E &nbsp;C &nbsp;R &nbsp;A &nbsp;F &nbsp;T</h1>
 
-<br />
-<br />
+<p>
+  <img src="assets/onecraft_logo.png" alt="OneCraft Crimson Falcon Crest" width="120" style="border-radius: 26px;" />
+</p>
 
-<a href="https://github.com/tanmaydatta-15/Hexagon/releases/latest">
-  <img src="public/assets/badge-github.svg" alt="Get it on GitHub" height="54" />
-</a>
-&nbsp;&nbsp;
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tanmaydatta-15/Hexagon">
-  <img src="public/assets/badge-obtainium.svg" alt="Track with Obtainium" height="54" />
-</a>
+<p><strong>Unified Offline-First Android Media, Downloader, Creative &amp; Document Suite</strong></p>
 
-<br />
-<br />
+<p>
+  <a href="https://github.com/tanmaydatta-15/OneCraft/releases"><img src="https://img.shields.io/badge/version-v3.0.0-A1101D?style=for-the-badge" alt="Version v3.0.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-111111?style=for-the-badge" alt="GPL-3.0" /></a>
+  <img src="https://img.shields.io/badge/platform-Android%207.0%2B-34C759?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/core-Rust%20%2B%20Kotlin-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust + Kotlin" />
+</p>
 
-![Android API 24+](https://img.shields.io/badge/Android-API%2024%2B-30D158?style=for-the-badge&logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
-[![GitHub Release](https://img.shields.io/github/v/release/tanmaydatta-15/Hexagon?style=for-the-badge&color=2563EB&label=Release)](https://github.com/tanmaydatta-15/Hexagon/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/tanmaydatta-15/Hexagon/total?style=for-the-badge&color=7C3AED&label=Downloads)](https://github.com/tanmaydatta-15/Hexagon/releases)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=for-the-badge)](LICENSE)
-![OTA Binary Delta](https://img.shields.io/badge/OTA-xdelta3%20Binary%20Delta-10B981?style=for-the-badge)
+<p>
+  <img src="https://img.shields.io/badge/accounts-ZERO-1C1C1E?style=flat-square" alt="Zero Accounts" />
+  <img src="https://img.shields.io/badge/telemetry-ZERO-1C1C1E?style=flat-square" alt="Zero Telemetry" />
+  <img src="https://img.shields.io/badge/ads-ZERO-1C1C1E?style=flat-square" alt="Zero Ads" />
+  <img src="https://img.shields.io/badge/offline--first-100%25-34C759?style=flat-square" alt="100% Offline-First" />
+</p>
 
-</div>
+<p>
+  <a href="https://github.com/tanmaydatta-15/OneCraft/releases/latest">
+    <img src="https://img.shields.io/badge/GET%20IT%20ON-GitHub%20Releases-181717?style=for-the-badge&logo=github&logoColor=white" alt="Get it on GitHub" />
+  </a>
+  <a href="https://github.com/ImranR98/Obtainium">
+    <img src="https://img.shields.io/badge/TRACK%20WITH-Obtainium-6C47FF?style=for-the-badge" alt="Obtainium" />
+  </a>
+  <a href="fastlane/metadata/android/en-US/full_description.txt">
+    <img src="https://img.shields.io/badge/METADATA-F--Droid%20Ready-1976D2?style=for-the-badge&logo=f-droid&logoColor=white" alt="F-Droid Ready" />
+  </a>
+</p>
 
----
-
-## Why Hexagon?
-
-Modern Android media tools force you to juggle five separate apps—one for local lossless music, another for video playback, a third for `yt-dlp` downloads, a fourth for FFmpeg conversion, and a fifth for tag editing—usually behind cloud accounts and telemetry walls.
-
-**Hexagon** unifies everything into a single, **100% offline-first, account-free** Jetpack Compose suite built by **Tanmay Datta**:
-- **Zero Accounts, Zero Telemetry:** No Google/YouTube Music sign-in, no Spotify sync, no Discord RPC, no Last.fm/ListenBrainz scrobbling, no Listen Together rooms, and no WebDAV/SMB logins. Your media vault stays strictly on your device.
-- **Bit-Accurate Native Media Engines:** Powered by **AndroidX Media3 / ExoPlayer**, **NextLib / dav1d** software AV1 fallback, **yt-dlp**, **NewPipeExtractor**, **FFmpegKit**, **Room**, and **DataStore**.
-- **Tactile Liquid-Glass Interface:** Floating frosted-glass pill navigation, gesture-driven stacked mini-player, true edge-to-edge Now Playing artwork with live inline lyrics preview, floating glass overflow sheet, and crisp mechanical haptics across playback, navigation, and Equalizer controls.
-- **Whisper-Thin Binary Delta OTA Updates:** Built-in `xdelta3` binary-delta self-updater downloads tiny binary diffs directly from GitHub Releases and verifies integrity before installing.
-
----
-
-## Features
-
-| Pillar | Capabilities |
-| :--- | :--- |
-| **Liquid Glass & Spring Motion Engine** | Modular `ui/glass` engine with 4 persisted Glass material modes (**Pure AMOLED Off**, **Frosted**, **Crystal** with inner rim light & luminance-adaptive ink, and **Clear**), 4 spring-physics motion presets (**Calm**, **Balanced**, **Bouncy**, **Jelly**), squishy press feedback, synchronized tactile haptics, and an interactive live preview playground under `Settings → Appearance → Liquid Glass & Motion`. |
-| **Expandable Studio Quick Dock** | Morphing floating **`+`** pill on Home & Explore that rotates `45°` with spring physics and fans upward with cascading haptic ticks into your pinned studio tools (Download URL, Compress Video, Convert Photo, Extract Audio, Scan Local Media), plus a drag-to-reorder **`Customize Dock`** sheet. |
-| **Animated Replay Story Deck** | 100% local private analytics: auto-advancing 5-slide story deck with hold-to-pause & edge-tap navigation, animated count-up total listening time, **24-hour radial & bar Peak Listening Clock** (*Early Bird*, *Daytime Groover*, *Evening Listener*, *Night Owl*), blurred full-bleed Top Song reveal with instant preview, Top Artist & Album share bars, and **1-tap PNG Share (`↑`)** via `FileProvider`. |
-| **Hi-Fi Audio & Lyrics Player** | True edge-to-edge full-bleed cover art with smooth bottom fade & `96dp` top scrim, live 2-line inline lyrics preview, floating translucent glass `...` menu, expanded blurred lyrics with floating **Provider (`🌐`)** selector (`LRCLIB`, `Genius`, Embedded tags) & offline **`文A` Romanized transliteration** (Devanagari, Bengali, Arabic/Urdu, Japanese, Korean, Cyrillic, Greek), lyrics sync offset stepper, Sleep Timer, system Media Output Switcher, and 10-band Equalizer + 13×9 Dynamic Tone Matrix Pad with haptic detents. |
-| **Smart Queue & Local Vault** | Gesture-enabled mini-player (swipe left/right to skip, swipe down to dismiss), drag-to-reorder queue, multi-select `Select` & delete, `Clear` upcoming queue, persisted **AutoPlay similar local music**, Room-backed custom playlists, MediaStore smart scanner (filters out `.js`/`.ts`/`.json`/scripts, `<100 KB` & `<2s` junk), and **Folder whitelist / blacklist filter**. |
-| **Video Player** | Gesture controls (double-tap sides to seek, vertical swipe for volume & brightness), Picture-in-Picture (PiP), speed/repeat controls, and hardware + `dav1d` AV1 decoding. |
-| **Hybrid Downloader** | **NewPipeExtractor + yt-dlp + FFmpegKit** local media downloader with configurable format/container/quality presets, Wi-Fi-only guard, metadata/artwork embedding, and subtitle muxing. |
-| **Photo Studio & Video/Audio Forge** | Local batch conversion for **AVIF, JPEG XL, WebP** (with GPS/EXIF stripping), hardware-first Media3 `Transformer` for standard **H.264 / HEVC / M4A (AAC)** transcodes, and FFmpegKit for **AV1 / MKV / WebM / IAMF (AOMedia) / Opus / FLAC / MP3**. |
-| **Audio Tag Editor & Diagnostics** | Grouped Material 3 Tag Editor (11 ID3/Vorbis/MP4 fields + embedded cover & LRC editor), **Codec Radar** hardware MediaCodec diagnostics, and **Granular Cache Controls** with live byte readouts for Artwork, Lyrics, and Temp files. |
-
----
-
-## Screenshots
-
-<div align="center">
-
-| Home & Mood Vault | Full-Bleed Now Playing | Synced & Romanized Lyrics |
-| :---: | :---: | :---: |
-| <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="240" alt="Hexagon Home Screen" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="240" alt="Hexagon Now Playing" /> | <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="240" alt="Hexagon Synced Lyrics" /> |
+<p>
+  <a href="#workbench-status">Workbench Status</a> &bull;
+  <a href="#craft-studio-suite">Craft Studio</a> &bull;
+  <a href="#seal-grade-downloader">Downloader</a> &bull;
+  <a href="#rust-native-core">Rust Core</a> &bull;
+  <a href="#build-from-source">Build</a> &bull;
+  <a href="#acknowledgements">Acknowledgements</a>
+</p>
 
 </div>
 
-<details>
-<summary><strong>More Screenshots (Library, Studio, Replay & Settings)</strong></summary>
-<br />
-<div align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="260" alt="Hexagon Library & Settings" />
-</div>
-</details>
+---
+
+## Philosophy
+
+**OneCraft** unites high-fidelity offline audio/video playback, a Seal-grade media downloader, a Rust native processing core, and an 8-workflow creative & office workbench inside a single, distraction-free Android app built with **Jetpack Compose**, **Material 3 Expressive**, and **Artefact Liquid Glass**.
+
+- **100% Account-Free & Offline-First** — No Google/YouTube sign-in, no Spotify OAuth, no Discord RPC, no scrobbling, no cloud lock-in, and zero analytics.
+- **No Clutter** — Zero side navigation drawer and zero listening-wrapped gimmick screens. Everything lives cleanly inside four floating glass tabs (`Home`, `Explore`, `Library`, `Search`) and a customizable `+` spring-physics Studio Dock.
 
 ---
 
-## Download & Which APK Should I Download?
+<a id="workbench-status"></a>
+## Area & Workflow Status
 
-Grab the latest signed APK from [**GitHub Releases**](https://github.com/tanmaydatta-15/Hexagon/releases/latest) or track automatic updates with [**Obtainium**](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/tanmaydatta-15/Hexagon) (or Hexagon's built-in `xdelta3` OTA updater).
+| Area | Status | Engine & Highlights |
+| :--- | :---: | :--- |
+| **Audio & Video Playback** | `Stable` | Media3 1.9 ExoPlayer, `dav1d` AV1 software decode, 32-bit float PCM, 13×9 Dynamic Tone Pad EQ, synced & Romanized lyrics |
+| **FilmCraft & CapCraft NLE** | `Active` | Multi-clip trim, aspect ratios (`16:9`/`9:16`/`1:1`/`4:5`), color grading, speed, captions, FFmpegKit AV1/HEVC/H.264 export |
+| **LightCraft Photo Studio** | `Active` | 8 non-destructive adjustments (Exposure, Contrast, Highlights, Shadows, Saturation, Temp, Sharpness, Vignette), EXIF scrubber, AVIF/JXL/WebP |
+| **ProCraft & ToonCraft** | `Active` | Multi-layer digital paint canvas, brush/opacity/size, undo/redo, onion-skin frame timeline & animation playback |
+| **PdfCraft Reader & Signer** | `Active` | Native Android `PdfRenderer`, freehand pen & signature overlay, PDF merge & split, zero-permission SAF export |
+| **WordCraft Writer** | `Active` | Distraction-free Markdown & `.lrc` synced lyric editor with live preview and `.md` / `.pdf` export |
+| **GridCraft Sheet** | `Active` | Spreadsheet editor with `=SUM`, `=AVG`, `=MIN`, `=MAX`, `=COUNT` formula evaluation & CSV import/export |
+| **Audio Forge & Voice Memo** | `Active` | Real-time microphone waveform recorder, FFmpegKit clip trimmer, Opus/FLAC/M4A/MP3 batch extractor |
+| **Seal-Grade Downloader** | `Active` | Granular format/codec picker, subtitle & clip selector, account-free Spotify resolver (30s preview + 1:1 HD cover), IG Carousel picker, `yt-dlp` Stable/Nightly auto-updater |
+| **Rust Native Core** | `Active` | `crates/onecraft-core` (`media_index`, `lyrics_engine`, `dsp_matrix`, `studio_engine`, `format_planner`) with pure-Kotlin zero-crash fallback |
+| **Security & System UX** | `Active` | Biometric + salted SHA-256 PIN App Lock, high-contrast Liquid Glass menus, Home Screen Widgets, `ACTION_VIEW` Quick Preview, `xdelta3` OTA delta updates |
 
-| APK Variant | Recommended For | Architecture | Notes |
-| :--- | :--- | :--- | :--- |
-| **`Hexagon-vX.Y.Z-arm64-v8a.apk`** | **Almost all modern Android phones (2018+)** | `arm64-v8a` | Smallest download & supports binary-delta OTA patches (`update-arm64.patch`). |
-| **`Hexagon-vX.Y.Z-universal.apk`** | Older 32-bit devices, tablets, emulators, or unsure | `arm64-v8a` + `armeabi-v7a` + `x86_64` | Universal compatibility across every ABI. |
+---
 
-### APK Signing Certificate (SHA-256 Fingerprint)
-Verify authenticity before sideloading (`apksigner verify --print-certs Hexagon-*.apk`):
-```text
-Package: com.tanmaydatta.hexagon
-Source:  https://github.com/tanmaydatta-15/Hexagon/releases
-Verify:  Compare against SHA256SUMS.txt attached to every GitHub Release
+<a id="craft-studio-suite"></a>
+## Craft Studio Suite
+
+Open **Explore → Craft Studio Workbench** or tap the floating **`+` Studio Dock** to launch any tool directly:
+
+1. **FilmCraft & CapCraft** — Trim, crop, grade, caption, and transcode local videos with FFmpegKit full-gpl.
+2. **LightCraft Photo** — Non-destructive 8-slider photo studio with EXIF privacy stripping and next-gen AVIF / JPEG XL / WebP encoding.
+3. **ProCraft & ToonCraft** — Layer-based painting and onion-skin frame-by-frame animation studio.
+4. **PdfCraft** — Offline PDF reader, pen annotator, document signer, merger, and page splitter.
+5. **WordCraft** — Markdown notes and synced `.lrc` lyrics composer with live preview and PDF export.
+6. **GridCraft** — Formula-powered CSV/spreadsheet workbench.
+7. **Audio Forge & Voice** — Live waveform recorder, audio trimmer, and batch audio converter.
+
+---
+
+<a id="seal-grade-downloader"></a>
+## Seal-Grade Universal Downloader
+
+- **Granular Format Selection Sheet**: Inspect every available Video + Audio, Audio-Only, and Video-Only stream with codec badges (`AV1`, `VP9`, `HEVC`, `H.264`, `OPUS`, `AAC`), estimated file sizes, subtitle language picker, and `HH:MM:SS` clip range.
+- **100% Account-Free Spotify Resolver**: Paste any `open.spotify.com/track/...` link or type a song name to resolve title, artist, 1:1 HD album art, play a 30-second inline preview, and download matched audio without ever signing in.
+- **Instagram Multi-Item Carousel Picker**: Select individual slides or batch-download all photos and reels from carousel posts.
+- **`yt-dlp` Stable & Nightly Auto-Updater**: Choose `Stable` or `Nightly` channel and schedule automatic background updates (`Every day`, `Every week`, `Every month`, `Never`) via WorkManager.
+
+---
+
+<a id="rust-native-core"></a>
+## Rust Native Core (`crates/onecraft-core`)
+
+OneCraft includes a modular Rust static/cdylib crate (`onecraft_core`) bridged via JNI (`OneCraftCoreBridge.kt`):
+
+```
+crates/onecraft-core/
+├── Cargo.toml
+├── uniffi.toml
+└── src/
+    ├── lib.rs            # JNI entry points & version probe
+    ├── media_index.rs    # Fast fuzzy token search & scoring
+    ├── lyrics_engine.rs  # LRC / enhanced timestamp parser
+    ├── dsp_matrix.rs     # 13x9 Tone Pad -> 7-band EQ biquad curve interpolation
+    ├── studio_engine.rs  # Spreadsheet formula evaluator & Markdown metrics
+    └── format_planner.rs # Codec & resolution stream ranker
+```
+
+If `libonecraft_core.so` is not compiled in a local environment, `OneCraftCoreBridge` seamlessly falls back to identical pure-Kotlin implementations with zero crashes.
+
+---
+
+<a id="build-from-source"></a>
+## Build from Source
+
+### 1. Standard Android Build (Kotlin + Gradle)
+```bash
+git clone https://github.com/tanmaydatta-15/OneCraft.git
+cd OneCraft
+gradle :app:assembleDebug
+```
+
+### 2. Optional: Compile Rust Native Core (`arm64-v8a` & `armeabi-v7a`)
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi
+cargo install cargo-ndk
+cd crates/onecraft-core
+cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../app/src/main/jniLibs build --release
+```
+
+### 3. Run JVM / Robolectric Tests
+```bash
+gradle --no-daemon :app:testDebugUnitTest
 ```
 
 ---
 
-## Acknowledgments
+<a id="acknowledgements"></a>
+## Acknowledgements & Open Source Credits
 
-Hexagon stands on the shoulders of extraordinary open-source projects:
-- [**Artefact**](https://github.com/Chethan616/Artefact) — Liquid Glass surfaces, luminance-adaptive ink, spring-physics motion & haptic feedback vocabulary inspiration
-- [**BitChord**](https://github.com/kushagrasinghx/BitChord) — GPL-3.0 liquid-glass player aesthetics, lyrics & Replay inspiration
-- [**Seal**](https://github.com/JunkFood02/Seal) & [**YTDLnis**](https://github.com/deniscerri/ytdlnis) — Local downloader configuration & workflow inspiration
-- [**OuterTune**](https://github.com/OuterTune/OuterTune) — Local audio library, scanner & player architecture inspiration
-- [**NextPlayer**](https://github.com/anilbeesetti/nextplayer) & [**NextLib / dav1d**](https://github.com/anilbeesetti/nextlib) — Gesture video player ergonomics & software AV1 codec extensions
-- [**AndroidX Media3 & ExoPlayer**](https://github.com/androidx/media) — Native audio/video playback & media sessions
-- [**yt-dlp**](https://github.com/yt-dlp/yt-dlp) & [**youtubedl-android**](https://github.com/yausername/youtubedl-android) — Local URL media extraction
-- [**NewPipeExtractor**](https://github.com/TeamNewPipe/NewPipeExtractor) — Fast metadata & stream resolution
-- [**FFmpegKit**](https://github.com/arthenica/ffmpeg-kit) — Local transcoding, muxing & audio/video forge
-- [**LRCLIB**](https://lrclib.net) & [**Coil**](https://github.com/coil-kt/coil) — Synced lyrics & smooth artwork loading
+Crafted and maintained by **Tanmay Datta** (`@tanmaydatta-15`). OneCraft is licensed under the **GNU General Public License v3.0 (GPL-3.0)** and draws inspiration and open-source foundations from:
 
----
-
-## License & Copyright
-
-**Hexagon** is free and open-source software licensed under the [**GNU General Public License v3.0 (GPL-3.0)**](LICENSE).
-
-> Copyright © 2025–2026 **Tanmay Datta** (`@tanmaydatta-15`).  
-> See [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md) for community and security guidelines.
-
----
-
-## Star History
-
-<div align="center">
-  <a href="https://star-history.com/#tanmaydatta-15/Hexagon&Date">
-    <img src="https://api.star-history.com/svg?repos=tanmaydatta-15/Hexagon&type=Date" alt="Star History Chart for tanmaydatta-15/Hexagon" width="720" />
-  </a>
-</div>
+- **[ArtCraft](https://github.com/artcraft-dev)** — Unified offline-first creative & office workbench inspiration
+- **[Artefact](https://github.com/Chethan616/Artefact)** — Liquid Glass surfaces, tactile spring physics & studio dock design language
+- **[BitChord](https://github.com/kushagrasinghx/BitChord)** — Floating glass pill navigation, 13×9 Dynamic Tone Pad EQ & synced lyrics UX (including upstream lyrics motion credit to **binimum**)
+- **[Seal](https://github.com/JunkFood02/Seal)** & **[YTDLnis](https://github.com/deniscerri/ytdlnis)** — Granular format selector, `yt-dlp` updater & downloader workflows
+- **[NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor)**, **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** & **[youtubedl-android](https://github.com/yausername/youtubedl-android)** — Multi-route media extraction
+- **[NextPlayer](https://github.com/anilbeesetti/nextplayer)** & **NextLib (`dav1d`)** — Gesture video playback & software AV1 decoding
+- **[FFmpegKit full-gpl](https://github.com/arthenica/ffmpeg-kit)** — Native muxing, transcoding, AV1/HEVC/Opus/FLAC/MP3 encoding
+- **AndroidX Media3, Biometric, Room, DataStore, WorkManager, Jetpack Compose, Coil & OkHttp**

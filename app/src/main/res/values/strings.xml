@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Hexagon</string>
+    <string name="app_name">OneCraft</string>
     <string name="nav_home">Home</string>
     <string name="nav_explore">Explore</string>
     <string name="nav_library">Library</string>
@@ -33,4 +33,8 @@
     <string name="lyrics_provider_lrclib">LrcLib</string>
     <string name="lyrics_provider_genius">Genius</string>
     <string name="lyrics_provider_embedded">Embedded</string>
+    <string name="widget_now_playing_label">OneCraft Now Playing</string>
+    <string name="widget_now_playing_desc">Quick audio playback status and resume</string>
+    <string name="widget_studio_label">OneCraft Quick Studio</string>
+    <string name="widget_studio_desc">Launch Downloader, Photo Studio, PdfCraft and Voice Forge</string>
 </resources>
