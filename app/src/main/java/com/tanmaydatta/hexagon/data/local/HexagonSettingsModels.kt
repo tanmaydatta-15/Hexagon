@@ -127,8 +127,8 @@ enum class UserAgentPref(val label: String) {
 }
 
 enum class PhotoPrefixPref(val label: String, val prefix: String) {
-    ECHO("Hexagon_", "Hexagon_"),
-    MINIMO("Media_", "Media_"),
+    HEXAGON("Hexagon_", "Hexagon_"),
+    MEDIA("Media_", "Media_"),
     COMPRESSED("Compressed_", "Compressed_")
 }
 
@@ -217,7 +217,7 @@ data class HexagonSettings(
     val defaultPhotoQuality: Int = 80,
     val defaultPhotoScalePercent: Int = 100,
     val stripPhotoExif: Boolean = true,
-    val photoOutputPrefix: PhotoPrefixPref = PhotoPrefixPref.ECHO,
+    val photoOutputPrefix: PhotoPrefixPref = PhotoPrefixPref.HEXAGON,
     val keepOriginalPhoto: Boolean = true,
 
     // Storage & Library

@@ -504,7 +504,7 @@ fun LibraryScreen(
                 }
             }
 
-            // Horizontal Swipeable Listening Summary Carousel (YOUR LISTENING EXPERIENCE + TOP SONG)
+            // Horizontal Swipeable Listening Summary Carousel (YOUR LISTENING EXPERIENCE + TOP SONG + TOP ARTIST)
             item(key = "library_replay_summary_carousel", contentType = "summary_carousel") {
                 val totalPlays = remember(tracks) { tracks.sumOf { it.playCount } }
                 val totalMins = remember(tracks) {
@@ -513,6 +513,21 @@ fun LibraryScreen(
                 val topSong = remember(tracks) {
                     tracks.filter { it.playCount > 0 }.maxByOrNull { it.playCount } ?: tracks.firstOrNull()
                 }
+                val topArtistEntry = remember(tracks) {
+                    tracks
+                        .groupBy { cleanArtistLabel(it) }
+                        .entries
+                        .maxByOrNull { (_, artistTracks) ->
+                            artistTracks.sumOf { it.playCount } * 100 + artistTracks.size
+                        }
+                }
+                val topArtistName = topArtistEntry?.key ?: "Your Vault"
+                val topArtistTracks = topArtistEntry?.value.orEmpty()
+                val topArtistPlays = remember(topArtistTracks) { topArtistTracks.sumOf { it.playCount } }
+                val topArtistRepTrack = remember(topArtistTracks) {
+                    topArtistTracks.maxByOrNull { it.playCount } ?: topArtistTracks.firstOrNull()
+                }
+
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -523,8 +538,8 @@ fun LibraryScreen(
                             shape = RoundedCornerShape(20.dp),
                             color = Color(0xFF14211E),
                             modifier = Modifier
-                                .width(256.dp)
-                                .height(132.dp)
+                                .width(260.dp)
+                                .height(148.dp)
                                 .testTag("library_summary_experience_card")
                         ) {
                             Box(
@@ -572,6 +587,16 @@ fun LibraryScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    Text(
+                                        text = "HEXAGON LISTENER • LOCAL VAULT",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            letterSpacing = 0.8.sp,
+                                            fontSize = 9.sp
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White.copy(alpha = 0.48f),
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
@@ -589,8 +614,8 @@ fun LibraryScreen(
                             shape = RoundedCornerShape(20.dp),
                             color = Color(0xFF1C1726),
                             modifier = Modifier
-                                .width(256.dp)
-                                .height(132.dp)
+                                .width(260.dp)
+                                .height(148.dp)
                                 .testTag("library_summary_top_song_card")
                         ) {
                             Box(
@@ -625,7 +650,7 @@ fun LibraryScreen(
                                                 track = topSong,
                                                 cornerRadius = 10.dp,
                                                 decodeSizePx = 128,
-                                                modifier = Modifier.size(48.dp)
+                                                modifier = Modifier.size(46.dp)
                                             )
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
@@ -647,6 +672,104 @@ fun LibraryScreen(
                                             )
                                         }
                                     }
+                                    Text(
+                                        text = "HEXAGON LISTENER • LOCAL VAULT",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            letterSpacing = 0.8.sp,
+                                            fontSize = 9.sp
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White.copy(alpha = 0.48f),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "summary_top_artist") {
+                        Surface(
+                            onClick = {
+                                if (topArtistRepTrack != null) {
+                                    onPlayTrack(topArtistRepTrack, topArtistTracks.ifEmpty { tracks })
+                                } else {
+                                    onOpenReplayStoryDeck()
+                                }
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color(0xFF151E2E),
+                            modifier = Modifier
+                                .width(260.dp)
+                                .height(148.dp)
+                                .testTag("library_summary_top_artist_card")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(Color(0xFF1E3254), Color(0xFF0E1420))
+                                        )
+                                    )
+                                    .padding(16.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "TOP ARTIST",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            letterSpacing = 0.9.sp,
+                                            fontSize = 10.sp
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF60A5FA)
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        if (topArtistRepTrack != null) {
+                                            TrackArtwork(
+                                                track = topArtistRepTrack,
+                                                cornerRadius = 23.dp,
+                                                decodeSizePx = 128,
+                                                modifier = Modifier.size(46.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = topArtistName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (topArtistTracks.isNotEmpty()) {
+                                                    "${topArtistTracks.size} tracks • $topArtistPlays plays"
+                                                } else {
+                                                    "Scan local vault to see artists"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.72f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "HEXAGON LISTENER • LOCAL VAULT",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            letterSpacing = 0.8.sp,
+                                            fontSize = 9.sp
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White.copy(alpha = 0.48f),
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }

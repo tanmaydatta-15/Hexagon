@@ -396,7 +396,7 @@ fun MediaDownloaderSheet(
                                 )
                             }
                         },
-                        modifier = Modifier.testTag("seal_type_${type.name.lowercase()}")
+                        modifier = Modifier.testTag("dl_type_${type.name.lowercase()}")
                     ) {
                         Text(
                             text = type.label,
@@ -452,7 +452,7 @@ fun MediaDownloaderSheet(
                             }
                         } else null,
                         shape = CircleShape,
-                        modifier = Modifier.testTag("seal_format_auto")
+                        modifier = Modifier.testTag("dl_format_auto")
                     )
                     FilterChip(
                         selected = formatSelection == DownloadFormatSelection.CUSTOM,
@@ -476,7 +476,7 @@ fun MediaDownloaderSheet(
                             }
                         } else null,
                         shape = CircleShape,
-                        modifier = Modifier.testTag("seal_format_custom")
+                        modifier = Modifier.testTag("dl_format_custom")
                     )
                 }
 
@@ -529,13 +529,13 @@ fun MediaDownloaderSheet(
                                 icon = Icons.Outlined.VideoFile,
                                 label = preferredVideoFormat.label,
                                 onClick = { showPreferredVideoDialog = true },
-                                testTag = "seal_chip_preferred_video"
+                                testTag = "dl_chip_preferred_video"
                             )
                             DownloadActionChip(
                                 icon = Icons.Outlined.Hd,
                                 label = videoQualityLimit.label,
                                 onClick = { showVideoQualityDialog = true },
-                                testTag = "seal_chip_video_quality"
+                                testTag = "dl_chip_video_quality"
                             )
                             DownloadActionChip(
                                 icon = Icons.Outlined.AudioFile,
@@ -545,7 +545,7 @@ fun MediaDownloaderSheet(
                                     "Audio: ${audioFormat.ext.uppercase()}"
                                 },
                                 onClick = { showAudioFormatDialog = true },
-                                testTag = "seal_chip_audio_format"
+                                testTag = "dl_chip_audio_format"
                             )
                         } else {
                             DownloadActionChip(
@@ -556,7 +556,7 @@ fun MediaDownloaderSheet(
                                     audioFormat.label
                                 },
                                 onClick = { showAudioFormatDialog = true },
-                                testTag = "seal_chip_audio_format"
+                                testTag = "dl_chip_audio_format"
                             )
                             DownloadActionChip(
                                 icon = Icons.Rounded.Autorenew,
@@ -567,7 +567,7 @@ fun MediaDownloaderSheet(
                                 },
                                 selected = convertAudio,
                                 onClick = { convertAudio = !convertAudio },
-                                testTag = "seal_chip_convert_audio"
+                                testTag = "dl_chip_convert_audio"
                             )
                         }
                     }
@@ -702,7 +702,7 @@ fun MediaDownloaderSheet(
                             }
                         } else null,
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("seal_chip_playlist")
+                        modifier = Modifier.testTag("dl_chip_playlist")
                     )
                     FilterChip(
                         selected = downloadSubtitles,
@@ -718,7 +718,7 @@ fun MediaDownloaderSheet(
                             }
                         } else null,
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("seal_chip_subtitles")
+                        modifier = Modifier.testTag("dl_chip_subtitles")
                     )
                     FilterChip(
                         selected = saveThumbnail,
@@ -734,7 +734,7 @@ fun MediaDownloaderSheet(
                             }
                         } else null,
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("seal_chip_thumbnail")
+                        modifier = Modifier.testTag("dl_chip_thumbnail")
                     )
                 }
             }

@@ -8,6 +8,7 @@
 package com.tanmaydatta.hexagon.ui.screens
 
 import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,12 +41,15 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
@@ -58,6 +62,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +86,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -131,144 +139,24 @@ fun HexagonLyricsPage(
     modifier: Modifier = Modifier
 ) {
     var showSearchDialog by remember { mutableStateOf(false) }
+    var showProviderSheet by remember { mutableStateOf(false) }
     var showRomanized by remember(track.id) { mutableStateOf(false) }
     val activeResult = lyricsState.activeResult
     val effectivePosMs = (positionMs + lyricsState.syncOffsetMs).coerceAtLeast(0L)
     val reduceAnimation = LocalReduceAnimation.current
+    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
 
-    Column(
+    // Exact PDF Page 1: Clean full-bleed lyrics body with floating bottom-left Provider (🌐)
+    // and floating bottom-right Romanized (文A) circular controls above the attribution footer.
+    Box(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 22.dp)
             .testTag("now_playing_lyrics_page")
     ) {
-        // Subtle Provider Switcher Pills (LrcLib / Genius / Embedded) + Manual Search Button
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            LyricsProvider.entries.forEach { provider ->
-                val selected = lyricsState.activeProvider == provider
-                val hasCached = lyricsState.results.containsKey(provider)
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) Color.White else Color.White.copy(alpha = 0.12f),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onSelectProvider(provider) }
-                        .testTag("lyrics_provider_${provider.name.lowercase()}")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = provider.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) Color.Black else Color.White.copy(alpha = 0.85f)
-                        )
-                        if (hasCached && !selected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.8f))
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            if (activeResult != null && activeResult.isSynced) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.10f)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "-.25",
-                            style = TabularMonoTextStyle.copy(fontSize = 10.sp),
-                            color = Color.White.copy(alpha = 0.80f),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { onAdjustOffset(-250L) }
-                                .padding(horizontal = 4.dp, vertical = 3.dp)
-                                .testTag("lyrics_offset_minus")
-                        )
-                        val offsetSec = lyricsState.syncOffsetMs / 1000f
-                        Text(
-                            text = String.format(Locale.US, "%+.2fs", offsetSec),
-                            style = TabularMonoTextStyle.copy(fontSize = 10.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(onClick = onResetOffset)
-                                .padding(horizontal = 4.dp, vertical = 3.dp)
-                                .testTag("lyrics_offset_reset")
-                        )
-                        Text(
-                            text = "+.25",
-                            style = TabularMonoTextStyle.copy(fontSize = 10.sp),
-                            color = Color.White.copy(alpha = 0.80f),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { onAdjustOffset(250L) }
-                                .padding(horizontal = 4.dp, vertical = 3.dp)
-                                .testTag("lyrics_offset_plus")
-                        )
-                    }
-                }
-            }
-            Surface(
-                shape = CircleShape,
-                color = if (showRomanized) Color.White else Color.White.copy(alpha = 0.14f),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { showRomanized = !showRomanized }
-                    .testTag("lyrics_romanize_toggle_btn")
-            ) {
-                Text(
-                    text = "文A",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (showRomanized) Color.Black else Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
-            Surface(
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.12f),
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable { showSearchDialog = true }
-                    .testTag("lyrics_manual_search_btn")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search lyrics manually",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-
-        // Lyrics Scroll Body (Page 2: Large bold white active lines + blurred dimmed inactive lines)
         Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -359,7 +247,10 @@ fun HexagonLyricsPage(
                                     }
                                 )
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { onSeekTo(line.timeMs) }
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onSeekTo(line.timeMs)
+                                }
                                 .padding(vertical = 2.dp)
 
                             val romanizedLine = remember(line.text, showRomanized) {
@@ -431,7 +322,7 @@ fun HexagonLyricsPage(
                             }
                         }
 
-                        // Exact Page 2 underlined provider attribution at end of lyrics
+                        // Exact PDF Page 1 underlined provider attribution at end of lyrics
                         item(key = "lyrics_attribution_footer") {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
@@ -440,7 +331,7 @@ fun HexagonLyricsPage(
                                     textDecoration = TextDecoration.Underline
                                 ),
                                 color = Color.White.copy(alpha = 0.56f),
-                                modifier = Modifier.padding(top = 4.dp)
+                                modifier = Modifier.padding(top = 4.dp, bottom = 52.dp)
                             )
                         }
                     }
@@ -487,7 +378,7 @@ fun HexagonLyricsPage(
                             ),
                             color = Color.White.copy(alpha = 0.56f)
                         )
-                        Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(62.dp))
                     }
                 }
 
@@ -537,6 +428,99 @@ fun HexagonLyricsPage(
                 }
             }
         }
+
+        // Exact PDF Page 1 Floating Bottom Controls: Bottom-Left Provider (🌐) & Bottom-Right Romanized (文A)
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.34f),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showProviderSheet = true
+                    }
+                    .testTag("lyrics_provider_picker_btn")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = "Choose lyrics provider",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            if (lyricsState.syncOffsetMs != 0L) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.34f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.20f)),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onResetOffset()
+                        }
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "Offset %+.1fs", lyricsState.syncOffsetMs / 1000f),
+                        style = TabularMonoTextStyle.copy(fontSize = 11.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = if (showRomanized) Color.White else Color.Black.copy(alpha = 0.34f),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showRomanized = !showRomanized
+                    }
+                    .testTag("lyrics_romanize_toggle_btn")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "文A",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (showRomanized) Color.Black else Color.White
+                    )
+                }
+            }
+        }
+    }
+
+    if (showProviderSheet) {
+        ChooseLyricsProviderSheet(
+            lyricsState = lyricsState,
+            onSelectProvider = { provider ->
+                showProviderSheet = false
+                onSelectProvider(provider)
+            },
+            onOpenManualSearch = {
+                showProviderSheet = false
+                showSearchDialog = true
+            },
+            onDismiss = { showProviderSheet = false }
+        )
     }
 
     if (showSearchDialog) {
@@ -1218,12 +1202,148 @@ fun SleepTimerBottomSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun ChooseLyricsProviderSheet(
+    lyricsState: LyricsUiState,
+    onSelectProvider: (LyricsProvider) -> Unit,
+    onOpenManualSearch: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val view = LocalView.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Language,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Choose lyrics provider",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LyricsProvider.entries.forEachIndexed { idx, provider ->
+                        val isActive = lyricsState.activeProvider == provider
+                        val result = lyricsState.results[provider]
+                        val hasResult = result != null && (result.lines.isNotEmpty() || result.plainText.isNotBlank())
+                        val statusText = when {
+                            isActive && hasResult -> "Current provider"
+                            hasResult -> "Available"
+                            isActive && lyricsState.isLoading -> "Searching…"
+                            isActive -> "Lyrics not found"
+                            else -> "Tap to fetch"
+                        }
+                        val statusColor = when {
+                            isActive && hasResult -> Color(0xFF30D158)
+                            hasResult -> MaterialTheme.colorScheme.onSurfaceVariant
+                            isActive && !lyricsState.isLoading -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        val displayName = when (provider) {
+                            LyricsProvider.LRCLIB -> "LRCLIB (Synced LRC)"
+                            LyricsProvider.GENIUS -> "Genius"
+                            LyricsProvider.EMBEDDED -> "Embedded ID3 / Vorbis Tags"
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onSelectProvider(provider)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("lyrics_provider_${provider.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = statusColor
+                                )
+                            }
+                            if (isActive && hasResult) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Active provider",
+                                    tint = Color(0xFF30D158),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else if (isActive && !lyricsState.isLoading) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Not found",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (idx < LyricsProvider.entries.lastIndex) {
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onOpenManualSearch()
+                },
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("lyrics_manual_search_btn")
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Search manually", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun LyricsOffsetBottomSheet(
     syncOffsetMs: Long,
     onAdjustOffset: (Long) -> Unit,
     onResetOffset: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val view = LocalView.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -1255,7 +1375,10 @@ fun LyricsOffsetBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilledTonalButton(
-                    onClick = { onAdjustOffset(-100L) },
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onAdjustOffset(-100L)
+                    },
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
@@ -1264,7 +1387,10 @@ fun LyricsOffsetBottomSheet(
                     Text("-0.1s", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
-                    onClick = onResetOffset,
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        onResetOffset()
+                    },
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
@@ -1273,7 +1399,10 @@ fun LyricsOffsetBottomSheet(
                     Text("Reset", fontWeight = FontWeight.SemiBold)
                 }
                 FilledTonalButton(
-                    onClick = { onAdjustOffset(100L) },
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onAdjustOffset(100L)
+                    },
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)

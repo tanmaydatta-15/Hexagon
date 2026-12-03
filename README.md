@@ -16,7 +16,8 @@
 <br />
 <br />
 
-![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-30D158?style=for-the-badge&logo=android&logoColor=white)
+![Android API 24+](https://img.shields.io/badge/Android-API%2024%2B-30D158?style=for-the-badge&logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 [![GitHub Release](https://img.shields.io/github/v/release/tanmaydatta-15/Hexagon?style=for-the-badge&color=2563EB&label=Release)](https://github.com/tanmaydatta-15/Hexagon/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/tanmaydatta-15/Hexagon/total?style=for-the-badge&color=7C3AED&label=Downloads)](https://github.com/tanmaydatta-15/Hexagon/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-F59E0B?style=for-the-badge)](LICENSE)
@@ -28,11 +29,12 @@
 
 ## Why Hexagon?
 
-Modern Android media tools force you to juggle five bloated apps—one for local lossless music, another for video playback, a third for `yt-dlp` downloads, a fourth for FFmpeg conversion, and a fifth for tag editing—usually behind cloud logins and telemetry walls.
+Modern Android media tools force you to juggle five separate apps—one for local lossless music, another for video playback, a third for `yt-dlp` downloads, a fourth for FFmpeg conversion, and a fifth for tag editing—usually behind cloud accounts and telemetry walls.
 
-**Hexagon** unifies everything into a single, **100% offline-first, account-free** Jetpack Compose suite engineered by **Tanmay Datta**:
-- **Zero Accounts, Zero Telemetry:** No Google/YouTube Music login, no Spotify sync, no Discord RPC, no Last.fm/ListenBrainz scrobbling, and no cloud tracking. Your vault stays strictly on your device.
-- **Bit-Accurate Native Media Engines:** Powered by **Media3 / ExoPlayer**, **NextLib / dav1d** software AV1 fallback, **yt-dlp**, **NewPipeExtractor**, **FFmpegKit**, **Room**, and **DataStore**.
+**Hexagon** unifies everything into a single, **100% offline-first, account-free** Jetpack Compose suite built by **Tanmay Datta**:
+- **Zero Accounts, Zero Telemetry:** No Google/YouTube Music sign-in, no Spotify sync, no Discord RPC, no Last.fm/ListenBrainz scrobbling, no Listen Together rooms, and no WebDAV/SMB logins. Your media vault stays strictly on your device.
+- **Bit-Accurate Native Media Engines:** Powered by **AndroidX Media3 / ExoPlayer**, **NextLib / dav1d** software AV1 fallback, **yt-dlp**, **NewPipeExtractor**, **FFmpegKit**, **Room**, and **DataStore**.
+- **Tactile Liquid-Glass Interface:** Floating frosted-glass pill navigation, gesture-driven stacked mini-player, true edge-to-edge Now Playing artwork with live inline lyrics preview, floating glass overflow sheet, and crisp mechanical haptics across playback, navigation, and Equalizer controls.
 - **Whisper-Thin Binary Delta OTA Updates:** Built-in `xdelta3` binary-delta self-updater downloads tiny binary diffs directly from GitHub Releases and verifies integrity before installing.
 
 ---
@@ -41,10 +43,10 @@ Modern Android media tools force you to juggle five bloated apps—one for local
 
 | Pillar | Capabilities |
 | :--- | :--- |
-| **Hi-Fi Audio & Lyrics Player** | Full-bleed artwork mode with `96dp` status scrim, active Audio Spec Line, word-synced blurred lyrics (`LRCLIB` + `Genius` + embedded LRC), offline **`文A` Romanized transliteration** (Devanagari, Bengali, Arabic/Urdu, Japanese, Korean, Cyrillic, Greek), Lyrics sync offset stepper, Sleep Timer, system Media Output Switcher, and 10-band Equalizer + 2D Tone Pad. |
-| **Smart Queue & Local Vault** | Drag-to-reorder queue, multi-select `Select` & delete, `Clear` upcoming queue, persisted **AutoPlay similar local music**, Room-backed custom playlists, MediaStore smart scanner (filters out `.js`/`.ts`/`.json`/scripts, `<100 KB` & `<2s` junk), and **Folder include/exclude filter**. |
-| **Animated Replay Story Deck** | 100% local private analytics: Home **`REPLAY ▸`** pill, Library listening summary carousel (`YOUR LISTENING EXPERIENCE`, `TOP SONG`), Weekly/Monthly/Yearly/Lifetime Replay, Peak Listening Hour clock, and **1-tap PNG Share (`↑`)** via Android `FileProvider`. |
-| **Video Player** | Gesture controls (double-tap seek, vertical volume & brightness swipe), Picture-in-Picture (PiP), speed/repeat controls, and hardware + `dav1d` AV1 decoding. |
+| **Hi-Fi Audio & Lyrics Player** | True edge-to-edge full-bleed cover art with smooth bottom fade & `96dp` top scrim, live 2-line inline lyrics preview, floating translucent glass `...` menu, expanded blurred lyrics with floating **Provider (`🌐`)** selector (`LRCLIB`, `Genius`, Embedded tags) & offline **`文A` Romanized transliteration** (Devanagari, Bengali, Arabic/Urdu, Japanese, Korean, Cyrillic, Greek), lyrics sync offset stepper, Sleep Timer, system Media Output Switcher, and 10-band Equalizer + 13×9 Dynamic Tone Matrix Pad with haptic detents. |
+| **Smart Queue & Local Vault** | Gesture-enabled mini-player (swipe left/right to skip, swipe down to dismiss), drag-to-reorder queue, multi-select `Select` & delete, `Clear` upcoming queue, persisted **AutoPlay similar local music**, Room-backed custom playlists, MediaStore smart scanner (filters out `.js`/`.ts`/`.json`/scripts, `<100 KB` & `<2s` junk), and **Folder include/exclude filter**. |
+| **Animated Replay Story Deck** | 100% local private analytics: Home **`REPLAY ▸`** pill, Library 3-card summary carousel (`YOUR LISTENING EXPERIENCE`, `TOP SONG`, `TOP ARTIST`), Weekly/Monthly/Yearly/Lifetime Replay, Peak Listening Hour clock, and **1-tap PNG Share (`↑`)** via Android `FileProvider`. |
+| **Video Player** | Gesture controls (double-tap sides to seek, vertical swipe for volume & brightness), Picture-in-Picture (PiP), speed/repeat controls, and hardware + `dav1d` AV1 decoding. |
 | **Hybrid Downloader** | **NewPipeExtractor + yt-dlp + FFmpegKit** local media downloader with configurable format/container/quality presets, Wi-Fi-only guard, metadata/artwork embedding, and subtitle muxing. |
 | **Photo Studio & Video/Audio Forge** | Local batch conversion for **AVIF, JPEG XL, WebP** (with GPS/EXIF stripping), **AV1 / HEVC / H.264** video compression, and **IAMF (AOMedia) / Opus / FLAC / MP3 / M4A** audio extraction. |
 | **Audio Tag Editor & Diagnostics** | Grouped Material 3 Tag Editor (11 ID3/Vorbis/MP4 fields + embedded cover & LRC editor), **Codec Radar** hardware MediaCodec diagnostics, and **Granular Cache Controls** with live byte readouts for Artwork, Lyrics, and Temp files. |
@@ -93,13 +95,14 @@ Verify:  Compare against SHA256SUMS.txt attached to every GitHub Release
 ## Acknowledgments
 
 Hexagon stands on the shoulders of extraordinary open-source projects:
+- [**BitChord**](https://github.com/kushagrasinghx/BitChord) — GPL-3.0 liquid-glass player aesthetics, lyrics & Replay inspiration
+- [**Seal**](https://github.com/JunkFood02/Seal) & [**YTDLnis**](https://github.com/deniscerri/ytdlnis) — Local downloader configuration & workflow inspiration
+- [**OuterTune**](https://github.com/OuterTune/OuterTune) — Local audio library, scanner & player architecture inspiration
+- [**NextPlayer**](https://github.com/anilbeesetti/nextplayer) & [**NextLib / dav1d**](https://github.com/anilbeesetti/nextlib) — Gesture video player ergonomics & software AV1 codec extensions
 - [**AndroidX Media3 & ExoPlayer**](https://github.com/androidx/media) — Native audio/video playback & media sessions
 - [**yt-dlp**](https://github.com/yt-dlp/yt-dlp) & [**youtubedl-android**](https://github.com/yausername/youtubedl-android) — Local URL media extraction
 - [**NewPipeExtractor**](https://github.com/TeamNewPipe/NewPipeExtractor) — Fast metadata & stream resolution
-- [**FFmpegKit**](https://github.com/arthenica/ffmpeg-kit) — Local transcoding, muxing & audio forge
-- [**NextLib / dav1d**](https://github.com/anilbeesetti/nextlib) — High-performance software AV1 & codec extensions
-- [**BitChord**](https://github.com/kushagrasinghx/BitChord) — GPL-3.0 UI design & Replay inspiration
-- [**Seal**](https://github.com/JunkFood02/Seal) — Downloader workflow inspiration
+- [**FFmpegKit**](https://github.com/arthenica/ffmpeg-kit) — Local transcoding, muxing & audio/video forge
 - [**LRCLIB**](https://lrclib.net) & [**Coil**](https://github.com/coil-kt/coil) — Synced lyrics & smooth artwork loading
 
 ---

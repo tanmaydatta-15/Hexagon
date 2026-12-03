@@ -9,6 +9,7 @@ package com.tanmaydatta.hexagon.ui.screens
 
 import android.content.Intent
 import android.media.audiofx.AudioEffect
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -54,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,6 +72,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -550,10 +553,14 @@ private fun HexagonDynamicToneSection(
     onSelectScope: (ToneScope) -> Unit
 ) {
     val isLight = MaterialTheme.colorScheme.isLightScheme()
+    val view = LocalView.current
     val thumbFill = if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
     val thumbInner = if (isLight) Color(0xFFFFFFFF) else Color(0xFF000000)
     val dotBase = MaterialTheme.colorScheme.onSurfaceVariant
     val dotActive = MaterialTheme.colorScheme.onSurface
+
+    var lastCellCol by remember { mutableIntStateOf((padX * 12f).roundToInt().coerceIn(0, 12)) }
+    var lastCellRow by remember { mutableIntStateOf((padY * 8f).roundToInt().coerceIn(0, 8)) }
 
     val xReadout = (((padX - 0.5f) * 12f).roundToInt()).coerceIn(-6, 6)
     val yReadout = (((0.5f - padY) * 12f).roundToInt()).coerceIn(-6, 6)
@@ -571,7 +578,7 @@ private fun HexagonDynamicToneSection(
                 .testTag("equalizer_tone_pad_card")
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // 13 x 9 Dotted Matrix Canvas
+                // 13 x 9 Dotted Matrix Canvas with crisp cell-boundary tactile haptics
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -583,6 +590,11 @@ private fun HexagonDynamicToneSection(
                             detectTapGestures { offset ->
                                 val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                                 val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val col = (nx * 12f).roundToInt().coerceIn(0, 12)
+                                val row = (ny * 8f).roundToInt().coerceIn(0, 8)
+                                lastCellCol = col
+                                lastCellRow = row
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 onPadChanged(nx, ny)
                             }
                         }
@@ -592,6 +604,18 @@ private fun HexagonDynamicToneSection(
                                 change.consume()
                                 val nx = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                                 val ny = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val col = (nx * 12f).roundToInt().coerceIn(0, 12)
+                                val row = (ny * 8f).roundToInt().coerceIn(0, 8)
+                                if (col != lastCellCol || row != lastCellRow) {
+                                    lastCellCol = col
+                                    lastCellRow = row
+                                    val tickType = if (col == 6 && row == 4) {
+                                        HapticFeedbackConstants.CONTEXT_CLICK
+                                    } else {
+                                        HapticFeedbackConstants.CLOCK_TICK
+                                    }
+                                    view.performHapticFeedback(tickType)
+                                }
                                 onPadChanged(nx, ny)
                             }
                         }
@@ -866,6 +890,8 @@ private fun HexagonVerticalBandSlider(
     modifier: Modifier = Modifier
 ) {
     val isLight = MaterialTheme.colorScheme.isLightScheme()
+    val view = LocalView.current
+    var lastSteppedDb by remember { mutableFloatStateOf(dbValue) }
     val animatedDb by animateFloatAsState(
         targetValue = dbValue,
         animationSpec = spring(stiffness = 440f, dampingRatio = 0.82f),
@@ -908,8 +934,13 @@ private fun HexagonVerticalBandSlider(
                     detectTapGestures { offset ->
                         val fraction = 1f - (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                         val db = EqualizerSpec.MIN_DB + fraction * (EqualizerSpec.MAX_DB - EqualizerSpec.MIN_DB)
-                        val stepped = (db * 2f).roundToInt() / 2f
-                        onValueChange(EqualizerSpec.clampDb(stepped))
+                        val rawStepped = (db * 2f).roundToInt() / 2f
+                        val snapped = if (abs(rawStepped) <= 0.5f) 0f else EqualizerSpec.clampDb(rawStepped)
+                        lastSteppedDb = snapped
+                        view.performHapticFeedback(
+                            if (snapped == 0f) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CLOCK_TICK
+                        )
+                        onValueChange(snapped)
                     }
                 }
                 .pointerInput(enabled) {
@@ -918,8 +949,16 @@ private fun HexagonVerticalBandSlider(
                         change.consume()
                         val fraction = 1f - (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                         val db = EqualizerSpec.MIN_DB + fraction * (EqualizerSpec.MAX_DB - EqualizerSpec.MIN_DB)
-                        val stepped = (db * 2f).roundToInt() / 2f
-                        onValueChange(EqualizerSpec.clampDb(stepped))
+                        val rawStepped = (db * 2f).roundToInt() / 2f
+                        val snapped = if (abs(rawStepped) <= 0.45f) 0f else EqualizerSpec.clampDb(rawStepped)
+                        if (snapped != lastSteppedDb) {
+                            val crossedZero = (lastSteppedDb < 0f && snapped >= 0f) || (lastSteppedDb > 0f && snapped <= 0f)
+                            if (snapped == 0f || crossedZero) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            }
+                            lastSteppedDb = snapped
+                        }
+                        onValueChange(snapped)
                     }
                 },
             contentAlignment = Alignment.Center

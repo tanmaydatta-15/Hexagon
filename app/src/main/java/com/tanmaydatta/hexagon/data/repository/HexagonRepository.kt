@@ -164,8 +164,7 @@ class HexagonRepository(
                         albumId
                     ).toString()
                     val source = when {
-                        relPath.contains("Hexagon", ignoreCase = true) ||
-                            relPath.contains("ZeroPlay", ignoreCase = true) -> {
+                        relPath.contains("Hexagon", ignoreCase = true) -> {
                             if (relPath.contains("Download", ignoreCase = true)) "DOWNLOADED" else "EXPORTED"
                         }
                         relPath.contains("Download", ignoreCase = true) -> "DOWNLOADED"
@@ -244,8 +243,7 @@ class HexagonRepository(
 
                     val contentUri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, mediaId)
                     val source = when {
-                        relPath.contains("Hexagon", ignoreCase = true) ||
-                            relPath.contains("ZeroPlay", ignoreCase = true) -> "EXPORTED"
+                        relPath.contains("Hexagon", ignoreCase = true) -> "EXPORTED"
                         relPath.contains("Download", ignoreCase = true) -> "DOWNLOADED"
                         else -> "LOCAL"
                     }
@@ -289,8 +287,8 @@ class HexagonRepository(
             context.contentResolver.query(
                 filesUri,
                 fileProjection,
-                "${MediaStore.Files.FileColumns.RELATIVE_PATH} LIKE ? OR ${MediaStore.Files.FileColumns.RELATIVE_PATH} LIKE ?",
-                arrayOf("%Hexagon%", "%ZeroPlay%"),
+                "${MediaStore.Files.FileColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf("%Hexagon%"),
                 "${MediaStore.Files.FileColumns.DATE_ADDED} DESC"
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)

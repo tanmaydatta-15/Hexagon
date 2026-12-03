@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -135,11 +136,20 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val quickResumeTracks = remember(tracks) {
-        tracks.sortedByDescending { it.playCount }.take(6)
+        tracks.sortedWith(
+            compareByDescending<MediaTrack> { it.lastPlayedAt }
+                .thenByDescending { it.playCount }
+        ).take(6)
     }
-    val recentlyPlayedTracks = remember(tracks) {
-        tracks.filter { it.playCount > 0 }.sortedByDescending { it.playCount }.take(10)
-            .ifEmpty { tracks.take(10) }
+    val recentlyAddedTracks = remember(tracks) {
+        tracks.sortedByDescending { it.dateAdded }.take(10)
+    }
+    val topPicksTracks = remember(tracks) {
+        tracks.sortedWith(
+            compareByDescending<MediaTrack> { it.isLiked }
+                .thenByDescending { it.playCount }
+                .thenByDescending { it.lastPlayedAt }
+        ).take(10)
     }
     val downloadedAndConverted = remember(tracks) {
         tracks.filter {
@@ -208,6 +218,40 @@ fun HomeScreen(
                 )
             }
 
+            // Compact Single-Row Local Vault Quick-Actions
+            item(key = "home_vault_actions", contentType = "vault_actions") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item(key = "vault_download") {
+                        HomeVaultQuickPill(
+                            icon = Icons.Rounded.Download,
+                            label = "Download",
+                            onClick = onOpenDownloader,
+                            testTag = "home_quick_download_btn"
+                        )
+                    }
+                    item(key = "vault_scan") {
+                        HomeVaultQuickPill(
+                            icon = Icons.Rounded.Refresh,
+                            label = "Scan Media",
+                            onClick = onRescanMedia,
+                            testTag = "home_quick_scan_btn"
+                        )
+                    }
+                    item(key = "vault_codecs") {
+                        HomeVaultQuickPill(
+                            icon = Icons.Rounded.DeveloperBoard,
+                            label = "Codec Radar",
+                            onClick = onOpenCodecDiagnostics,
+                            testTag = "home_quick_codecs_btn"
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             // Quick Resume 2-Column Compact Grid
             if (quickResumeTracks.isNotEmpty()) {
                 item(key = "quick_resume_header", contentType = "section_header") {
@@ -249,7 +293,7 @@ fun HomeScreen(
                 }
             }
 
-            // Mood for You Vibrant Gradient Hero Carousel (Page 27 exact design)
+            // Mood for You Vibrant Gradient Hero Carousel
             item(key = "mood_header", contentType = "section_header") {
                 Text(
                     text = "Mood for You",
@@ -281,29 +325,61 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(20.dp))
             }
 
-            // Recently Played Horizontal Album-Style Carousel
-            if (recentlyPlayedTracks.isNotEmpty()) {
-                item(key = "recently_played_header", contentType = "section_header") {
+            // Recently Added Horizontal Artwork Shelf
+            if (recentlyAddedTracks.isNotEmpty()) {
+                item(key = "recently_added_header", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
-                        title = "Recently Played",
+                        title = "Recently Added",
                         onPlayAll = {
-                            recentlyPlayedTracks.firstOrNull()?.let { onPlayTrack(it, recentlyPlayedTracks) }
+                            recentlyAddedTracks.firstOrNull()?.let { onPlayTrack(it, recentlyAddedTracks) }
                         }
                     )
                 }
-                item(key = "recently_played_carousel", contentType = "carousel") {
+                item(key = "recently_added_carousel", contentType = "carousel") {
                     LazyRow(
+                        modifier = Modifier.testTag("home_recently_added_carousel"),
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(
-                            items = recentlyPlayedTracks,
-                            key = { "recent_${it.id}" }
+                            items = recentlyAddedTracks,
+                            key = { "added_${it.id}" }
                         ) { track ->
                             HexagonCarouselCard(
                                 track = track,
                                 isActive = track.id == currentTrackId,
-                                onClick = { onPlayTrack(track, recentlyPlayedTracks) }
+                                onClick = { onPlayTrack(track, recentlyAddedTracks) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                }
+            }
+
+            // Top Picks From Your Library Horizontal Artwork Shelf
+            if (topPicksTracks.isNotEmpty()) {
+                item(key = "top_picks_header", contentType = "section_header") {
+                    SectionHeaderWithPlayAll(
+                        title = "Top Picks From Your Library",
+                        onPlayAll = {
+                            topPicksTracks.firstOrNull()?.let { onPlayTrack(it, topPicksTracks) }
+                        }
+                    )
+                }
+                item(key = "top_picks_carousel", contentType = "carousel") {
+                    LazyRow(
+                        modifier = Modifier.testTag("home_top_picks_carousel"),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(
+                            items = topPicksTracks,
+                            key = { "top_pick_${it.id}" }
+                        ) { track ->
+                            HexagonCarouselCard(
+                                track = track,
+                                isActive = track.id == currentTrackId,
+                                onClick = { onPlayTrack(track, topPicksTracks) }
                             )
                         }
                     }
@@ -811,6 +887,44 @@ private fun EmptyHomeWorkspaceCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeVaultQuickPill(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
+        modifier = Modifier
+            .height(36.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
         }
     }
 }

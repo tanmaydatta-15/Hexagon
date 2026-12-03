@@ -17,7 +17,7 @@ import androidx.room.RoomDatabase
     exportSchema = false
 )
 abstract class HexagonDatabase : RoomDatabase() {
-    abstract fun echoDao(): HexagonDao
+    abstract fun hexagonDao(): HexagonDao
 
     companion object {
         @Volatile

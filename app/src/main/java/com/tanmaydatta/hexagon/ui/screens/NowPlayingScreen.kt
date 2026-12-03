@@ -15,6 +15,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -28,12 +29,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +45,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -101,16 +105,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -119,6 +128,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
@@ -138,6 +149,7 @@ import com.tanmaydatta.hexagon.ui.theme.LocalDisableBlendEffects
 import com.tanmaydatta.hexagon.ui.theme.LocalReduceAnimation
 import com.tanmaydatta.hexagon.ui.theme.LocalReduceDynamicBlur
 import com.tanmaydatta.hexagon.ui.theme.TabularMonoTextStyle
+import com.tanmaydatta.hexagon.ui.theme.isLightScheme
 import com.tanmaydatta.hexagon.ui.theme.rememberArtworkPalette
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -192,6 +204,7 @@ fun NowPlayingScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val view = LocalView.current
+    val haptics = LocalHapticFeedback.current
 
     // Pages: 0 = Player Cover Art, 1 = Full-Screen Synced Lyrics (Page 2), 2 = Up Next Queue
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
@@ -302,9 +315,50 @@ fun NowPlayingScreen(
                 )
         )
 
-        // Bug fix (Part 2.1): Top dark vertical scrim when Full-Bleed artwork is active
-        // so white status bar icons & header controls remain legible on bright/white covers.
-        if (isFullBleedMode) {
+        // True edge-to-edge Full-Bleed cover artwork (PDF Page 3): bleeds behind status bar and
+        // fades smoothly at its bottom edge into the artwork-tinted blurred backdrop below.
+        if (isFullBleedMode && pagerState.currentPage == 0) {
+            val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.56f)
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Black,
+                                0.68f to Color.Black,
+                                0.88f to Color.Black.copy(alpha = 0.40f),
+                                1.0f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+            ) {
+                if (!track.artworkUriString.isNullOrBlank()) {
+                    val req = rememberSizedImageRequest(track.artworkUriString, 768)
+                    AsyncImage(
+                        model = req,
+                        contentDescription = track.title,
+                        contentScale = ContentScale.Crop,
+                        error = painterResource(id = fallbackRes),
+                        placeholder = painterResource(id = fallbackRes),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = fallbackRes),
+                        contentDescription = track.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            // Top 96dp dark scrim so status bar icons & top drag pill stay legible on bright covers
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -313,7 +367,7 @@ fun NowPlayingScreen(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.Black.copy(alpha = 0.52f),
+                                Color.Black.copy(alpha = 0.50f),
                                 Color.Black.copy(alpha = 0.22f),
                                 Color.Transparent
                             )
@@ -390,10 +444,13 @@ fun NowPlayingScreen(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         CircularWhiteTranslucentIcon(
-                            icon = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            icon = if (track.isLiked) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                             contentDescription = stringResource(R.string.action_like),
-                            iconTint = Color.White,
-                            onClick = { onToggleLike(track) },
+                            iconTint = if (track.isLiked) Color(0xFF30D158) else Color.White,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleLike(track)
+                            },
                             modifier = Modifier.testTag("now_playing_like_btn")
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -401,7 +458,10 @@ fun NowPlayingScreen(
                             icon = Icons.Rounded.MoreHoriz,
                             contentDescription = "More options",
                             iconTint = Color.White,
-                            onClick = { showOverflowMenu = true },
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showOverflowMenu = true
+                            },
                             modifier = Modifier.testTag("now_playing_more_btn")
                         )
                     }
@@ -410,26 +470,33 @@ fun NowPlayingScreen(
                 }
             }
 
-            // Active lyric snippet for inline preview card on Page 0
-            val inlineLyricPreview = remember(lyricsState.activeResult, playbackState.positionMs, lyricsState.syncOffsetMs) {
+            // Active 2-line lyric snippet for live inline preview on Page 0 (PDF Page 3)
+            val inlineLyricLines = remember(lyricsState.activeResult, playbackState.positionMs, lyricsState.syncOffsetMs) {
                 val res = lyricsState.activeResult
                 when {
                     res != null && res.isSynced && res.lines.isNotEmpty() -> {
                         val eff = (playbackState.positionMs + lyricsState.syncOffsetMs).coerceAtLeast(0L)
-                        var current = res.lines.first().text
-                        for (line in res.lines) {
-                            if (line.timeMs <= eff) current = line.text else break
+                        var idx = 0
+                        for (i in res.lines.indices) {
+                            if (res.lines[i].timeMs <= eff) idx = i else break
                         }
-                        current
+                        listOfNotNull(
+                            res.lines.getOrNull(idx)?.text?.takeIf { it.isNotBlank() },
+                            res.lines.getOrNull(idx + 1)?.text?.takeIf { it.isNotBlank() }
+                        )
                     }
                     res != null && res.plainText.isNotBlank() -> {
-                        res.plainText.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+                        res.plainText.lineSequence()
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .toList()
                     }
-                    else -> ""
+                    else -> emptyList()
                 }
             }
 
-            // Main HorizontalPager: 0 = Cover Art, 1 = Full-Screen Synced Lyrics (Page 2), 2 = Up Next Queue
+            // Main HorizontalPager: 0 = Cover Art, 1 = Full-Screen Synced Lyrics (Page 1), 2 = Up Next Queue
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -442,10 +509,20 @@ fun NowPlayingScreen(
                         isPlaying = playbackState.isPlaying,
                         isFullBleedMode = isFullBleedMode,
                         showQualityBadge = showQualityBadge,
-                        inlineLyricPreview = inlineLyricPreview,
-                        onOpenLyrics = { scope.launch { pagerState.animateScrollToPage(1) } },
-                        onShowOverflowMenu = { showOverflowMenu = true },
-                        onToggleLike = { onToggleLike(track) },
+                        inlineLyricLines = inlineLyricLines,
+                        isLoadingLyrics = lyricsState.isLoading,
+                        onOpenLyrics = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            scope.launch { pagerState.animateScrollToPage(1) }
+                        },
+                        onShowOverflowMenu = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showOverflowMenu = true
+                        },
+                        onToggleLike = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleLike(track)
+                        },
                         onOpenSongInfo = { onOpenSongInfo(track) }
                     )
 
@@ -484,24 +561,28 @@ fun NowPlayingScreen(
                     .padding(top = 6.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. Slim White Progress Scrubber (0:35  🎧 High quality  -1:27 / total)
+                // 1. Clean Slim White Progress Scrubber (PDF Pages 1 & 3 — no duplicate middle codec badge)
                 HexagonScrubberSection(
                     positionMs = playbackState.positionMs,
                     durationMs = playbackState.durationMs,
-                    qualityLabel = if (showQualityBadge) formatTrackQualityBadge(track) else "",
                     showTotalDuration = showTotalDuration,
-                    onSeekTo = onSeekTo,
-                    onTapQualityBadge = { onOpenSongInfo(track) }
+                    onSeekTo = { target ->
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onSeekTo(target)
+                    }
                 )
 
-                // 2. Centered Transport Row (Shuffle | Prev | Play/Pause | Next | Repeat)
+                // 2. Centered Transport Row (Shuffle | Prev | Play/Pause | Next | Repeat) with Tactile Haptics
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = onToggleShuffle,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onToggleShuffle()
+                        },
                         modifier = Modifier
                             .size(40.dp)
                             .testTag("now_playing_shuffle_btn")
@@ -515,7 +596,10 @@ fun NowPlayingScreen(
                     }
 
                     IconButton(
-                        onClick = onSkipPrevious,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSkipPrevious()
+                        },
                         modifier = Modifier
                             .size(52.dp)
                             .testTag("now_playing_prev_btn")
@@ -532,7 +616,10 @@ fun NowPlayingScreen(
                         modifier = Modifier
                             .size(64.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onTogglePlayPause)
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                onTogglePlayPause()
+                            }
                             .testTag("now_playing_play_pause_btn"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -545,7 +632,10 @@ fun NowPlayingScreen(
                     }
 
                     IconButton(
-                        onClick = onSkipNext,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSkipNext()
+                        },
                         modifier = Modifier
                             .size(52.dp)
                             .testTag("now_playing_next_btn")
@@ -559,7 +649,10 @@ fun NowPlayingScreen(
                     }
 
                     IconButton(
-                        onClick = onCycleRepeat,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onCycleRepeat()
+                        },
                         modifier = Modifier
                             .size(40.dp)
                             .testTag("now_playing_repeat_btn")
@@ -631,6 +724,7 @@ fun NowPlayingScreen(
                             .size(44.dp)
                             .clip(CircleShape)
                             .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 scope.launch {
                                     pagerState.animateScrollToPage(if (lyricsActive) 0 else 1)
                                 }
@@ -652,6 +746,7 @@ fun NowPlayingScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 val launchedOutputSwitcher = launchSystemMediaOutputSwitcher(context)
                                 if (!launchedOutputSwitcher) {
                                     showTransformSheet = true
@@ -683,6 +778,7 @@ fun NowPlayingScreen(
                             .size(44.dp)
                             .clip(CircleShape)
                             .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 scope.launch {
                                     pagerState.animateScrollToPage(if (queueActive) 0 else 2)
                                 }
@@ -838,7 +934,8 @@ private fun HexagonCoverArtPage(
     isPlaying: Boolean,
     isFullBleedMode: Boolean,
     showQualityBadge: Boolean,
-    inlineLyricPreview: String,
+    inlineLyricLines: List<String>,
+    isLoadingLyrics: Boolean,
     onOpenLyrics: () -> Unit,
     onShowOverflowMenu: () -> Unit,
     onToggleLike: () -> Unit,
@@ -860,53 +957,58 @@ private fun HexagonCoverArtPage(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = if (isFullBleedMode) 12.dp else 26.dp),
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly
+        verticalArrangement = if (isFullBleedMode) Arrangement.Bottom else Arrangement.SpaceEvenly
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false),
-            contentAlignment = Alignment.Center
-        ) {
-            val artShape = RoundedCornerShape(if (isFullBleedMode) 14.dp else 20.dp)
-            val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
+        if (isFullBleedMode) {
+            // Leave the top half open so the edge-to-edge full-bleed cover art shines behind it (PDF Page 3)
+            Spacer(modifier = Modifier.weight(1f))
+        } else {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(if (isFullBleedMode) 1.0f else 0.92f)
-                    .aspectRatio(1f)
-                    .graphicsLayer {
-                        scaleX = artScale
-                        scaleY = artScale
-                    }
-                    .shadow(
-                        elevation = 24.dp,
-                        shape = artShape,
-                        ambientColor = Color.Black.copy(alpha = 0.55f),
-                        spotColor = Color.Black.copy(alpha = 0.65f)
-                    )
-                    .clip(artShape)
-                    .background(Color(0xFF1C1C1E)),
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
                 contentAlignment = Alignment.Center
             ) {
-                if (!track.artworkUriString.isNullOrBlank()) {
-                    val req = rememberSizedImageRequest(track.artworkUriString, 640)
-                    AsyncImage(
-                        model = req,
-                        contentDescription = track.title,
-                        contentScale = ContentScale.Crop,
-                        error = painterResource(id = fallbackRes),
-                        placeholder = painterResource(id = fallbackRes),
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(id = fallbackRes),
-                        contentDescription = track.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                val artShape = RoundedCornerShape(20.dp)
+                val fallbackRes = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .aspectRatio(1f)
+                        .graphicsLayer {
+                            scaleX = artScale
+                            scaleY = artScale
+                        }
+                        .shadow(
+                            elevation = 24.dp,
+                            shape = artShape,
+                            ambientColor = Color.Black.copy(alpha = 0.55f),
+                            spotColor = Color.Black.copy(alpha = 0.65f)
+                        )
+                        .clip(artShape)
+                        .background(Color(0xFF1C1C1E)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!track.artworkUriString.isNullOrBlank()) {
+                        val req = rememberSizedImageRequest(track.artworkUriString, 640)
+                        AsyncImage(
+                            model = req,
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            error = painterResource(id = fallbackRes),
+                            placeholder = painterResource(id = fallbackRes),
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = fallbackRes),
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
         }
@@ -914,7 +1016,7 @@ private fun HexagonCoverArtPage(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp),
+                .padding(top = 8.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (showQualityBadge) {
@@ -922,7 +1024,7 @@ private fun HexagonCoverArtPage(
                     text = specLine,
                     style = TabularMonoTextStyle.copy(fontSize = 11.sp),
                     fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.62f),
+                    color = Color.White.copy(alpha = 0.64f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -932,7 +1034,7 @@ private fun HexagonCoverArtPage(
                 )
             }
 
-            // Title, Artist + Circular Favorite & Overflow pills
+            // Title, Artist + Circular Star/Like & Overflow pills (exact PDF Page 3)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -941,8 +1043,8 @@ private fun HexagonCoverArtPage(
                     Text(
                         text = track.title,
                         style = MaterialTheme.typography.headlineSmall.copy(
-                            fontSize = 22.sp,
-                            letterSpacing = (-0.4).sp
+                            fontSize = 23.sp,
+                            letterSpacing = (-0.5).sp
                         ),
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
@@ -960,9 +1062,9 @@ private fun HexagonCoverArtPage(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 CircularWhiteTranslucentIcon(
-                    icon = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    icon = if (track.isLiked) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                     contentDescription = stringResource(R.string.action_like),
-                    iconTint = Color.White,
+                    iconTint = if (track.isLiked) Color(0xFF30D158) else Color.White,
                     onClick = onToggleLike,
                     modifier = Modifier.testTag("now_playing_like_btn")
                 )
@@ -976,45 +1078,78 @@ private fun HexagonCoverArtPage(
                 )
             }
 
-            // Compact Inline Lyrics Preview Card between Artist subtitle and Seek Bar
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.11f),
-                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onOpenLyrics)
-                    .testTag("now_playing_inline_lyrics_card")
-            ) {
-                Row(
+            // Live 2-line Inline Lyrics Preview (PDF Page 3) — compact pill only when no lyrics are loaded
+            if (inlineLyricLines.isNotEmpty()) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenLyrics)
+                        .padding(vertical = 4.dp)
+                        .testTag("now_playing_inline_lyrics_card"),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = Color(0xFF30D158),
-                        modifier = Modifier.size(16.dp)
-                    )
                     Text(
-                        text = inlineLyricPreview.ifBlank { "Lyrics" },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.90f),
+                        text = inlineLyricLines.first(),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Expand lyrics",
-                        tint = Color.White.copy(alpha = 0.65f),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    val nextLine = inlineLyricLines.getOrNull(1)
+                    if (!nextLine.isNullOrBlank()) {
+                        Text(
+                            text = nextLine,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            ),
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.56f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.11f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenLyrics)
+                        .testTag("now_playing_inline_lyrics_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = Color(0xFF30D158),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (isLoadingLyrics) "Lining up the lyrics" else "Lyrics",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.90f),
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Expand lyrics",
+                            tint = Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1048,7 +1183,11 @@ private fun CircularWhiteTranslucentIcon(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Frosted Translucent Glass Overflow Menu (exact PDF Page 2 style):
+ * Floating rounded 24dp translucent glass card with centered Star/Like header
+ * and hairline divider rows.
+ */
 @Composable
 private fun NowPlayingOverflowSheet(
     track: MediaTrack,
@@ -1070,171 +1209,241 @@ private fun NowPlayingOverflowSheet(
     onToggleFullBleed: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    ModalBottomSheet(
+    val isLight = MaterialTheme.colorScheme.isLightScheme()
+    val glassBg = if (isLight) {
+        Color(0xFFEBE8E4).copy(alpha = 0.92f)
+    } else {
+        Color(0xFF222226).copy(alpha = 0.93f)
+    }
+    val glassText = if (isLight) Color(0xFF141416) else Color(0xFFF5F5F7)
+    val glassDivider = if (isLight) Color(0xFF000000).copy(alpha = 0.09f) else Color(0xFFFFFFFF).copy(alpha = 0.11f)
+    val glassBorder = if (isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f)
+    val haptics = LocalHapticFeedback.current
+
+    Dialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .padding(horizontal = 24.dp, vertical = 56.dp),
+            contentAlignment = Alignment.CenterEnd
         ) {
-            // Centered Like Header Pill
             Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(24.dp),
+                color = glassBg,
+                border = BorderStroke(0.75.dp, glassBorder),
+                shadowElevation = 24.dp,
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable {
-                        onToggleLike()
-                        onDismiss()
-                    }
-                    .testTag("overflow_sheet_like_pill")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = if (track.isLiked) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                        contentDescription = null,
-                        tint = if (track.isLiked) Color(0xFF30D158) else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
+                    .widthIn(min = 250.dp, max = 300.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
                     )
-                    Text(
-                        text = if (track.isLiked) "Liked" else "Like",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                    .testTag("now_playing_frosted_menu")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Centered Star / Like Header matching PDF Page 2
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleLike()
+                                onDismiss()
+                            }
+                            .padding(vertical = 16.dp)
+                            .testTag("overflow_sheet_like_pill"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (track.isLiked) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                            contentDescription = null,
+                            tint = if (track.isLiked) Color(0xFF30D158) else glassText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = if (track.isLiked) "Liked" else "Like",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = glassText
+                        )
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = glassDivider)
+
+                    val sleepBadge = when {
+                        sleepTimerEndOfTrack -> "End"
+                        sleepTimerRemainingMs > 0L -> formatDuration(sleepTimerRemainingMs)
+                        else -> null
+                    }
+                    val offsetBadge = if (lyricsSyncOffsetMs != 0L) {
+                        String.format(java.util.Locale.US, "%+.1fs", lyricsSyncOffsetMs / 1000f)
+                    } else null
+
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.Tune,
+                        label = "Speed & Pitch",
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onOpenTransform() }
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.GraphicEq,
+                        label = "10-Band EQ & Tone Pad",
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onOpenEqualizer() }
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.Transform,
+                        label = "Convert / Extract Audio",
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onConvertOrExtract() }
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.Info,
+                        label = "Song Info & Edit Tags",
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onOpenSongInfo() }
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.Bedtime,
+                        label = "Sleep timer",
+                        trailingBadge = sleepBadge,
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onOpenSleepTimer() },
+                        testTag = "overflow_sleep_timer"
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.Timer,
+                        label = "Lyrics offset",
+                        trailingBadge = offsetBadge,
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onOpenLyricsOffset() },
+                        testTag = "overflow_lyrics_offset"
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = "Copy log",
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onCopyLog() },
+                        testTag = "overflow_copy_log"
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        label = "Add to playlist",
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onAddToPlaylist() }
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.Download,
+                        label = "Download / Save Copy",
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onDownloadTrack() }
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.Fullscreen,
+                        label = if (isFullBleedMode) "Standard cover art" else "Full-screen cover art",
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        onClick = { onDismiss(); onToggleFullBleed() }
+                    )
+                    OverflowGlassRow(
+                        icon = Icons.Rounded.Settings,
+                        label = "Settings",
+                        textColor = glassText,
+                        dividerColor = glassDivider,
+                        showDivider = false,
+                        onClick = { onDismiss(); onOpenSettings() }
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-
-            val sleepBadge = when {
-                sleepTimerEndOfTrack -> "End of track"
-                sleepTimerRemainingMs > 0L -> formatDuration(sleepTimerRemainingMs)
-                else -> null
-            }
-            val offsetBadge = if (lyricsSyncOffsetMs != 0L) {
-                String.format(java.util.Locale.US, "%+.1fs", lyricsSyncOffsetMs / 1000f)
-            } else null
-
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.Bedtime,
-                label = "Sleep timer",
-                trailingBadge = sleepBadge,
-                onClick = { onDismiss(); onOpenSleepTimer() },
-                testTag = "overflow_sleep_timer"
-            )
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.Timer,
-                label = "Lyrics offset",
-                trailingBadge = offsetBadge,
-                onClick = { onDismiss(); onOpenLyricsOffset() },
-                testTag = "overflow_lyrics_offset"
-            )
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.ContentCopy,
-                label = "Copy log",
-                onClick = { onDismiss(); onCopyLog() },
-                testTag = "overflow_copy_log"
-            )
-            OverflowSheetActionRow(
-                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                label = "Add to playlist",
-                onClick = { onDismiss(); onAddToPlaylist() }
-            )
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.Tune,
-                label = "Speed & Pitch",
-                onClick = { onDismiss(); onOpenTransform() }
-            )
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.GraphicEq,
-                label = "Equalizer (13×9 Tone Pad)",
-                onClick = { onDismiss(); onOpenEqualizer() }
-            )
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.Info,
-                label = "Song info & Edit tags",
-                onClick = { onDismiss(); onOpenSongInfo() }
-            )
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.Transform,
-                label = "Convert / Extract Audio",
-                onClick = { onDismiss(); onConvertOrExtract() }
-            )
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.Download,
-                label = "Download / Save Copy",
-                onClick = { onDismiss(); onDownloadTrack() }
-            )
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.Fullscreen,
-                label = if (isFullBleedMode) "Standard cover art" else "Full-screen cover art",
-                onClick = { onDismiss(); onToggleFullBleed() }
-            )
-            OverflowSheetActionRow(
-                icon = Icons.Rounded.Settings,
-                label = "Settings",
-                onClick = { onDismiss(); onOpenSettings() }
-            )
         }
     }
 }
 
 @Composable
-private fun OverflowSheetActionRow(
+private fun OverflowGlassRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
+    textColor: Color,
+    dividerColor: Color,
     trailingBadge: String? = null,
+    showDivider: Boolean = true,
     onClick: () -> Unit,
     testTag: String? = null
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(21.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        if (!trailingBadge.isNullOrBlank()) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-            ) {
-                Text(
-                    text = trailingBadge,
-                    style = TabularMonoTextStyle.copy(fontSize = 11.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                )
+    val haptics = LocalHapticFeedback.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+                .clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+                .padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(modifier = Modifier.width(13.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                fontWeight = FontWeight.Medium,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (!trailingBadge.isNullOrBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF30D158).copy(alpha = 0.18f)
+                ) {
+                    Text(
+                        text = trailingBadge,
+                        style = TabularMonoTextStyle.copy(fontSize = 10.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF30D158),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
             }
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = dividerColor,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
     }
 }
@@ -1243,10 +1452,8 @@ private fun OverflowSheetActionRow(
 private fun HexagonScrubberSection(
     positionMs: Long,
     durationMs: Long,
-    qualityLabel: String,
     showTotalDuration: Boolean,
-    onSeekTo: (Long) -> Unit,
-    onTapQualityBadge: () -> Unit
+    onSeekTo: (Long) -> Unit
 ) {
     val safeDuration = durationMs.coerceAtLeast(1L)
     var isDragging by remember { mutableStateOf(false) }
@@ -1293,31 +1500,6 @@ private fun HexagonScrubberSection(
                 style = TabularMonoTextStyle.copy(fontSize = 11.sp),
                 color = Color.White.copy(alpha = 0.65f)
             )
-
-            if (qualityLabel.isNotBlank()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onTapQualityBadge)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Headphones,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.72f),
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = qualityLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 1
-                    )
-                }
-            }
 
             Text(
                 text = if (showTotalDuration) formatDuration(durationMs) else "-${formatDuration(remainingMs)}",

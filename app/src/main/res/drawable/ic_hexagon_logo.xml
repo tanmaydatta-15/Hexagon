@@ -8,20 +8,33 @@
     <path
         android:fillColor="#141416"
         android:pathData="M24,2 A22,22 0 1,1 23.99,2 Z" />
-    <!-- Geometric Hexagon ring -->
+    <!-- Soft-cornered organic hexagon ring -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M24,9.5 L36.6,16.75 L36.6,31.25 L24,38.5 L11.4,31.25 L11.4,16.75 Z"
+        android:fillColor="#16FFFFFF"
+        android:pathData="M26.6,10.5 L34.4,15.0 Q37.0,16.5 37.0,19.5 L37.0,28.5 Q37.0,31.5 34.4,33.0 L26.6,37.5 Q24.0,39.0 21.4,37.5 L13.6,33.0 Q11.0,31.5 11.0,28.5 L11.0,19.5 Q11.0,16.5 13.6,15.0 L21.4,10.5 Q24.0,9.0 26.6,10.5 Z"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="2.8" />
-    <!-- Subtle inner facet -->
+        android:strokeWidth="2.4" />
+    <!-- Top fluid wave stroke -->
     <path
-        android:fillColor="#1AFFFFFF"
-        android:pathData="M24,14 L32.7,19 L32.7,29 L24,34 L15.3,29 L15.3,19 Z" />
-    <!-- Emerald green (#30D158) play core -->
+        android:fillColor="#00000000"
+        android:pathData="M17.8,18.7 C20.3,16.6 22.8,16.6 24.0,18.7 C25.2,20.8 27.7,20.8 30.2,18.7"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.7" />
+    <!-- Center emerald (#30D158) fluid wave stroke -->
     <path
-        android:fillColor="#30D158"
-        android:pathData="M20.8,18.2 L30.6,24 L20.8,29.8 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M15.6,24.0 C18.9,21.3 22.1,21.3 24.0,24.0 C25.9,26.7 29.1,26.7 32.4,24.0"
+        android:strokeColor="#30D158"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.9" />
+    <!-- Bottom fluid wave stroke -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M17.8,29.3 C20.3,27.2 22.8,27.2 24.0,29.3 C25.2,31.4 27.7,31.4 30.2,29.3"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.7" />
 </vector>

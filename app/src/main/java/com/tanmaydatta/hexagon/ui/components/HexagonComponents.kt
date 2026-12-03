@@ -1,9 +1,14 @@
 package com.tanmaydatta.hexagon.ui.components
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,10 +67,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -687,6 +697,7 @@ fun HexagonMiniPlayerBar(
     onExpand: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit = {},
     onDismiss: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -694,6 +705,26 @@ fun HexagonMiniPlayerBar(
     val progress = if (playbackState.durationMs > 0L) {
         (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
+
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val swipeSkipThresholdPx = with(density) { 68.dp.toPx() }
+    val swipeDismissThresholdPx = with(density) { 54.dp.toPx() }
+
+    var rawDragX by remember { mutableFloatStateOf(0f) }
+    var rawDragY by remember { mutableFloatStateOf(0f) }
+    var thresholdTickFired by remember { mutableStateOf(false) }
+
+    val animatedOffsetX by animateFloatAsState(
+        targetValue = rawDragX,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "mini_player_drag_x"
+    )
+    val animatedOffsetY by animateFloatAsState(
+        targetValue = rawDragY,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "mini_player_drag_y"
+    )
 
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val reduceBlur = LocalReduceDynamicBlur.current
@@ -708,8 +739,64 @@ fun HexagonMiniPlayerBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
+            .graphicsLayer {
+                translationX = animatedOffsetX
+                translationY = animatedOffsetY
+                val dismissRatio = (animatedOffsetY / (swipeDismissThresholdPx * 1.6f)).coerceIn(0f, 0.65f)
+                alpha = 1f - dismissRatio
+            }
             .clip(pillShape)
-            .clickable(onClick = onExpand)
+            .pointerInput(track.id) {
+                detectDragGestures(
+                    onDragStart = { thresholdTickFired = false },
+                    onDragEnd = {
+                        when {
+                            rawDragY >= swipeDismissThresholdPx -> {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                onDismiss()
+                            }
+                            rawDragX <= -swipeSkipThresholdPx -> {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                onSkipNext()
+                            }
+                            rawDragX >= swipeSkipThresholdPx -> {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                onSkipPrevious()
+                            }
+                        }
+                        rawDragX = 0f
+                        rawDragY = 0f
+                        thresholdTickFired = false
+                    },
+                    onDragCancel = {
+                        rawDragX = 0f
+                        rawDragY = 0f
+                        thresholdTickFired = false
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    val nextX = (rawDragX + dragAmount.x).coerceIn(-swipeSkipThresholdPx * 1.35f, swipeSkipThresholdPx * 1.35f)
+                    val nextY = (rawDragY + dragAmount.y).coerceIn(0f, swipeDismissThresholdPx * 1.5f)
+                    if (kotlin.math.abs(nextX) >= nextY) {
+                        rawDragX = nextX
+                        rawDragY = 0f
+                    } else {
+                        rawDragY = nextY
+                        rawDragX = 0f
+                    }
+                    val crossed = kotlin.math.abs(rawDragX) >= swipeSkipThresholdPx || rawDragY >= swipeDismissThresholdPx
+                    if (crossed && !thresholdTickFired) {
+                        thresholdTickFired = true
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    } else if (!crossed && thresholdTickFired) {
+                        thresholdTickFired = false
+                    }
+                }
+            }
+            .clickable {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onExpand()
+            }
             .testTag("mini_player_bar"),
         shape = pillShape,
         color = baseGlass,
@@ -789,7 +876,10 @@ fun HexagonMiniPlayerBar(
                     Spacer(modifier = Modifier.width(4.dp))
 
                     IconButton(
-                        onClick = onTogglePlayPause,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            onTogglePlayPause()
+                        },
                         modifier = Modifier.testTag("mini_player_play_pause")
                     ) {
                         Icon(
@@ -801,7 +891,10 @@ fun HexagonMiniPlayerBar(
                     }
 
                     IconButton(
-                        onClick = onSkipNext,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSkipNext()
+                        },
                         modifier = Modifier.testTag("mini_player_next")
                     ) {
                         Icon(
@@ -814,7 +907,10 @@ fun HexagonMiniPlayerBar(
 
                     // Close / Dismiss (X) button so user can stop playback and dismiss the mini-player pill
                     IconButton(
-                        onClick = onDismiss,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onDismiss()
+                        },
                         modifier = Modifier.testTag("mini_player_dismiss")
                     ) {
                         Icon(

@@ -144,8 +144,8 @@ data class HexagonAppUiState(
 class HexagonViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = HexagonDatabase.getInstance(application)
-    private val repository = HexagonRepository(application, db.echoDao())
-    private val artistArtworkManager = ArtistArtworkManager(application, db.echoDao())
+    private val repository = HexagonRepository(application, db.hexagonDao())
+    private val artistArtworkManager = ArtistArtworkManager(application, db.hexagonDao())
     private val preferences = PreferencesManager(application)
     private val downloadManager = MediaDownloadManager(application, repository)
     private val converterEngine = MediaConverterEngine(application, repository)

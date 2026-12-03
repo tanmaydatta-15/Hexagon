@@ -222,7 +222,9 @@ fun HexagonSubScreenHeader(
 }
 
 /**
- * Crisp geometric Hexagon brand emblem with monochrome outline and emerald (#30D158) core accent.
+ * BitChord-inspired organic Wave-Hexagon brand emblem:
+ * soft-cornered hexagonal silhouette containing three thick rounded-cap horizontal fluid wave strokes
+ * in monochrome black/white with subtle emerald (#30D158) center accent.
  */
 @Composable
 fun HexagonBrandEmblem(
@@ -234,17 +236,33 @@ fun HexagonBrandEmblem(
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
+        val dim = minOf(w, h)
         val cx = w / 2f
         val cy = h / 2f
-        val radius = minOf(w, h) * 0.42f
-        val strokeW = (minOf(w, h) * 0.095f).coerceAtLeast(2.2f)
+        val radius = dim * 0.44f
+        val cornerRound = 0.21f
+        val hexStroke = (dim * 0.082f).coerceAtLeast(1.9f)
+        val waveStroke = (dim * 0.095f).coerceAtLeast(2.2f)
 
+        // Compute 6 pointy-top vertices and round each corner softly via quadratic Bezier curves
+        val pts = Array(6) { i ->
+            val rad = Math.toRadians((60.0 * i) - 90.0)
+            Offset(
+                cx + (radius * kotlin.math.cos(rad)).toFloat(),
+                cy + (radius * kotlin.math.sin(rad)).toFloat()
+            )
+        }
         val hexPath = Path().apply {
             for (i in 0 until 6) {
-                val angleRad = Math.toRadians((60.0 * i) - 90.0)
-                val x = cx + (radius * kotlin.math.cos(angleRad)).toFloat()
-                val y = cy + (radius * kotlin.math.sin(angleRad)).toFloat()
-                if (i == 0) moveTo(x, y) else lineTo(x, y)
+                val prev = pts[(i + 5) % 6]
+                val curr = pts[i]
+                val next = pts[(i + 1) % 6]
+                val beforeX = curr.x + (prev.x - curr.x) * cornerRound
+                val beforeY = curr.y + (prev.y - curr.y) * cornerRound
+                val afterX = curr.x + (next.x - curr.x) * cornerRound
+                val afterY = curr.y + (next.y - curr.y) * cornerRound
+                if (i == 0) moveTo(beforeX, beforeY) else lineTo(beforeX, beforeY)
+                quadraticTo(curr.x, curr.y, afterX, afterY)
             }
             close()
         }
@@ -252,20 +270,40 @@ fun HexagonBrandEmblem(
             path = hexPath,
             color = tint,
             style = Stroke(
-                width = strokeW,
+                width = hexStroke,
                 cap = StrokeCap.Round,
                 join = androidx.compose.ui.graphics.StrokeJoin.Round
             )
         )
 
-        val playR = radius * 0.44f
-        val playPath = Path().apply {
-            moveTo(cx - playR * 0.55f, cy - playR * 0.85f)
-            lineTo(cx + playR * 0.95f, cy)
-            lineTo(cx - playR * 0.55f, cy + playR * 0.85f)
-            close()
+        fun drawWave(yOffset: Float, halfWidth: Float, amp: Float, color: Color, strokeWidth: Float) {
+            val y = cy + yOffset
+            val left = cx - halfWidth
+            val right = cx + halfWidth
+            val wavePath = Path().apply {
+                moveTo(left, y)
+                cubicTo(
+                    left + halfWidth * 0.40f, y - amp,
+                    cx - halfWidth * 0.20f, y - amp,
+                    cx, y
+                )
+                cubicTo(
+                    cx + halfWidth * 0.20f, y + amp,
+                    right - halfWidth * 0.40f, y + amp,
+                    right, y
+                )
+            }
+            drawPath(
+                path = wavePath,
+                color = color,
+                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+            )
         }
-        drawPath(path = playPath, color = accentGreen)
+
+        // Top, middle (emerald accent), and bottom thick rounded-cap horizontal fluid wave strokes
+        drawWave(yOffset = -radius * 0.34f, halfWidth = radius * 0.43f, amp = radius * 0.14f, color = tint, strokeWidth = waveStroke)
+        drawWave(yOffset = 0f, halfWidth = radius * 0.56f, amp = radius * 0.18f, color = accentGreen, strokeWidth = waveStroke * 1.08f)
+        drawWave(yOffset = radius * 0.34f, halfWidth = radius * 0.43f, amp = radius * 0.14f, color = tint, strokeWidth = waveStroke)
     }
 }
 

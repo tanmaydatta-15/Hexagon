@@ -129,13 +129,8 @@ fun AboutScreen(
 
     val context = LocalContext.current
     var activeModal by remember { mutableStateOf<AboutModalType?>(null) }
-    val versionBadgeText = remember(context) {
-        val pkgInfo = runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0)
-        }.getOrNull()
-        val vName = pkgInfo?.versionName ?: "1.0"
-        val vCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 1L
-        "$vName ($vCode)"
+    val versionBadgeText = remember {
+        "v${com.tanmaydatta.hexagon.BuildConfig.VERSION_NAME} (${com.tanmaydatta.hexagon.BuildConfig.VERSION_CODE})"
     }
 
     val openInstagram: () -> Unit = {

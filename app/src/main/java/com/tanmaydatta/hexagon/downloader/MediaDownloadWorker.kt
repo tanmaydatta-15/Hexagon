@@ -178,7 +178,7 @@ class MediaDownloadWorker(
             ).distinct().joinToString(" • ")
 
             if (autoImport) {
-                val dao = HexagonDatabase.getInstance(applicationContext).echoDao()
+                val dao = HexagonDatabase.getInstance(applicationContext).hexagonDao()
                 val repo = HexagonRepository(applicationContext, dao)
                 val platform = out.artist?.takeIf { it.isNotBlank() } ?: out.route.badge
                 repo.markDownloaded(

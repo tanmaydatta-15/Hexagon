@@ -464,7 +464,7 @@ fun SettingsScreen(
                             item(key = "main_footer") {
                                 Spacer(modifier = Modifier.height(26.dp))
                                 Text(
-                                    text = "Hexagon v2.1.1.21 • Tanmay Datta • Licences",
+                                    text = "Hexagon v${com.tanmaydatta.hexagon.BuildConfig.VERSION_NAME} • Tanmay Datta • Licences",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
@@ -974,7 +974,7 @@ fun SettingsScreen(
                                     title = "Concurrent downloads",
                                     subtitle = "${settings.concurrentDownloads} parallel jobs",
                                     onClick = viewModel::cycleConcurrentDownloads,
-                                    testTag = "setting_seal_concurrent"
+                                    testTag = "setting_dl_concurrent"
                                 )
                                 SettingsSwitchRow(
                                     index = 2,
@@ -984,7 +984,7 @@ fun SettingsScreen(
                                     subtitle = "Send cookies for private or member URLs",
                                     checked = settings.useCookiesAuth,
                                     onCheckedChange = viewModel::setUseCookiesAuth,
-                                    testTag = "setting_seal_cookies"
+                                    testTag = "setting_dl_cookies"
                                 )
                                 SettingsClickRow(
                                     index = 3,
@@ -993,7 +993,7 @@ fun SettingsScreen(
                                     title = "Network User-Agent",
                                     subtitle = settings.downloadUserAgent.label,
                                     onClick = viewModel::cycleDownloadUserAgent,
-                                    testTag = "setting_seal_ua"
+                                    testTag = "setting_dl_ua"
                                 )
                             }
                         }
@@ -1007,7 +1007,7 @@ fun SettingsScreen(
                                     title = "Default download mode",
                                     subtitle = settings.downloadMode.label,
                                     onClick = viewModel::cycleDownloadMode,
-                                    testTag = "setting_seal_mode"
+                                    testTag = "setting_dl_mode"
                                 )
                                 SettingsClickRow(
                                     index = 1,
@@ -1025,7 +1025,7 @@ fun SettingsScreen(
                                     title = "Preferred video container",
                                     subtitle = settings.downloadVideoContainer.label,
                                     onClick = viewModel::cycleDownloadVideoContainer,
-                                    testTag = "setting_seal_container"
+                                    testTag = "setting_dl_container"
                                 )
                                 SettingsClickRow(
                                     index = 3,
@@ -1043,7 +1043,7 @@ fun SettingsScreen(
                                     title = "Max video resolution",
                                     subtitle = settings.downloadVideoResolution.label,
                                     onClick = viewModel::cycleDownloadVideoResolution,
-                                    testTag = "setting_seal_resolution"
+                                    testTag = "setting_dl_resolution"
                                 )
                                 SettingsClickRow(
                                     index = 5,
@@ -1052,7 +1052,7 @@ fun SettingsScreen(
                                     title = "Preferred audio format",
                                     subtitle = settings.downloadAudioFormat.label,
                                     onClick = viewModel::cycleDownloadAudioFormat,
-                                    testTag = "setting_seal_audio_format"
+                                    testTag = "setting_dl_audio_format"
                                 )
                                 SettingsClickRow(
                                     index = 6,
@@ -1086,7 +1086,7 @@ fun SettingsScreen(
                                     subtitle = "Include SRT / VTT captions when available",
                                     checked = settings.embedSubtitles,
                                     onCheckedChange = viewModel::setEmbedSubtitles,
-                                    testTag = "setting_seal_subtitles"
+                                    testTag = "setting_dl_subtitles"
                                 )
                                 SettingsSwitchRow(
                                     index = 2,
@@ -1096,7 +1096,7 @@ fun SettingsScreen(
                                     subtitle = "Save into Movies/Hexagon or Music/Hexagon",
                                     checked = settings.splitSubfolders,
                                     onCheckedChange = viewModel::setSplitSubfolders,
-                                    testTag = "setting_seal_subfolders"
+                                    testTag = "setting_dl_subfolders"
                                 )
                                 SettingsSwitchRow(
                                     index = 3,
@@ -1106,7 +1106,7 @@ fun SettingsScreen(
                                     subtitle = "Sanitize special characters cleanly",
                                     checked = settings.restrictFilenames,
                                     onCheckedChange = viewModel::setRestrictFilenames,
-                                    testTag = "setting_seal_restrict_names"
+                                    testTag = "setting_dl_restrict_names"
                                 )
                                 SettingsClickRow(
                                     index = 4,
@@ -1115,7 +1115,7 @@ fun SettingsScreen(
                                     title = "Output filename template",
                                     subtitle = settings.filenameTemplate.label,
                                     onClick = viewModel::cycleFilenameTemplate,
-                                    testTag = "setting_seal_template"
+                                    testTag = "setting_dl_template"
                                 )
                                 SettingsSwitchRow(
                                     index = 5,
@@ -1125,7 +1125,7 @@ fun SettingsScreen(
                                     subtitle = "Register finished downloads automatically",
                                     checked = settings.autoImportDownloads,
                                     onCheckedChange = viewModel::setAutoImportDownloads,
-                                    testTag = "setting_seal_auto_import"
+                                    testTag = "setting_dl_auto_import"
                                 )
                                 SettingsClickRow(
                                     index = 6,
@@ -1548,7 +1548,7 @@ fun SettingsScreen(
                                     total = 3,
                                     icon = Icons.Rounded.Info,
                                     title = "About Hexagon & Licences",
-                                    subtitle = "Version v2.1.1.21 • Tanmay Datta • GPL-3.0",
+                                    subtitle = "Version v${com.tanmaydatta.hexagon.BuildConfig.VERSION_NAME} • Tanmay Datta • GPL-3.0",
                                     onClick = { viewModel.openAbout(true) },
                                     testTag = "setting_about"
                                 )

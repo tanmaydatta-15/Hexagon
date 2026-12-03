@@ -69,12 +69,12 @@ class PreferencesManager(private val context: Context) {
         val AUTO_PLAY_SIMILAR = booleanPreferencesKey("auto_play_similar")
         val FILTER_NON_MUSIC_AUDIO = booleanPreferencesKey("filter_non_music_audio")
 
-        // Seal Downloader
-        val DL_DOWNLOAD_MODE = stringPreferencesKey("seal_download_mode")
+        // Media Downloader
+        val DL_DOWNLOAD_MODE = stringPreferencesKey("dl_download_mode")
         val DEFAULT_DOWNLOAD_PRESET = stringPreferencesKey("default_download_preset")
-        val DL_VIDEO_CONTAINER = stringPreferencesKey("seal_video_container")
-        val DL_VIDEO_RES = stringPreferencesKey("seal_video_res")
-        val DL_AUDIO_FORMAT = stringPreferencesKey("seal_audio_format")
+        val DL_VIDEO_CONTAINER = stringPreferencesKey("dl_video_container")
+        val DL_VIDEO_RES = stringPreferencesKey("dl_video_res")
+        val DL_AUDIO_FORMAT = stringPreferencesKey("dl_audio_format")
         val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
         val CONCURRENT_DOWNLOADS = intPreferencesKey("concurrent_downloads")
         val EMBED_DOWNLOAD_METADATA = booleanPreferencesKey("embed_download_metadata")
@@ -83,10 +83,10 @@ class PreferencesManager(private val context: Context) {
         val RESTRICT_FILENAMES = booleanPreferencesKey("restrict_filenames")
         val FILENAME_TEMPLATE = stringPreferencesKey("filename_template")
         val USE_COOKIES_AUTH = booleanPreferencesKey("use_cookies_auth")
-        val DL_USER_AGENT = stringPreferencesKey("seal_user_agent")
+        val DL_USER_AGENT = stringPreferencesKey("dl_user_agent")
         val AUTO_IMPORT_DOWNLOADS = booleanPreferencesKey("auto_import_downloads")
 
-        // Minimo Video
+        // Video Lab
         val DEFAULT_VIDEO_PRESET = stringPreferencesKey("default_video_preset")
         val DEFAULT_VIDEO_CODEC = stringPreferencesKey("default_video_codec")
         val DEFAULT_VIDEO_BITRATE = floatPreferencesKey("default_video_bitrate")
@@ -94,7 +94,7 @@ class PreferencesManager(private val context: Context) {
         val HW_ENCODER_PRIORITY = booleanPreferencesKey("hw_encoder_priority")
         val KEEP_ORIGINAL_VIDEO = booleanPreferencesKey("keep_original_video")
 
-        // Minimo Photo
+        // Photo Studio
         val DEFAULT_PHOTO_FORMAT = stringPreferencesKey("default_photo_format")
         val DEFAULT_PHOTO_QUALITY = intPreferencesKey("default_photo_quality")
         val DEFAULT_PHOTO_SCALE = intPreferencesKey("default_photo_scale")
@@ -119,16 +119,16 @@ class PreferencesManager(private val context: Context) {
         val EQ_VIRT_STRENGTH = intPreferencesKey("eq_virt_strength")
         val EQ_BALANCE = floatPreferencesKey("eq_balance")
 
-        // Auto Update & Seal Sheet Prefs
+        // Auto Update & Download Sheet Prefs
         val AUTO_UPDATE_ENABLED = booleanPreferencesKey("auto_update_enabled")
         val UPDATE_CHANNEL = stringPreferencesKey("update_channel")
         val UPDATE_REPO_SLUG = stringPreferencesKey("update_repo_slug")
         val DIRECT_UPDATE_FEED_URL = stringPreferencesKey("direct_update_feed_url")
-        val DL_PREFERRED_VIDEO_FORMAT = stringPreferencesKey("seal_preferred_video_format")
-        val DL_VIDEO_QUALITY_LIMIT = stringPreferencesKey("seal_video_quality_limit")
-        val DL_AUDIO_QUALITY = stringPreferencesKey("seal_audio_quality")
+        val DL_PREFERRED_VIDEO_FORMAT = stringPreferencesKey("dl_preferred_video_format")
+        val DL_VIDEO_QUALITY_LIMIT = stringPreferencesKey("dl_video_quality_limit")
+        val DL_AUDIO_QUALITY = stringPreferencesKey("dl_audio_quality")
         val SAVE_DOWNLOAD_THUMBNAIL = booleanPreferencesKey("save_download_thumbnail")
-        val CONVERT_DL_AUDIO = booleanPreferencesKey("convert_seal_audio")
+        val CONVERT_DL_AUDIO = booleanPreferencesKey("convert_dl_audio")
         val PREFERRED_DOWNLOAD_CODEC = stringPreferencesKey("preferred_download_codec")
         val MP3_BITRATE = stringPreferencesKey("mp3_bitrate")
         val DEFAULT_VIDEO_CONTAINER = stringPreferencesKey("default_video_container")
@@ -209,7 +209,7 @@ class PreferencesManager(private val context: Context) {
             defaultPhotoQuality = prefs[Keys.DEFAULT_PHOTO_QUALITY] ?: 80,
             defaultPhotoScalePercent = prefs[Keys.DEFAULT_PHOTO_SCALE] ?: 100,
             stripPhotoExif = prefs[Keys.STRIP_PHOTO_EXIF] ?: true,
-            photoOutputPrefix = parseEnum(prefs[Keys.PHOTO_PREFIX], PhotoPrefixPref.ECHO),
+            photoOutputPrefix = parseEnum(prefs[Keys.PHOTO_PREFIX], PhotoPrefixPref.HEXAGON),
             keepOriginalPhoto = prefs[Keys.KEEP_ORIGINAL_PHOTO] ?: true,
 
             skipSmallCompressionSavings = prefs[Keys.SKIP_SMALL_SAVINGS] ?: true,

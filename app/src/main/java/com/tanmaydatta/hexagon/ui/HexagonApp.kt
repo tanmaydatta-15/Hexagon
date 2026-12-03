@@ -10,6 +10,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -862,6 +863,7 @@ private fun HexagonMiniPlayerBarHost(
         onExpand = { viewModel.setPlayerExpanded(true) },
         onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
         onSkipNext = { viewModel.playbackController.skipNext() },
+        onSkipPrevious = { viewModel.playbackController.skipPrevious() },
         onDismiss = viewModel::dismissPlayback
     )
 }
@@ -982,6 +984,7 @@ private fun HexagonFloatingPillNavBar(
     onSelectTab: (HexagonTab) -> Unit
 ) {
     val isLight = MaterialTheme.colorScheme.isLightScheme()
+    val view = LocalView.current
     val reduceBlur = LocalReduceDynamicBlur.current
     val liquidGlass = LocalLiquidGlass.current
     val activePillBg = MaterialTheme.colorScheme.hexagonNavActiveColor()
@@ -1017,7 +1020,10 @@ private fun HexagonFloatingPillNavBar(
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .clip(CircleShape)
-                        .clickable { onSelectTab(tab) }
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onSelectTab(tab)
+                        }
                         .testTag(tab.testTag)
                 ) {
                     Column(

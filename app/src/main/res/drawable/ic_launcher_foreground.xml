@@ -4,20 +4,33 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer geometric Hexagon ring comfortably inside 66dp adaptive safe zone (radius 25dp centered at 54,54) -->
+    <!-- Soft-cornered organic hexagon silhouette inside 66dp adaptive safe zone -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M54,28 L76.5,41 L76.5,67 L54,80 L31.5,67 L31.5,41 Z"
+        android:fillColor="#14FFFFFF"
+        android:pathData="M58.8,29.3 L73.0,37.5 Q77.8,40.25 77.8,45.75 L77.8,62.25 Q77.8,67.75 73.0,70.5 L58.8,78.7 Q54,81.5 49.2,78.7 L35.0,70.5 Q30.2,67.75 30.2,62.25 L30.2,45.75 Q30.2,40.25 35.0,37.5 L49.2,29.3 Q54,26.5 58.8,29.3 Z"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="5.2" />
-    <!-- Subtle inner facet ring -->
+        android:strokeWidth="4.4" />
+    <!-- Top fluid wave stroke -->
     <path
-        android:fillColor="#18FFFFFF"
-        android:pathData="M54,35.5 L70,44.75 L70,63.25 L54,72.5 L38,63.25 L38,44.75 Z" />
-    <!-- Emerald green (#30D158) geometric play-prism core -->
+        android:fillColor="#00000000"
+        android:pathData="M42.5,44.2 C47.2,40.4 51.8,40.4 54.0,44.2 C56.2,48.0 60.8,48.0 65.5,44.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.0" />
+    <!-- Center emerald (#30D158) fluid wave stroke -->
     <path
-        android:fillColor="#30D158"
-        android:pathData="M48.5,44.2 L65.2,54 L48.5,63.8 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M38.5,54.0 C44.5,49.0 50.5,49.0 54.0,54.0 C57.5,59.0 63.5,59.0 69.5,54.0"
+        android:strokeColor="#30D158"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.4" />
+    <!-- Bottom fluid wave stroke -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M42.5,63.8 C47.2,60.0 51.8,60.0 54.0,63.8 C56.2,67.6 60.8,67.6 65.5,63.8"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.0" />
 </vector>
