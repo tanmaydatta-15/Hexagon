@@ -96,8 +96,14 @@ import com.tanmaydatta.hexagon.data.model.JobStatus
 import com.tanmaydatta.hexagon.data.model.MediaTrack
 import com.tanmaydatta.hexagon.data.model.MediaType
 import com.tanmaydatta.hexagon.ui.components.DrawerDestination
+import com.tanmaydatta.hexagon.ui.components.ExpandableStudioQuickDock
 import com.tanmaydatta.hexagon.ui.components.HexagonMiniPlayerBar
 import com.tanmaydatta.hexagon.ui.components.HexagonNavigationDrawerSheet
+import com.tanmaydatta.hexagon.ui.components.StudioToolId
+import com.tanmaydatta.hexagon.ui.glass.GlassFeel
+import com.tanmaydatta.hexagon.ui.glass.LocalHexagonHaptics
+import com.tanmaydatta.hexagon.ui.glass.glassPressScale
+import com.tanmaydatta.hexagon.ui.glass.hexagonGlassSurface
 import com.tanmaydatta.hexagon.ui.screens.AboutScreen
 import com.tanmaydatta.hexagon.ui.screens.AutoUpdateScreen
 import com.tanmaydatta.hexagon.ui.screens.EqualizerScreen
@@ -107,7 +113,7 @@ import com.tanmaydatta.hexagon.ui.screens.HomeScreen
 import com.tanmaydatta.hexagon.ui.screens.LibraryScreen
 import com.tanmaydatta.hexagon.ui.screens.ListeningStatsScreen
 import com.tanmaydatta.hexagon.ui.screens.NowPlayingScreen
-import com.tanmaydatta.hexagon.ui.screens.ReplayStoryDeckScreen
+import com.tanmaydatta.hexagon.ui.screens.ReplayStoryScreen
 import com.tanmaydatta.hexagon.ui.screens.SearchScreen
 import com.tanmaydatta.hexagon.ui.screens.SettingsScreen
 import com.tanmaydatta.hexagon.ui.screens.TagEditorScreen
@@ -116,6 +122,7 @@ import com.tanmaydatta.hexagon.ui.sheets.AddToPlaylistDialog
 import com.tanmaydatta.hexagon.ui.sheets.AudioExtractorSheet
 import com.tanmaydatta.hexagon.ui.sheets.CodecDiagnosticSheet
 import com.tanmaydatta.hexagon.ui.sheets.CreatePlaylistDialog
+import com.tanmaydatta.hexagon.ui.sheets.DockCustomizerSheet
 import com.tanmaydatta.hexagon.ui.sheets.HexagonTopActionSheet
 import com.tanmaydatta.hexagon.ui.sheets.MediaDownloaderSheet
 import com.tanmaydatta.hexagon.ui.sheets.PhotoConverterSheet
@@ -439,6 +446,7 @@ fun HexagonApp(
                                         onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
                                         onOpenEqualizer = { viewModel.openEqualizer(true) },
                                         onOpenSettings = { viewModel.openSettings(true) },
+                                        onOpenCustomizeDock = { viewModel.openDockCustomizer(true) },
                                         onPlayTrack = viewModel::playTrack,
                                         onRetryDownload = viewModel::retryDownload,
                                         onDismissDownload = viewModel::dismissDownload,
@@ -518,6 +526,36 @@ fun HexagonApp(
                                     )
                                 }
                             }
+                        }
+
+                        // Expandable + Quick-Action Studio Dock on Home & Explore screens
+                        if (currentTab == HexagonTab.HOME || currentTab == HexagonTab.EXPLORE) {
+                            val bottomClearance = when {
+                                !useNavigationRail && hasActiveTrack -> 158.dp
+                                !useNavigationRail -> 92.dp
+                                hasActiveTrack -> 90.dp
+                                else -> 24.dp
+                            }
+                            ExpandableStudioQuickDock(
+                                pinnedToolIds = settings.pinnedStudioTools,
+                                onTriggerTool = { tool ->
+                                    when (tool) {
+                                        StudioToolId.DOWNLOAD_URL -> viewModel.openDownloadSheet()
+                                        StudioToolId.COMPRESS_VIDEO -> viewModel.openVideoConverter()
+                                        StudioToolId.CONVERT_PHOTO -> viewModel.openPhotoConverter()
+                                        StudioToolId.EXTRACT_AUDIO -> viewModel.openAudioExtractor()
+                                        StudioToolId.SCAN_MEDIA -> viewModel.rescanMediaStore()
+                                        StudioToolId.CODEC_RADAR -> viewModel.openDeviceInfo(true)
+                                        StudioToolId.EQUALIZER -> viewModel.openEqualizer(true)
+                                        StudioToolId.REPLAY_DECK -> viewModel.openReplayStoryDeck()
+                                    }
+                                },
+                                onOpenCustomizeDock = { viewModel.openDockCustomizer(true) },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .navigationBarsPadding()
+                                    .padding(end = 18.dp, bottom = bottomClearance)
+                            )
                         }
 
                         // True BitChord Floating Stacked Mini-Player & Navigation Capsule Overlay (Pages 1, 3, 12, 26)
@@ -608,7 +646,7 @@ fun HexagonApp(
                 enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
             ) {
-                ReplayStoryDeckScreen(
+                ReplayStoryScreen(
                     tracks = tracks,
                     onPlayTrack = { track, queue ->
                         viewModel.closeReplayStoryDeck()
@@ -807,6 +845,14 @@ fun HexagonApp(
                 )
             }
 
+            if (uiState.showDockCustomizerSheet) {
+                DockCustomizerSheet(
+                    currentPinnedIds = settings.pinnedStudioTools,
+                    onSavePinnedIds = viewModel::setPinnedStudioTools,
+                    onDismiss = { viewModel.openDockCustomizer(false) }
+                )
+            }
+
             uiState.trackForPlaylistDialog?.let { track ->
                 AddToPlaylistDialog(
                     track = track,
@@ -984,25 +1030,21 @@ private fun HexagonFloatingPillNavBar(
     onSelectTab: (HexagonTab) -> Unit
 ) {
     val isLight = MaterialTheme.colorScheme.isLightScheme()
-    val view = LocalView.current
-    val reduceBlur = LocalReduceDynamicBlur.current
-    val liquidGlass = LocalLiquidGlass.current
+    val haptics = LocalHexagonHaptics.current
     val activePillBg = MaterialTheme.colorScheme.hexagonNavActiveColor()
     val activeContentColor = if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
     val inactiveContentColor = Color(0xFF8E8E93)
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .widthIn(max = 420.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.glassSurfaceColor(
-            alpha = if (liquidGlass && !reduceBlur) 0.88f else 0.98f,
-            reduceBlur = reduceBlur
-        ),
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.glassBorderColor()),
-        shadowElevation = 10.dp
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .hexagonGlassSurface(
+                shape = CircleShape,
+                elevated = true,
+                shadowElevation = 10.dp
+            )
     ) {
         Row(
             modifier = Modifier
@@ -1019,9 +1061,10 @@ private fun HexagonFloatingPillNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
+                        .glassPressScale(pressedScale = 0.93f, feelOnPress = null)
                         .clip(CircleShape)
                         .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            haptics.play(GlassFeel.Tick)
                             onSelectTab(tab)
                         }
                         .testTag(tab.testTag)

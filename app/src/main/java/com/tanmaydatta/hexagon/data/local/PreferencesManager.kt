@@ -43,6 +43,10 @@ class PreferencesManager(private val context: Context) {
         val REDUCE_ANIMATION = booleanPreferencesKey("reduce_animation")
         val DISABLE_BLEND_EFFECTS = booleanPreferencesKey("disable_blend_effects")
         val LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
+        val GLASS_MODE = stringPreferencesKey("glass_mode")
+        val SPRING_MOTION = stringPreferencesKey("spring_motion")
+        val ADAPTIVE_GLASS_LUMINANCE = booleanPreferencesKey("adaptive_glass_luminance")
+        val GLASS_HAPTICS_ENABLED = booleanPreferencesKey("glass_haptics_enabled")
         val SHOW_TOTAL_DURATION = booleanPreferencesKey("show_total_duration")
         val BLUR_UNFOCUSED_LYRICS = booleanPreferencesKey("blur_unfocused_lyrics")
         val HIGH_PERFORMANCE_MODE = booleanPreferencesKey("high_performance_mode")
@@ -108,6 +112,8 @@ class PreferencesManager(private val context: Context) {
         val AUTO_DOWNLOAD_ARTIST_IMAGES = booleanPreferencesKey("auto_download_artist_images")
         val CACHE_LIMIT = stringPreferencesKey("cache_limit")
         val EXCLUDED_FOLDERS = stringSetPreferencesKey("excluded_folders")
+        val FOLDER_WHITELIST_MODE = booleanPreferencesKey("folder_whitelist_mode")
+        val PINNED_STUDIO_TOOLS = stringPreferencesKey("pinned_studio_tools")
 
         // 10-Band Equalizer & Audio Effects
         val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
@@ -149,6 +155,13 @@ class PreferencesManager(private val context: Context) {
             reduceAnimation = prefs[Keys.REDUCE_ANIMATION] ?: false,
             disableBlendEffects = prefs[Keys.DISABLE_BLEND_EFFECTS] ?: false,
             liquidGlass = prefs[Keys.LIQUID_GLASS] ?: true,
+            glassMode = parseEnum(
+                prefs[Keys.GLASS_MODE],
+                if (prefs[Keys.LIQUID_GLASS] == false) GlassModePref.AMOLED_OFF else GlassModePref.FROSTED
+            ),
+            springMotion = parseEnum(prefs[Keys.SPRING_MOTION], SpringMotionPref.BALANCED),
+            adaptiveGlassLuminance = prefs[Keys.ADAPTIVE_GLASS_LUMINANCE] ?: true,
+            glassHapticsEnabled = prefs[Keys.GLASS_HAPTICS_ENABLED] ?: true,
             showTotalDuration = prefs[Keys.SHOW_TOTAL_DURATION] ?: false,
             blurUnfocusedLyrics = prefs[Keys.BLUR_UNFOCUSED_LYRICS] ?: true,
             highPerformanceMode = prefs[Keys.HIGH_PERFORMANCE_MODE] ?: false,
@@ -217,6 +230,13 @@ class PreferencesManager(private val context: Context) {
             autoDownloadArtistImages = prefs[Keys.AUTO_DOWNLOAD_ARTIST_IMAGES] ?: true,
             cacheLimit = parseEnum(prefs[Keys.CACHE_LIMIT], CacheLimitPref.GB_1),
             excludedFolders = prefs[Keys.EXCLUDED_FOLDERS] ?: emptySet(),
+            folderWhitelistMode = prefs[Keys.FOLDER_WHITELIST_MODE] ?: false,
+            pinnedStudioTools = prefs[Keys.PINNED_STUDIO_TOOLS]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: DEFAULT_PINNED_STUDIO_TOOLS,
 
             eqEnabled = prefs[Keys.EQ_ENABLED] ?: false,
             eqPreset = parseEnum(prefs[Keys.EQ_PRESET], com.tanmaydatta.hexagon.playback.EqualizerPreset.FLAT),
@@ -249,7 +269,21 @@ class PreferencesManager(private val context: Context) {
     suspend fun setReduceDynamicBlur(v: Boolean) = edit { it[Keys.REDUCE_DYNAMIC_BLUR] = v }
     suspend fun setReduceAnimation(v: Boolean) = edit { it[Keys.REDUCE_ANIMATION] = v }
     suspend fun setDisableBlendEffects(v: Boolean) = edit { it[Keys.DISABLE_BLEND_EFFECTS] = v }
-    suspend fun setLiquidGlass(v: Boolean) = edit { it[Keys.LIQUID_GLASS] = v }
+    suspend fun setLiquidGlass(v: Boolean) = edit {
+        it[Keys.LIQUID_GLASS] = v
+        if (!v) {
+            it[Keys.GLASS_MODE] = GlassModePref.AMOLED_OFF.name
+        } else if (it[Keys.GLASS_MODE] == GlassModePref.AMOLED_OFF.name) {
+            it[Keys.GLASS_MODE] = GlassModePref.FROSTED.name
+        }
+    }
+    suspend fun setGlassMode(mode: GlassModePref) = edit {
+        it[Keys.GLASS_MODE] = mode.name
+        it[Keys.LIQUID_GLASS] = mode != GlassModePref.AMOLED_OFF
+    }
+    suspend fun setSpringMotion(preset: SpringMotionPref) = edit { it[Keys.SPRING_MOTION] = preset.name }
+    suspend fun setAdaptiveGlassLuminance(v: Boolean) = edit { it[Keys.ADAPTIVE_GLASS_LUMINANCE] = v }
+    suspend fun setGlassHapticsEnabled(v: Boolean) = edit { it[Keys.GLASS_HAPTICS_ENABLED] = v }
     suspend fun setShowTotalDuration(v: Boolean) = edit { it[Keys.SHOW_TOTAL_DURATION] = v }
     suspend fun setBlurUnfocusedLyrics(v: Boolean) = edit { it[Keys.BLUR_UNFOCUSED_LYRICS] = v }
     suspend fun setHighPerformanceMode(v: Boolean) = edit { it[Keys.HIGH_PERFORMANCE_MODE] = v }
@@ -316,6 +350,10 @@ class PreferencesManager(private val context: Context) {
     suspend fun setAutoDownloadArtistImages(v: Boolean) = edit { it[Keys.AUTO_DOWNLOAD_ARTIST_IMAGES] = v }
     suspend fun setCacheLimit(v: CacheLimitPref) = edit { it[Keys.CACHE_LIMIT] = v.name }
     suspend fun setExcludedFolders(folders: Set<String>) = edit { it[Keys.EXCLUDED_FOLDERS] = folders }
+    suspend fun setFolderWhitelistMode(enabled: Boolean) = edit { it[Keys.FOLDER_WHITELIST_MODE] = enabled }
+    suspend fun setPinnedStudioTools(toolIds: List<String>) = edit {
+        it[Keys.PINNED_STUDIO_TOOLS] = toolIds.distinct().joinToString(",")
+    }
 
     // 10-Band Equalizer & Audio Effects
     suspend fun saveEqualizerState(state: com.tanmaydatta.hexagon.playback.EqualizerState) = edit { prefs ->

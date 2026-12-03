@@ -222,9 +222,9 @@ fun HexagonSubScreenHeader(
 }
 
 /**
- * BitChord-inspired organic Wave-Hexagon brand emblem:
- * soft-cornered hexagonal silhouette containing three thick rounded-cap horizontal fluid wave strokes
- * in monochrome black/white with subtle emerald (#30D158) center accent.
+ * Ribbon Hexagon / H Wave brand emblem:
+ * soft-cornered hexagonal silhouette containing thick rounded-cap curved H ribbon strokes
+ * in monochrome black/white with luminous emerald (#30D158) flowing wave crossbar.
  */
 @Composable
 fun HexagonBrandEmblem(
@@ -242,9 +242,8 @@ fun HexagonBrandEmblem(
         val radius = dim * 0.44f
         val cornerRound = 0.21f
         val hexStroke = (dim * 0.082f).coerceAtLeast(1.9f)
-        val waveStroke = (dim * 0.095f).coerceAtLeast(2.2f)
+        val ribbonStroke = (dim * 0.115f).coerceAtLeast(2.4f)
 
-        // Compute 6 pointy-top vertices and round each corner softly via quadratic Bezier curves
         val pts = Array(6) { i ->
             val rad = Math.toRadians((60.0 * i) - 90.0)
             Offset(
@@ -276,34 +275,54 @@ fun HexagonBrandEmblem(
             )
         )
 
-        fun drawWave(yOffset: Float, halfWidth: Float, amp: Float, color: Color, strokeWidth: Float) {
-            val y = cy + yOffset
-            val left = cx - halfWidth
-            val right = cx + halfWidth
-            val wavePath = Path().apply {
-                moveTo(left, y)
-                cubicTo(
-                    left + halfWidth * 0.40f, y - amp,
-                    cx - halfWidth * 0.20f, y - amp,
-                    cx, y
-                )
-                cubicTo(
-                    cx + halfWidth * 0.20f, y + amp,
-                    right - halfWidth * 0.40f, y + amp,
-                    right, y
-                )
-            }
-            drawPath(
-                path = wavePath,
-                color = color,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+        val legDx = radius * 0.36f
+        val legDy = radius * 0.46f
+        val curveOut = radius * 0.09f
+
+        // Left curved rounded-cap ribbon stroke of H
+        val leftLeg = Path().apply {
+            moveTo(cx - legDx, cy - legDy)
+            cubicTo(
+                cx - legDx - curveOut, cy - legDy * 0.32f,
+                cx - legDx - curveOut, cy + legDy * 0.32f,
+                cx - legDx, cy + legDy
             )
         }
+        drawPath(
+            path = leftLeg,
+            color = tint,
+            style = Stroke(width = ribbonStroke, cap = StrokeCap.Round)
+        )
 
-        // Top, middle (emerald accent), and bottom thick rounded-cap horizontal fluid wave strokes
-        drawWave(yOffset = -radius * 0.34f, halfWidth = radius * 0.43f, amp = radius * 0.14f, color = tint, strokeWidth = waveStroke)
-        drawWave(yOffset = 0f, halfWidth = radius * 0.56f, amp = radius * 0.18f, color = accentGreen, strokeWidth = waveStroke * 1.08f)
-        drawWave(yOffset = radius * 0.34f, halfWidth = radius * 0.43f, amp = radius * 0.14f, color = tint, strokeWidth = waveStroke)
+        // Right curved rounded-cap ribbon stroke of H
+        val rightLeg = Path().apply {
+            moveTo(cx + legDx, cy - legDy)
+            cubicTo(
+                cx + legDx + curveOut, cy - legDy * 0.32f,
+                cx + legDx + curveOut, cy + legDy * 0.32f,
+                cx + legDx, cy + legDy
+            )
+        }
+        drawPath(
+            path = rightLeg,
+            color = tint,
+            style = Stroke(width = ribbonStroke, cap = StrokeCap.Round)
+        )
+
+        // Signature emerald (#30D158) flowing ribbon wave crossbar
+        val waveCross = Path().apply {
+            moveTo(cx - legDx * 1.02f, cy + radius * 0.11f)
+            cubicTo(
+                cx - legDx * 0.45f, cy - radius * 0.14f,
+                cx + legDx * 0.12f, cy + radius * 0.06f,
+                cx + legDx * 1.02f, cy - radius * 0.13f
+            )
+        }
+        drawPath(
+            path = waveCross,
+            color = accentGreen,
+            style = Stroke(width = ribbonStroke * 1.06f, cap = StrokeCap.Round)
+        )
     }
 }
 

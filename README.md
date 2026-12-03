@@ -43,12 +43,14 @@ Modern Android media tools force you to juggle five separate apps—one for loca
 
 | Pillar | Capabilities |
 | :--- | :--- |
+| **Liquid Glass & Spring Motion Engine** | Modular `ui/glass` engine with 4 persisted Glass material modes (**Pure AMOLED Off**, **Frosted**, **Crystal** with inner rim light & luminance-adaptive ink, and **Clear**), 4 spring-physics motion presets (**Calm**, **Balanced**, **Bouncy**, **Jelly**), squishy press feedback, synchronized tactile haptics, and an interactive live preview playground under `Settings → Appearance → Liquid Glass & Motion`. |
+| **Expandable Studio Quick Dock** | Morphing floating **`+`** pill on Home & Explore that rotates `45°` with spring physics and fans upward with cascading haptic ticks into your pinned studio tools (Download URL, Compress Video, Convert Photo, Extract Audio, Scan Local Media), plus a drag-to-reorder **`Customize Dock`** sheet. |
+| **Animated Replay Story Deck** | 100% local private analytics: auto-advancing 5-slide story deck with hold-to-pause & edge-tap navigation, animated count-up total listening time, **24-hour radial & bar Peak Listening Clock** (*Early Bird*, *Daytime Groover*, *Evening Listener*, *Night Owl*), blurred full-bleed Top Song reveal with instant preview, Top Artist & Album share bars, and **1-tap PNG Share (`↑`)** via `FileProvider`. |
 | **Hi-Fi Audio & Lyrics Player** | True edge-to-edge full-bleed cover art with smooth bottom fade & `96dp` top scrim, live 2-line inline lyrics preview, floating translucent glass `...` menu, expanded blurred lyrics with floating **Provider (`🌐`)** selector (`LRCLIB`, `Genius`, Embedded tags) & offline **`文A` Romanized transliteration** (Devanagari, Bengali, Arabic/Urdu, Japanese, Korean, Cyrillic, Greek), lyrics sync offset stepper, Sleep Timer, system Media Output Switcher, and 10-band Equalizer + 13×9 Dynamic Tone Matrix Pad with haptic detents. |
-| **Smart Queue & Local Vault** | Gesture-enabled mini-player (swipe left/right to skip, swipe down to dismiss), drag-to-reorder queue, multi-select `Select` & delete, `Clear` upcoming queue, persisted **AutoPlay similar local music**, Room-backed custom playlists, MediaStore smart scanner (filters out `.js`/`.ts`/`.json`/scripts, `<100 KB` & `<2s` junk), and **Folder include/exclude filter**. |
-| **Animated Replay Story Deck** | 100% local private analytics: Home **`REPLAY ▸`** pill, Library 3-card summary carousel (`YOUR LISTENING EXPERIENCE`, `TOP SONG`, `TOP ARTIST`), Weekly/Monthly/Yearly/Lifetime Replay, Peak Listening Hour clock, and **1-tap PNG Share (`↑`)** via Android `FileProvider`. |
+| **Smart Queue & Local Vault** | Gesture-enabled mini-player (swipe left/right to skip, swipe down to dismiss), drag-to-reorder queue, multi-select `Select` & delete, `Clear` upcoming queue, persisted **AutoPlay similar local music**, Room-backed custom playlists, MediaStore smart scanner (filters out `.js`/`.ts`/`.json`/scripts, `<100 KB` & `<2s` junk), and **Folder whitelist / blacklist filter**. |
 | **Video Player** | Gesture controls (double-tap sides to seek, vertical swipe for volume & brightness), Picture-in-Picture (PiP), speed/repeat controls, and hardware + `dav1d` AV1 decoding. |
 | **Hybrid Downloader** | **NewPipeExtractor + yt-dlp + FFmpegKit** local media downloader with configurable format/container/quality presets, Wi-Fi-only guard, metadata/artwork embedding, and subtitle muxing. |
-| **Photo Studio & Video/Audio Forge** | Local batch conversion for **AVIF, JPEG XL, WebP** (with GPS/EXIF stripping), **AV1 / HEVC / H.264** video compression, and **IAMF (AOMedia) / Opus / FLAC / MP3 / M4A** audio extraction. |
+| **Photo Studio & Video/Audio Forge** | Local batch conversion for **AVIF, JPEG XL, WebP** (with GPS/EXIF stripping), hardware-first Media3 `Transformer` for standard **H.264 / HEVC / M4A (AAC)** transcodes, and FFmpegKit for **AV1 / MKV / WebM / IAMF (AOMedia) / Opus / FLAC / MP3**. |
 | **Audio Tag Editor & Diagnostics** | Grouped Material 3 Tag Editor (11 ID3/Vorbis/MP4 fields + embedded cover & LRC editor), **Codec Radar** hardware MediaCodec diagnostics, and **Granular Cache Controls** with live byte readouts for Artwork, Lyrics, and Temp files. |
 
 ---
@@ -95,6 +97,7 @@ Verify:  Compare against SHA256SUMS.txt attached to every GitHub Release
 ## Acknowledgments
 
 Hexagon stands on the shoulders of extraordinary open-source projects:
+- [**Artefact**](https://github.com/Chethan616/Artefact) — Liquid Glass surfaces, luminance-adaptive ink, spring-physics motion & haptic feedback vocabulary inspiration
 - [**BitChord**](https://github.com/kushagrasinghx/BitChord) — GPL-3.0 liquid-glass player aesthetics, lyrics & Replay inspiration
 - [**Seal**](https://github.com/JunkFood02/Seal) & [**YTDLnis**](https://github.com/deniscerri/ytdlnis) — Local downloader configuration & workflow inspiration
 - [**OuterTune**](https://github.com/OuterTune/OuterTune) — Local audio library, scanner & player architecture inspiration

@@ -12,6 +12,37 @@ enum class ThemeModePref(val label: String) {
     DARK("Dark")
 }
 
+enum class GlassModePref(
+    val label: String,
+    val subtitle: String,
+    val surfaceAlpha: Float
+) {
+    AMOLED_OFF("Pure AMOLED (Off)", "Solid high-contrast surfaces with zero blur overhead", 1.0f),
+    FROSTED("Frosted", "Soft translucent glass with subtle 0.5dp specular rims", 0.78f),
+    CRYSTAL("Crystal", "High-clarity refractive glass with crisp inner rim lighting", 0.62f),
+    CLEAR("Clear", "Ultra-transparent floating glass over dynamic artwork", 0.42f)
+}
+
+enum class SpringMotionPref(
+    val label: String,
+    val subtitle: String,
+    val dampingRatio: Float,
+    val stiffness: Float
+) {
+    CALM("Calm", "Critically damped, gentle and unhurried", 0.90f, 320f),
+    BALANCED("Balanced", "Crisp tactile response with natural settle", 0.75f, 420f),
+    BOUNCY("Bouncy", "Playful overshoot with energetic recoil", 0.55f, 480f),
+    JELLY("Jelly", "Elastic, fluid liquid-glass spring wobble", 0.42f, 280f)
+}
+
+val DEFAULT_PINNED_STUDIO_TOOLS: List<String> = listOf(
+    "download",
+    "video",
+    "photo",
+    "audio",
+    "scan"
+)
+
 enum class AudioQualityPref(val label: String) {
     STUDIO("Studio Lossless"),
     HIGH("High (320 kbps)"),
@@ -153,6 +184,10 @@ data class HexagonSettings(
     val reduceAnimation: Boolean = false,
     val disableBlendEffects: Boolean = false,
     val liquidGlass: Boolean = true,
+    val glassMode: GlassModePref = GlassModePref.FROSTED,
+    val springMotion: SpringMotionPref = SpringMotionPref.BALANCED,
+    val adaptiveGlassLuminance: Boolean = true,
+    val glassHapticsEnabled: Boolean = true,
     val showTotalDuration: Boolean = false,
     val blurUnfocusedLyrics: Boolean = true,
     val highPerformanceMode: Boolean = false,
@@ -226,6 +261,8 @@ data class HexagonSettings(
     val autoDownloadArtistImages: Boolean = true,
     val cacheLimit: CacheLimitPref = CacheLimitPref.GB_1,
     val excludedFolders: Set<String> = emptySet(),
+    val folderWhitelistMode: Boolean = false,
+    val pinnedStudioTools: List<String> = DEFAULT_PINNED_STUDIO_TOOLS,
 
     // 10-Band Equalizer & Audio Effects
     val eqEnabled: Boolean = false,

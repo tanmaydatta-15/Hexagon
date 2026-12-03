@@ -139,6 +139,7 @@ private enum class SettingsSubPage(val title: String) {
     DOWNLOADS("Downloads"),
     PLAYBACK("Playback"),
     APPEARANCE("Appearance"),
+    LIQUID_GLASS_MOTION("Liquid Glass & Motion"),
     PERFORMANCE("Performance"),
     STUDIO("Video & Photo Studio"),
     LOCAL_MUSIC("Local Music"),
@@ -193,10 +194,10 @@ fun SettingsScreen(
     }
 
     BackHandler {
-        if (activePage != SettingsSubPage.MAIN) {
-            activePage = SettingsSubPage.MAIN
-        } else {
-            onBack()
+        when (activePage) {
+            SettingsSubPage.LIQUID_GLASS_MOTION -> activePage = SettingsSubPage.APPEARANCE
+            SettingsSubPage.MAIN -> onBack()
+            else -> activePage = SettingsSubPage.MAIN
         }
     }
 
@@ -205,7 +206,7 @@ fun SettingsScreen(
             SettingsSearchEntry("Theme & AMOLED Dark", "System, Light, Dark, Pure Black AMOLED", Icons.Rounded.Palette, SettingsSubPage.APPEARANCE, "theme dark light amoled color appearance"),
             SettingsSearchEntry("Reduce animation", "Minimize UI transitions and motion", Icons.Rounded.Animation, SettingsSubPage.APPEARANCE, "animation motion reduce speed"),
             SettingsSearchEntry("Reduce dynamic blur", "Opaque surfaces & lower GPU overhead", Icons.Rounded.BlurOff, SettingsSubPage.APPEARANCE, "blur dynamic gpu render"),
-            SettingsSearchEntry("Liquid Glass", "Subtle specular glass pill overlays", Icons.Rounded.WaterDrop, SettingsSubPage.APPEARANCE, "liquid glass blur translucent"),
+            SettingsSearchEntry("Liquid Glass & Motion", "AMOLED Off, Frosted, Crystal, Clear & Spring physics", Icons.Rounded.WaterDrop, SettingsSubPage.LIQUID_GLASS_MOTION, "liquid glass blur translucent crystal frosted clear spring bouncy jelly calm haptics"),
             SettingsSearchEntry("Full-screen cover art", "Edge-to-edge album cover in Now Playing", Icons.Rounded.OpenInFull, SettingsSubPage.APPEARANCE, "cover art full screen bleed"),
             SettingsSearchEntry("Blur unfocused lyrics", "Softly blur inactive synced lyric lines", Icons.Rounded.Lyrics, SettingsSubPage.APPEARANCE, "lyrics blur word synced"),
             SettingsSearchEntry("Show total duration", "Show total length instead of remaining time", Icons.Rounded.Timer, SettingsSubPage.APPEARANCE, "duration remaining time"),
@@ -557,15 +558,14 @@ fun SettingsScreen(
                                     onCheckedChange = viewModel::setDisableBlendEffects,
                                     testTag = "setting_disable_blend"
                                 )
-                                SettingsSwitchRow(
+                                SettingsClickRow(
                                     index = 3,
                                     total = 4,
                                     icon = Icons.Rounded.WaterDrop,
-                                    title = "Liquid Glass",
-                                    subtitle = "Enable frosted translucent chrome accents",
-                                    checked = settings.liquidGlass,
-                                    onCheckedChange = viewModel::setLiquidGlass,
-                                    testTag = "setting_liquid_glass"
+                                    title = "Liquid Glass & Motion",
+                                    subtitle = "${settings.glassMode.label} • ${settings.springMotion.label} spring",
+                                    onClick = { activePage = SettingsSubPage.LIQUID_GLASS_MOTION },
+                                    testTag = "setting_liquid_glass_motion"
                                 )
                             }
                         }
@@ -654,6 +654,17 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+
+                SettingsSubPage.LIQUID_GLASS_MOTION -> {
+                    LiquidGlassSettingsScreen(
+                        settings = settings,
+                        onSelectGlassMode = viewModel::setGlassMode,
+                        onSelectSpringMotion = viewModel::setSpringMotion,
+                        onToggleAdaptiveLuminance = viewModel::setAdaptiveGlassLuminance,
+                        onToggleGlassHaptics = viewModel::setGlassHapticsEnabled,
+                        onBack = { activePage = SettingsSubPage.APPEARANCE }
+                    )
                 }
 
                 // PAGE 9: PERFORMANCE
@@ -1280,6 +1291,20 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                        item { SettingsSectionHeader("Quick-Action Studio Dock") }
+                        item {
+                            SettingsCardGroup {
+                                SettingsClickRow(
+                                    index = 0,
+                                    total = 1,
+                                    icon = Icons.Rounded.Tune,
+                                    title = "Customize Studio Quick Dock",
+                                    subtitle = "${settings.pinnedStudioTools.size} pinned tools on Home & Explore + button",
+                                    onClick = { viewModel.openDockCustomizer(true) },
+                                    testTag = "setting_customize_studio_dock"
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1313,11 +1338,14 @@ fun SettingsScreen(
                                     index = 1,
                                     total = 5,
                                     icon = Icons.Rounded.FolderOff,
-                                    title = "Folder include / exclude filter",
-                                    subtitle = if (settings.excludedFolders.isEmpty()) {
-                                        "All ${libraryFolders.size} discovered folders included"
-                                    } else {
-                                        "${settings.excludedFolders.size} excluded • ${libraryFolders.size} total folders"
+                                    title = "Folder whitelist / blacklist",
+                                    subtitle = when {
+                                        settings.excludedFolders.isEmpty() ->
+                                            "All ${libraryFolders.size} discovered folders included"
+                                        settings.folderWhitelistMode ->
+                                            "Whitelist: only ${settings.excludedFolders.size} of ${libraryFolders.size} folders"
+                                        else ->
+                                            "Blacklist: ${settings.excludedFolders.size} excluded of ${libraryFolders.size} folders"
                                     },
                                     onClick = { showExcludedFoldersDialog = true },
                                     testTag = "setting_excluded_folders"
@@ -1582,13 +1610,27 @@ fun SettingsScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        HexagonSegmentedPill(
+                            options = listOf("Exclude (Blacklist)", "Include Only (Whitelist)"),
+                            selectedIndex = if (settings.folderWhitelistMode) 1 else 0,
+                            onSelect = { idx -> viewModel.setFolderWhitelistMode(idx == 1) },
+                            testTagPrefix = "folder_filter_mode"
+                        )
                         Text(
-                            text = "Toggle folders ON to include them in Hexagon or OFF to exclude them.",
+                            text = if (settings.folderWhitelistMode) {
+                                "Whitelist mode: toggle ON the folders you want Hexagon to scan."
+                            } else {
+                                "Blacklist mode: toggle folders ON to include them or OFF to hide them."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         allKnownFolders.forEach { folder ->
-                            val isIncluded = folder !in settings.excludedFolders
+                            val isSelected = if (settings.folderWhitelistMode) {
+                                folder in settings.excludedFolders
+                            } else {
+                                folder !in settings.excludedFolders
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1614,7 +1656,7 @@ fun SettingsScreen(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 HexagonSwitch(
-                                    checked = isIncluded,
+                                    checked = isSelected,
                                     onCheckedChange = { viewModel.toggleExcludedFolder(folder) }
                                 )
                             }

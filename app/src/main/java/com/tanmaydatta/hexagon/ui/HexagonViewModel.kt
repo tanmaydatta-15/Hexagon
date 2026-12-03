@@ -16,11 +16,13 @@ import com.tanmaydatta.hexagon.data.local.CacheLimitPref
 import com.tanmaydatta.hexagon.data.local.ChartRegionPref
 import com.tanmaydatta.hexagon.data.local.CrossfadePref
 import com.tanmaydatta.hexagon.data.local.DownloadAudioQualityPref
+import com.tanmaydatta.hexagon.data.local.GlassModePref
 import com.tanmaydatta.hexagon.data.local.HexagonDatabase
 import com.tanmaydatta.hexagon.data.local.HexagonSettings
 import com.tanmaydatta.hexagon.data.local.LyricsPriorityPref
 import com.tanmaydatta.hexagon.data.local.PhotoPrefixPref
 import com.tanmaydatta.hexagon.data.local.PreferencesManager
+import com.tanmaydatta.hexagon.data.local.SpringMotionPref
 import com.tanmaydatta.hexagon.data.local.DownloadModePref
 import com.tanmaydatta.hexagon.data.local.FilenameTemplatePref
 import com.tanmaydatta.hexagon.data.local.PreferredVideoFormatPref
@@ -129,6 +131,7 @@ data class HexagonAppUiState(
     val trackForPlaylistDialog: MediaTrack? = null,
     val showCreatePlaylistDialog: Boolean = false,
     val showPlaylistEditorSheet: Boolean = false,
+    val showDockCustomizerSheet: Boolean = false,
     val editingPlaylist: PlaylistUi? = null,
     val activeTopSheet: HexagonTopSheetType? = null,
     val statusBannerMessage: String? = null,
@@ -172,12 +175,12 @@ class HexagonViewModel(application: Application) : AndroidViewModel(application)
 
     val allTracks: StateFlow<List<MediaTrack>> = combine(
         repository.allTracks,
-        preferences.settings.map { it.excludedFolders }.distinctUntilChanged()
-    ) { tracks, excluded ->
-        if (excluded.isEmpty()) tracks
+        preferences.settings.map { it.excludedFolders to it.folderWhitelistMode }.distinctUntilChanged()
+    ) { tracks, (selectedFolders, whitelistMode) ->
+        if (selectedFolders.isEmpty()) tracks
         else tracks.filter { track ->
             val folder = extractTrackFolder(track)
-            folder !in excluded
+            if (whitelistMode) folder in selectedFolders else folder !in selectedFolders
         }
     }
         .flowOn(Dispatchers.Default)
@@ -257,7 +260,10 @@ class HexagonViewModel(application: Application) : AndroidViewModel(application)
             repository.initializeSeedData()
             val initialSettings = preferences.settings.first()
             if (initialSettings.autoScanOnLaunch) {
-                repository.scanDeviceMediaStore(excludedFolders = initialSettings.excludedFolders)
+                repository.scanDeviceMediaStore(
+                    excludedFolders = initialSettings.excludedFolders,
+                    whitelistMode = initialSettings.folderWhitelistMode
+                )
             }
             refreshCacheSizes()
             playbackController.applyAudioEngineSettings(
@@ -314,10 +320,18 @@ class HexagonViewModel(application: Application) : AndroidViewModel(application)
 
     fun rescanMediaStore() {
         viewModelScope.launch {
-            repository.scanDeviceMediaStore(excludedFolders = settings.value.excludedFolders)
+            val s = settings.value
+            repository.scanDeviceMediaStore(
+                excludedFolders = s.excludedFolders,
+                whitelistMode = s.folderWhitelistMode
+            )
             refreshCacheSizes()
             showStatus("Device media library refreshed")
         }
+    }
+
+    fun openDockCustomizer(show: Boolean) {
+        _uiState.update { it.copy(showDockCustomizerSheet = show) }
     }
 
     fun selectMood(mood: String) {
@@ -675,6 +689,30 @@ class HexagonViewModel(application: Application) : AndroidViewModel(application)
 
     fun setLiquidGlass(v: Boolean) {
         viewModelScope.launch { preferences.setLiquidGlass(v) }
+    }
+
+    fun setGlassMode(mode: GlassModePref) {
+        viewModelScope.launch { preferences.setGlassMode(mode) }
+    }
+
+    fun setSpringMotion(preset: SpringMotionPref) {
+        viewModelScope.launch { preferences.setSpringMotion(preset) }
+    }
+
+    fun setAdaptiveGlassLuminance(v: Boolean) {
+        viewModelScope.launch { preferences.setAdaptiveGlassLuminance(v) }
+    }
+
+    fun setGlassHapticsEnabled(v: Boolean) {
+        viewModelScope.launch { preferences.setGlassHapticsEnabled(v) }
+    }
+
+    fun setPinnedStudioTools(toolIds: List<String>) {
+        viewModelScope.launch { preferences.setPinnedStudioTools(toolIds) }
+    }
+
+    fun setFolderWhitelistMode(enabled: Boolean) {
+        viewModelScope.launch { preferences.setFolderWhitelistMode(enabled) }
     }
 
     fun setShowTotalDuration(v: Boolean) {
@@ -1118,6 +1156,10 @@ class HexagonViewModel(application: Application) : AndroidViewModel(application)
                         put("reduceAnimation", s.reduceAnimation)
                         put("disableBlendEffects", s.disableBlendEffects)
                         put("liquidGlass", s.liquidGlass)
+                        put("glassMode", s.glassMode.name)
+                        put("springMotion", s.springMotion.name)
+                        put("adaptiveGlassLuminance", s.adaptiveGlassLuminance)
+                        put("glassHapticsEnabled", s.glassHapticsEnabled)
                         put("fullBleedPlayer", s.fullBleedPlayer)
                         put("showTotalDuration", s.showTotalDuration)
                         put("blurUnfocusedLyrics", s.blurUnfocusedLyrics)
@@ -1175,6 +1217,18 @@ class HexagonViewModel(application: Application) : AndroidViewModel(application)
                     if (sObj.has("reduceAnimation")) preferences.setReduceAnimation(sObj.optBoolean("reduceAnimation", false))
                     if (sObj.has("disableBlendEffects")) preferences.setDisableBlendEffects(sObj.optBoolean("disableBlendEffects", false))
                     if (sObj.has("liquidGlass")) preferences.setLiquidGlass(sObj.optBoolean("liquidGlass", true))
+                    sObj.optString("glassMode").takeIf { it.isNotBlank() }?.let { rawGlass ->
+                        runCatching { GlassModePref.valueOf(rawGlass) }.getOrNull()?.let {
+                            preferences.setGlassMode(it)
+                        }
+                    }
+                    sObj.optString("springMotion").takeIf { it.isNotBlank() }?.let { rawSpring ->
+                        runCatching { SpringMotionPref.valueOf(rawSpring) }.getOrNull()?.let {
+                            preferences.setSpringMotion(it)
+                        }
+                    }
+                    if (sObj.has("adaptiveGlassLuminance")) preferences.setAdaptiveGlassLuminance(sObj.optBoolean("adaptiveGlassLuminance", true))
+                    if (sObj.has("glassHapticsEnabled")) preferences.setGlassHapticsEnabled(sObj.optBoolean("glassHapticsEnabled", true))
                     if (sObj.has("fullBleedPlayer")) preferences.setFullBleedPlayer(sObj.optBoolean("fullBleedPlayer", true))
                     if (sObj.has("showTotalDuration")) preferences.setShowTotalDuration(sObj.optBoolean("showTotalDuration", false))
                     if (sObj.has("blurUnfocusedLyrics")) preferences.setBlurUnfocusedLyrics(sObj.optBoolean("blurUnfocusedLyrics", true))

@@ -399,6 +399,7 @@ class MediaConverterEngine(
         val metrics = inspectVideoMetrics(uri)
         val sizeBefore = metrics.sizeBytes
         val detail = when (targetFormat) {
+            AudioTargetFormat.M4A -> "M4A (AAC) via hardware Media3 Transformer"
             AudioTargetFormat.MP3 -> "MP3 (${mp3Bitrate.label}) via libmp3lame"
             AudioTargetFormat.IAMF -> "IAMF (${mp3Bitrate.kbps ?: 192} kbps Opus) via AOMedia/FFmpegKit"
             AudioTargetFormat.OPUS -> "Opus (${mp3Bitrate.kbps ?: 192} kbps) via libopus"
@@ -420,51 +421,77 @@ class MediaConverterEngine(
         var effectiveFormat = targetFormat
         var tempOut = File(context.cacheDir, "aud_out_${System.currentTimeMillis()}.${effectiveFormat.ext}")
         try {
-            if (FfmpegKitEngine.ensureInitialized()) {
-                copyUriToFile(uri, tempIn)
-                coroutineScope {
-                    var lastEmitMs = 0L
-                    FfmpegKitEngine.convertOrExtractAudio(
-                        taskId = jobId,
-                        inputFile = tempIn,
+            var completedViaHardwareMedia3 = false
+            // Hardware-first fast path: standard M4A (AAC) audio extraction via AndroidX Media3 Transformer / MediaCodec
+            if (effectiveFormat == AudioTargetFormat.M4A) {
+                val hwResult = runCatching {
+                    runTransformerOnMain(
+                        inputUri = uri,
                         outputFile = tempOut,
-                        targetFormat = effectiveFormat,
-                        mp3Bitrate = mp3Bitrate,
-                        title = name.substringBeforeLast('.'),
-                        artist = "Hexagon Exported",
-                        expectedDurationMs = metrics.durationMs
-                    ) { p ->
-                        val now = System.currentTimeMillis()
-                        if (now - lastEmitMs >= 250L || p >= 0.96f) {
-                            lastEmitMs = now
-                            launch(Dispatchers.IO) {
-                                repository.upsertConversionJob(baseJob.copy(progress = p.coerceIn(0.05f, 0.96f)))
-                            }
+                        removeVideo = true,
+                        removeAudio = false,
+                        targetHeight = 0,
+                        targetBitrate = 0,
+                        videoMimeType = MimeTypes.VIDEO_H264,
+                        onProgress = { p ->
+                            repository.upsertConversionJob(baseJob.copy(progress = p.coerceIn(0.05f, 0.96f)))
                         }
-                    }.getOrThrow()
-                }
-            } else {
-                // Native FFmpegKit unavailable on this ABI/device — fall back cleanly to Media3 Transformer AAC (.m4a)
-                effectiveFormat = AudioTargetFormat.M4A
-                tempOut = File(context.cacheDir, "aud_out_${System.currentTimeMillis()}.m4a")
-                repository.upsertConversionJob(
-                    baseJob.copy(
-                        title = "${name.substringBeforeLast('.')} -> M4A",
-                        detailLabel = "M4A (AAC) via Media3 Transformer"
                     )
-                )
-                runTransformerOnMain(
-                    inputUri = uri,
-                    outputFile = tempOut,
-                    removeVideo = true,
-                    removeAudio = false,
-                    targetHeight = 0,
-                    targetBitrate = 0,
-                    videoMimeType = MimeTypes.VIDEO_H264,
-                    onProgress = { p ->
-                        repository.upsertConversionJob(baseJob.copy(progress = p.coerceIn(0.05f, 0.96f)))
+                }
+                if (hwResult.isSuccess && tempOut.exists() && tempOut.length() > 0L) {
+                    completedViaHardwareMedia3 = true
+                } else {
+                    runCatching { tempOut.delete() }
+                }
+            }
+
+            if (!completedViaHardwareMedia3) {
+                if (FfmpegKitEngine.ensureInitialized()) {
+                    copyUriToFile(uri, tempIn)
+                    coroutineScope {
+                        var lastEmitMs = 0L
+                        FfmpegKitEngine.convertOrExtractAudio(
+                            taskId = jobId,
+                            inputFile = tempIn,
+                            outputFile = tempOut,
+                            targetFormat = effectiveFormat,
+                            mp3Bitrate = mp3Bitrate,
+                            title = name.substringBeforeLast('.'),
+                            artist = "Hexagon Exported",
+                            expectedDurationMs = metrics.durationMs
+                        ) { p ->
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmitMs >= 250L || p >= 0.96f) {
+                                lastEmitMs = now
+                                launch(Dispatchers.IO) {
+                                    repository.upsertConversionJob(baseJob.copy(progress = p.coerceIn(0.05f, 0.96f)))
+                                }
+                            }
+                        }.getOrThrow()
                     }
-                )
+                } else {
+                    // Native FFmpegKit unavailable on this ABI/device — fall back cleanly to Media3 Transformer AAC (.m4a)
+                    effectiveFormat = AudioTargetFormat.M4A
+                    tempOut = File(context.cacheDir, "aud_out_${System.currentTimeMillis()}.m4a")
+                    repository.upsertConversionJob(
+                        baseJob.copy(
+                            title = "${name.substringBeforeLast('.')} -> M4A",
+                            detailLabel = "M4A (AAC) via Media3 Transformer"
+                        )
+                    )
+                    runTransformerOnMain(
+                        inputUri = uri,
+                        outputFile = tempOut,
+                        removeVideo = true,
+                        removeAudio = false,
+                        targetHeight = 0,
+                        targetBitrate = 0,
+                        videoMimeType = MimeTypes.VIDEO_H264,
+                        onProgress = { p ->
+                            repository.upsertConversionJob(baseJob.copy(progress = p.coerceIn(0.05f, 0.96f)))
+                        }
+                    )
+                }
             }
 
             val outName = "Hexagon_${name.substringBeforeLast('.')}_audio.${effectiveFormat.ext}"

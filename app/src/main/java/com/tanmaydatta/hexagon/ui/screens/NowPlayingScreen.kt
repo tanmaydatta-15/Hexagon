@@ -118,6 +118,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import com.tanmaydatta.hexagon.ui.glass.GlassFeel
+import com.tanmaydatta.hexagon.ui.glass.LocalHexagonHaptics
+import com.tanmaydatta.hexagon.ui.glass.hexagonGlassSurface
+import com.tanmaydatta.hexagon.ui.glass.rememberGlassSurfaceTokens
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -1210,15 +1214,10 @@ private fun NowPlayingOverflowSheet(
     onOpenSettings: () -> Unit
 ) {
     val isLight = MaterialTheme.colorScheme.isLightScheme()
-    val glassBg = if (isLight) {
-        Color(0xFFEBE8E4).copy(alpha = 0.92f)
-    } else {
-        Color(0xFF222226).copy(alpha = 0.93f)
-    }
-    val glassText = if (isLight) Color(0xFF141416) else Color(0xFFF5F5F7)
-    val glassDivider = if (isLight) Color(0xFF000000).copy(alpha = 0.09f) else Color(0xFFFFFFFF).copy(alpha = 0.11f)
-    val glassBorder = if (isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f)
-    val haptics = LocalHapticFeedback.current
+    val glassTokens = rememberGlassSurfaceTokens(elevated = true, overArtwork = true)
+    val glassText = glassTokens.preferredInk
+    val glassDivider = glassText.copy(alpha = if (isLight) 0.10f else 0.12f)
+    val haptics = LocalHexagonHaptics.current
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1235,13 +1234,15 @@ private fun NowPlayingOverflowSheet(
                 .padding(horizontal = 24.dp, vertical = 56.dp),
             contentAlignment = Alignment.CenterEnd
         ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = glassBg,
-                border = BorderStroke(0.75.dp, glassBorder),
-                shadowElevation = 24.dp,
+            Box(
                 modifier = Modifier
                     .widthIn(min = 250.dp, max = 300.dp)
+                    .hexagonGlassSurface(
+                        shape = RoundedCornerShape(24.dp),
+                        elevated = true,
+                        overArtwork = true,
+                        shadowElevation = 24.dp
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1260,7 +1261,7 @@ private fun NowPlayingOverflowSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.play(GlassFeel.Tap)
                                 onToggleLike()
                                 onDismiss()
                             }

@@ -6,35 +6,35 @@
     android:viewportHeight="48">
     <!-- Circular obsidian badge -->
     <path
-        android:fillColor="#141416"
+        android:fillColor="#0C1014"
         android:pathData="M24,2 A22,22 0 1,1 23.99,2 Z" />
-    <!-- Soft-cornered organic hexagon ring -->
+    <!-- Soft-cornered Hexagon ribbon frame -->
     <path
-        android:fillColor="#16FFFFFF"
-        android:pathData="M26.6,10.5 L34.4,15.0 Q37.0,16.5 37.0,19.5 L37.0,28.5 Q37.0,31.5 34.4,33.0 L26.6,37.5 Q24.0,39.0 21.4,37.5 L13.6,33.0 Q11.0,31.5 11.0,28.5 L11.0,19.5 Q11.0,16.5 13.6,15.0 L21.4,10.5 Q24.0,9.0 26.6,10.5 Z"
+        android:fillColor="#14FFFFFF"
+        android:pathData="M26.6,9.8 L35.0,14.6 Q37.6,16.1 37.6,19.1 L37.6,28.9 Q37.6,31.9 35.0,33.4 L26.6,38.2 Q24.0,39.7 21.4,38.2 L13.0,33.4 Q10.4,31.9 10.4,28.9 L10.4,19.1 Q10.4,16.1 13.0,14.6 L21.4,9.8 Q24.0,8.3 26.6,9.8 Z"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:strokeWidth="2.4" />
-    <!-- Top fluid wave stroke -->
+    <!-- Left curved thick rounded-cap ribbon stroke of H -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M17.8,18.7 C20.3,16.6 22.8,16.6 24.0,18.7 C25.2,20.8 27.7,20.8 30.2,18.7"
+        android:pathData="M18.2,16.5 C17.0,21.0 17.0,27.0 18.2,31.5"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
-        android:strokeWidth="2.7" />
-    <!-- Center emerald (#30D158) fluid wave stroke -->
+        android:strokeWidth="3.4" />
+    <!-- Right curved thick rounded-cap ribbon stroke of H -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M15.6,24.0 C18.9,21.3 22.1,21.3 24.0,24.0 C25.9,26.7 29.1,26.7 32.4,24.0"
+        android:pathData="M29.8,16.5 C31.0,21.0 31.0,27.0 29.8,31.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.4" />
+    <!-- Emerald (#30D158) ribbon wave crossbar -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M18.0,25.5 C21.0,22.2 24.0,24.6 30.0,22.0"
         android:strokeColor="#30D158"
         android:strokeLineCap="round"
-        android:strokeWidth="2.9" />
-    <!-- Bottom fluid wave stroke -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M17.8,29.3 C20.3,27.2 22.8,27.2 24.0,29.3 C25.2,31.4 27.7,31.4 30.2,29.3"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.7" />
+        android:strokeWidth="3.6" />
 </vector>

@@ -30,7 +30,7 @@
     <path d="M968,166 L1034,204 Q1040,208 1040,216 L1040,278 Q1040,286 1034,290 L974,324 Q968,328 962,324 L902,290 Q896,286 896,278 L896,216 Q896,208 902,204 L962,166 Q968,162 974,166 Z" />
   </g>
 
-  <!-- BitChord-Inspired Organic Wave-Hexagon Brand Emblem -->
+  <!-- Ribbon Hexagon / H Wave Brand Emblem -->
   <g transform="translate(154, 160)">
     <!-- Soft-cornered Hexagon Container -->
     <path
@@ -40,28 +40,28 @@
       stroke-width="8.5"
       stroke-linejoin="round"
     />
-    <!-- Top Organic Fluid Wave Stroke -->
+    <!-- Left Curved Ribbon Stroke of H -->
     <path
-      d="M -40,-27 C -18,-44 12,-10 40,-27"
+      d="M -32,-41 C -38,-14 -38,14 -32,41"
       fill="none"
       stroke="#FFFFFF"
-      stroke-width="11"
+      stroke-width="16"
       stroke-linecap="round"
     />
-    <!-- Center Emerald Wave Stroke -->
+    <!-- Right Curved Ribbon Stroke of H -->
     <path
-      d="M -48,0 C -22,-18 16,18 48,0"
+      d="M 32,-41 C 38,-14 38,14 32,41"
+      fill="none"
+      stroke="#FFFFFF"
+      stroke-width="16"
+      stroke-linecap="round"
+    />
+    <!-- Center Emerald Ribbon Wave Crossbar -->
+    <path
+      d="M -33,9 C -16,-9 2,4 33,-11"
       fill="none"
       stroke="url(#centerWave)"
-      stroke-width="12"
-      stroke-linecap="round"
-    />
-    <!-- Bottom Organic Fluid Wave Stroke -->
-    <path
-      d="M -40,27 C -18,10 12,44 40,27"
-      fill="none"
-      stroke="#FFFFFF"
-      stroke-width="11"
+      stroke-width="17"
       stroke-linecap="round"
     />
   </g>

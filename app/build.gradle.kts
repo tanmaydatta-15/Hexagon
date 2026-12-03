@@ -16,8 +16,8 @@ android {
     applicationId = "com.tanmaydatta.hexagon"
     minSdk = 24
     targetSdk = 36
-    versionCode = 21
-    versionName = "2.1.1.21"
+    versionCode = 22
+    versionName = "2.1.1.22"
     buildConfigField("long", "BUILD_TIMESTAMP_MS", "${System.currentTimeMillis()}L")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -31,7 +31,7 @@ android {
     abi {
       isEnable = true
       reset()
-      include("arm64-v8a", "armeabi-v7a")
+      include("arm64-v8a")
       isUniversalApk = false
     }
   }

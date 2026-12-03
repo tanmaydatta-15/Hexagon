@@ -80,16 +80,18 @@ class HexagonRepository(
     }
 
     suspend fun scanDeviceMediaStore(
-        excludedFolders: Set<String> = emptySet()
+        excludedFolders: Set<String> = emptySet(),
+        whitelistMode: Boolean = false
     ) = withContext(Dispatchers.IO) {
         val discovered = mutableListOf<TrackRecordEntity>()
-        val normalizedExcluded = excludedFolders.map { it.trim().trimEnd('/').lowercase() }.toSet()
+        val normalizedFolders = excludedFolders.map { it.trim().trimEnd('/').lowercase() }.toSet()
 
         fun isFolderExcluded(folder: String): Boolean {
-            if (normalizedExcluded.isEmpty()) return false
+            if (normalizedFolders.isEmpty()) return false
             val norm = folder.trim().trimEnd('/').lowercase()
             val leaf = norm.substringAfterLast('/')
-            return norm in normalizedExcluded || leaf in normalizedExcluded
+            val matches = norm in normalizedFolders || leaf in normalizedFolders
+            return if (whitelistMode) !matches else matches
         }
 
         fun isBlockedScriptOrJunk(displayName: String, mimeType: String?): Boolean {

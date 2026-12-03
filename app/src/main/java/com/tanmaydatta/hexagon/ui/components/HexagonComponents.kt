@@ -91,6 +91,11 @@ import com.tanmaydatta.hexagon.data.model.MediaSource
 import com.tanmaydatta.hexagon.data.model.MediaTrack
 import com.tanmaydatta.hexagon.data.model.MediaType
 import com.tanmaydatta.hexagon.playback.PlaybackUiState
+import com.tanmaydatta.hexagon.ui.glass.GlassFeel
+import com.tanmaydatta.hexagon.ui.glass.HexagonGlassMotion
+import com.tanmaydatta.hexagon.ui.glass.LocalHexagonHaptics
+import com.tanmaydatta.hexagon.ui.glass.glassPressScale
+import com.tanmaydatta.hexagon.ui.glass.hexagonGlassSurface
 import com.tanmaydatta.hexagon.ui.theme.LocalReduceDynamicBlur
 import com.tanmaydatta.hexagon.ui.theme.HexagonBrandAccent
 import com.tanmaydatta.hexagon.ui.theme.HexagonBrandAccentEnd
@@ -167,27 +172,32 @@ fun HexagonGlassIconPill(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     modifier: Modifier = Modifier
 ) {
-    val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val haptics = LocalHexagonHaptics.current
     Box(
         modifier = modifier.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = CircleShape,
-            color = if (isLight) Color(0xFFE5E5EA) else Color(0xFF1C1C1E),
+        Box(
             modifier = Modifier
                 .size(38.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onClick)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = tint,
-                    modifier = Modifier.size(20.dp)
+                .glassPressScale(pressedScale = 0.91f, feelOnPress = null)
+                .hexagonGlassSurface(
+                    shape = CircleShape,
+                    elevated = true,
+                    shadowElevation = 2.dp
                 )
-            }
+                .clickable {
+                    haptics.play(GlassFeel.Tap)
+                    onClick()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
         }
         if (badgeCount > 0) {
             Surface(
@@ -717,25 +727,21 @@ fun HexagonMiniPlayerBar(
 
     val animatedOffsetX by animateFloatAsState(
         targetValue = rawDragX,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = HexagonGlassMotion.floatSpring(),
         label = "mini_player_drag_x"
     )
     val animatedOffsetY by animateFloatAsState(
         targetValue = rawDragY,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = HexagonGlassMotion.floatSpring(),
         label = "mini_player_drag_y"
     )
 
+    val haptics = LocalHexagonHaptics.current
     val isLight = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val reduceBlur = LocalReduceDynamicBlur.current
     val pillShape = RoundedCornerShape(28.dp)
-    val baseGlass = if (isLight) {
-        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (reduceBlur) 0.98f else 0.94f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (reduceBlur) 0.96f else 0.82f)
-    }
 
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -745,22 +751,28 @@ fun HexagonMiniPlayerBar(
                 val dismissRatio = (animatedOffsetY / (swipeDismissThresholdPx * 1.6f)).coerceIn(0f, 0.65f)
                 alpha = 1f - dismissRatio
             }
-            .clip(pillShape)
+            .glassPressScale(pressedScale = 0.975f, feelOnPress = null)
+            .hexagonGlassSurface(
+                shape = pillShape,
+                elevated = true,
+                backdropTint = accentColor.copy(alpha = if (isLight) 0.08f else 0.14f),
+                shadowElevation = if (reduceBlur) 4.dp else if (isLight) 10.dp else 14.dp
+            )
             .pointerInput(track.id) {
                 detectDragGestures(
                     onDragStart = { thresholdTickFired = false },
                     onDragEnd = {
                         when {
                             rawDragY >= swipeDismissThresholdPx -> {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                haptics.play(GlassFeel.Fall)
                                 onDismiss()
                             }
                             rawDragX <= -swipeSkipThresholdPx -> {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                haptics.play(GlassFeel.Confirm)
                                 onSkipNext()
                             }
                             rawDragX >= swipeSkipThresholdPx -> {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                haptics.play(GlassFeel.Confirm)
                                 onSkipPrevious()
                             }
                         }
@@ -787,29 +799,17 @@ fun HexagonMiniPlayerBar(
                     val crossed = kotlin.math.abs(rawDragX) >= swipeSkipThresholdPx || rawDragY >= swipeDismissThresholdPx
                     if (crossed && !thresholdTickFired) {
                         thresholdTickFired = true
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        haptics.play(GlassFeel.Detent)
                     } else if (!crossed && thresholdTickFired) {
                         thresholdTickFired = false
                     }
                 }
             }
             .clickable {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                haptics.play(GlassFeel.Rise)
                 onExpand()
             }
-            .testTag("mini_player_bar"),
-        shape = pillShape,
-        color = baseGlass,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isLight) {
-                accentColor.copy(alpha = 0.24f)
-            } else {
-                Color.White.copy(alpha = 0.14f)
-            }
-        ),
-        tonalElevation = if (isLight) 0.dp else 6.dp,
-        shadowElevation = if (reduceBlur) 4.dp else if (isLight) 10.dp else 14.dp
+            .testTag("mini_player_bar")
     ) {
         Box(
             modifier = Modifier.fillMaxWidth()

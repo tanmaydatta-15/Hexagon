@@ -63,6 +63,10 @@ class MainActivity : ComponentActivity() {
                 reduceAnimation = settings.reduceAnimation,
                 disableBlendEffects = settings.disableBlendEffects,
                 liquidGlass = settings.liquidGlass,
+                glassMode = settings.glassMode,
+                springMotion = settings.springMotion,
+                adaptiveGlassLuminance = settings.adaptiveGlassLuminance,
+                glassHapticsEnabled = settings.glassHapticsEnabled,
                 showTotalDuration = settings.showTotalDuration
             ) {
                 HexagonApp(

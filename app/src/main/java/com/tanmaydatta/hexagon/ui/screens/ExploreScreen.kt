@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Transform
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -76,6 +77,10 @@ import com.tanmaydatta.hexagon.ui.components.HexagonGlassIconPill
 import com.tanmaydatta.hexagon.ui.components.HexagonBrandBadge
 import com.tanmaydatta.hexagon.ui.components.formatBytes
 import com.tanmaydatta.hexagon.ui.components.groupedCardShape
+import com.tanmaydatta.hexagon.ui.glass.GlassFeel
+import com.tanmaydatta.hexagon.ui.glass.LocalHexagonHaptics
+import com.tanmaydatta.hexagon.ui.glass.glassPressScale
+import com.tanmaydatta.hexagon.ui.glass.hexagonGlassSurface
 import com.tanmaydatta.hexagon.ui.theme.TabularMonoTextStyle
 import com.tanmaydatta.hexagon.ui.theme.glassBorderColor
 import com.tanmaydatta.hexagon.ui.theme.glassSurfaceColor
@@ -107,6 +112,7 @@ fun ExploreScreen(
     onOpenCodecDiagnostics: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenCustomizeDock: () -> Unit = {},
     onPlayTrack: (MediaTrack, List<MediaTrack>) -> Unit,
     onRetryDownload: (DownloadTaskUi) -> Unit,
     onDismissDownload: (String) -> Unit,
@@ -226,6 +232,12 @@ fun ExploreScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     HexagonGlassIconPill(
+                        icon = Icons.Rounded.Tune,
+                        contentDescription = "Customize Studio Dock",
+                        onClick = onOpenCustomizeDock,
+                        modifier = Modifier.testTag("explore_customize_dock_btn")
+                    )
+                    HexagonGlassIconPill(
                         icon = Icons.Rounded.Download,
                         contentDescription = stringResource(R.string.action_download),
                         onClick = onOpenDownloader,
@@ -249,13 +261,13 @@ fun ExploreScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(moods, key = { it.first }) { (label, count, list) ->
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.glassSurfaceColor(0.78f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.glassBorderColor()),
+                        val haptics = LocalHexagonHaptics.current
+                        Box(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .glassPressScale(pressedScale = 0.94f, feelOnPress = null)
+                                .hexagonGlassSurface(shape = CircleShape, elevated = true)
                                 .clickable {
+                                    haptics.play(GlassFeel.Tap)
                                     list.firstOrNull()?.let { onPlayTrack(it, list) }
                                 }
                                 .testTag("explore_mood_${label.lowercase().replace(" ", "_")}")
@@ -443,15 +455,20 @@ fun HexagonGradientTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
+    val haptics = LocalHexagonHaptics.current
     Box(
         modifier = modifier
             .height(98.dp)
+            .glassPressScale(pressedScale = 0.95f, feelOnPress = null)
             .clip(shape)
             .background(
                 Brush.linearGradient(colors = listOf(startColor, endColor))
             )
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.play(GlassFeel.Tap)
+                onClick()
+            }
     ) {
         // Tilted (-15°) corner artwork emblem matching BitChord Explore & Search cards
         Surface(

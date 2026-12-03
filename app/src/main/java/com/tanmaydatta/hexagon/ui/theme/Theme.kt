@@ -23,6 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.tanmaydatta.hexagon.data.local.GlassModePref
+import com.tanmaydatta.hexagon.data.local.SpringMotionPref
+import com.tanmaydatta.hexagon.ui.glass.GlassConfig
+import com.tanmaydatta.hexagon.ui.glass.ProvideHexagonGlassSystem
 
 val LocalReduceDynamicBlur = compositionLocalOf { false }
 val LocalReduceAnimation = compositionLocalOf { false }
@@ -163,6 +167,10 @@ fun HexagonTheme(
     reduceAnimation: Boolean = false,
     disableBlendEffects: Boolean = false,
     liquidGlass: Boolean = true,
+    glassMode: GlassModePref = if (liquidGlass) GlassModePref.FROSTED else GlassModePref.AMOLED_OFF,
+    springMotion: SpringMotionPref = SpringMotionPref.BALANCED,
+    adaptiveGlassLuminance: Boolean = true,
+    glassHapticsEnabled: Boolean = true,
     showTotalDuration: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -187,18 +195,30 @@ fun HexagonTheme(
         else -> HexagonLightColorScheme
     }
 
+    val effectiveGlassMode = if (!liquidGlass) GlassModePref.AMOLED_OFF else glassMode
+    val glassConfig = GlassConfig(
+        mode = effectiveGlassMode,
+        springPreset = springMotion,
+        adaptiveLuminance = adaptiveGlassLuminance,
+        hapticsEnabled = glassHapticsEnabled,
+        reduceDynamicBlur = reduceDynamicBlur,
+        reduceAnimation = reduceAnimation
+    )
+
     CompositionLocalProvider(
         LocalReduceDynamicBlur provides reduceDynamicBlur,
         LocalReduceAnimation provides reduceAnimation,
         LocalDisableBlendEffects provides disableBlendEffects,
-        LocalLiquidGlass provides liquidGlass,
+        LocalLiquidGlass provides (effectiveGlassMode != GlassModePref.AMOLED_OFF),
         LocalShowTotalDuration provides showTotalDuration
     ) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = HexagonTypography,
-            shapes = HexagonShapes,
-            content = content
-        )
+        ProvideHexagonGlassSystem(config = glassConfig) {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = HexagonTypography,
+                shapes = HexagonShapes,
+                content = content
+            )
+        }
     }
 }
