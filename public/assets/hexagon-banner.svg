@@ -1,21 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Hexagon — Unified Offline-First Android Media Suite">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#07090C" />
-      <stop offset="55%" stop-color="#0F141A" />
-      <stop offset="100%" stop-color="#0A1410" />
+      <stop offset="0%" stop-color="#09070A" />
+      <stop offset="55%" stop-color="#140C12" />
+      <stop offset="100%" stop-color="#0D080B" />
     </linearGradient>
-    <radialGradient id="glow" cx="18%" cy="50%" r="46%">
-      <stop offset="0%" stop-color="#30D158" stop-opacity="0.26" />
-      <stop offset="100%" stop-color="#30D158" stop-opacity="0" />
+    <radialGradient id="glow" cx="17%" cy="50%" r="44%">
+      <stop offset="0%" stop-color="#FF4D6D" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#FF4D6D" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="hexStroke" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="100%" stop-color="#D1FAE5" />
-    </linearGradient>
-    <linearGradient id="centerWave" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#30D158" />
-      <stop offset="100%" stop-color="#5EEAD4" />
+    <linearGradient id="logoBg" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FF4D6D" />
+      <stop offset="52%" stop-color="#D6234B" />
+      <stop offset="100%" stop-color="#9F1239" />
     </linearGradient>
   </defs>
 
@@ -23,65 +20,35 @@
   <rect width="1200" height="320" rx="28" fill="url(#glow)" />
   <rect x="1" y="1" width="1198" height="318" rx="27" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2" />
 
-  <!-- Subtle background soft-cornered hexagon grid -->
-  <g stroke="#30D158" stroke-opacity="0.08" stroke-width="1.6" fill="none" stroke-linejoin="round">
-    <path d="M1040,46 L1106,84 Q1112,88 1112,96 L1112,158 Q1112,166 1106,170 L1046,204 Q1040,208 1034,204 L974,170 Q968,166 968,158 L968,96 Q968,88 974,84 L1034,46 Q1040,42 1046,46 Z" />
-    <path d="M1112,166 L1178,204 Q1184,208 1184,216 L1184,278 Q1184,286 1178,290 L1118,324 Q1112,328 1106,324 L1046,290 Q1040,286 1040,278 L1040,216 Q1040,208 1046,204 L1106,166 Q1112,162 1118,166 Z" />
-    <path d="M968,166 L1034,204 Q1040,208 1040,216 L1040,278 Q1040,286 1034,290 L974,324 Q968,328 962,324 L902,290 Q896,286 896,278 L896,216 Q896,208 902,204 L962,166 Q968,162 974,166 Z" />
-  </g>
-
-  <!-- Ribbon Hexagon / H Wave Brand Emblem -->
-  <g transform="translate(154, 160)">
-    <!-- Soft-cornered Hexagon Container -->
-    <path
-      d="M -12,-82 Q 0,-89 12,-82 L 66,-51 Q 78,-44 78,-30 L 78,30 Q 78,44 66,51 L 12,82 Q 0,89 -12,82 L -66,51 Q -78,44 -78,30 L -78,-30 Q -78,-44 -66,-51 Z"
-      fill="#11161A"
-      stroke="url(#hexStroke)"
-      stroke-width="8.5"
-      stroke-linejoin="round"
-    />
-    <!-- Left Curved Ribbon Stroke of H -->
-    <path
-      d="M -32,-41 C -38,-14 -38,14 -32,41"
-      fill="none"
-      stroke="#FFFFFF"
-      stroke-width="16"
-      stroke-linecap="round"
-    />
-    <!-- Right Curved Ribbon Stroke of H -->
-    <path
-      d="M 32,-41 C 38,-14 38,14 32,41"
-      fill="none"
-      stroke="#FFFFFF"
-      stroke-width="16"
-      stroke-linecap="round"
-    />
-    <!-- Center Emerald Ribbon Wave Crossbar -->
-    <path
-      d="M -33,9 C -16,-9 2,4 33,-11"
-      fill="none"
-      stroke="url(#centerWave)"
-      stroke-width="17"
-      stroke-linecap="round"
-    />
+  <!-- Official Hexagon App Icon Emblem (Crimson-Coral Gradient + White Curved 3-Ribbon Mark) -->
+  <g transform="translate(76, 82)">
+    <rect x="0" y="0" width="156" height="156" rx="38" fill="url(#logoBg)" />
+    <g fill="none" stroke="#FFFFFF" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Top curved ribbon -->
+      <path d="M 48,54 Q 78,42 108,54" />
+      <!-- Middle diagonal curved wave ribbon -->
+      <path d="M 52,85 Q 78,74 103,65" />
+      <!-- Bottom curved ribbon -->
+      <path d="M 48,103 Q 78,115 108,103" />
+    </g>
   </g>
 
   <!-- Title & Tagline -->
   <text x="276" y="148" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" font-size="76" font-weight="800" letter-spacing="-2">Hexagon</text>
-  <text x="279" y="196" fill="#B8C4CC" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" font-size="24" font-weight="500">Offline-First Android Media Suite • Player, Lyrics, Downloader &amp; Studio</text>
+  <text x="279" y="196" fill="#D4C6CC" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif" font-size="24" font-weight="500">Offline-First Android Media Suite • Player, Lyrics, Downloader &amp; Studio</text>
 
   <!-- Engine pills -->
   <g transform="translate(279, 224)" font-family="Inter, Segoe UI, Roboto, sans-serif" font-size="14" font-weight="700">
-    <rect x="0" y="0" width="112" height="32" rx="16" fill="#30D158" fill-opacity="0.16" stroke="#30D158" stroke-opacity="0.45" />
-    <text x="56" y="21" fill="#A7F3D0" text-anchor="middle">Media3 / AV1</text>
+    <rect x="0" y="0" width="112" height="32" rx="16" fill="#FF4D6D" fill-opacity="0.18" stroke="#FF4D6D" stroke-opacity="0.48" />
+    <text x="56" y="21" fill="#FFE4E9" text-anchor="middle">Media3 / AV1</text>
 
     <rect x="124" y="0" width="132" height="32" rx="16" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.16" />
-    <text x="190" y="21" fill="#E2E8F0" text-anchor="middle">yt-dlp + FFmpeg</text>
+    <text x="190" y="21" fill="#F1E8EC" text-anchor="middle">yt-dlp + FFmpeg</text>
 
     <rect x="268" y="0" width="136" height="32" rx="16" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.16" />
-    <text x="336" y="21" fill="#E2E8F0" text-anchor="middle">100% Account-Free</text>
+    <text x="336" y="21" fill="#F1E8EC" text-anchor="middle">100% Account-Free</text>
 
     <rect x="416" y="0" width="140" height="32" rx="16" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.16" />
-    <text x="486" y="21" fill="#E2E8F0" text-anchor="middle">xdelta3 Delta OTA</text>
+    <text x="486" y="21" fill="#F1E8EC" text-anchor="middle">xdelta3 Delta OTA</text>
   </g>
 </svg>

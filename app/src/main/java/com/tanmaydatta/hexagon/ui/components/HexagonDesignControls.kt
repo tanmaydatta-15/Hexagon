@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -55,8 +56,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import com.tanmaydatta.hexagon.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -222,108 +226,22 @@ fun HexagonSubScreenHeader(
 }
 
 /**
- * Ribbon Hexagon / H Wave brand emblem:
- * soft-cornered hexagonal silhouette containing thick rounded-cap curved H ribbon strokes
- * in monochrome black/white with luminous emerald (#30D158) flowing wave crossbar.
+ * Unified Hexagon brand emblem backed by the single official `ic_hexagon_logo` asset.
  */
 @Composable
 fun HexagonBrandEmblem(
     modifier: Modifier = Modifier,
     size: Dp = 32.dp,
-    tint: Color = MaterialTheme.colorScheme.onBackground
+    @Suppress("UNUSED_PARAMETER") tint: Color = MaterialTheme.colorScheme.onBackground
 ) {
-    val accentGreen = MaterialTheme.colorScheme.hexagonSwitchOnColor()
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val dim = minOf(w, h)
-        val cx = w / 2f
-        val cy = h / 2f
-        val radius = dim * 0.44f
-        val cornerRound = 0.21f
-        val hexStroke = (dim * 0.082f).coerceAtLeast(1.9f)
-        val ribbonStroke = (dim * 0.115f).coerceAtLeast(2.4f)
-
-        val pts = Array(6) { i ->
-            val rad = Math.toRadians((60.0 * i) - 90.0)
-            Offset(
-                cx + (radius * kotlin.math.cos(rad)).toFloat(),
-                cy + (radius * kotlin.math.sin(rad)).toFloat()
-            )
-        }
-        val hexPath = Path().apply {
-            for (i in 0 until 6) {
-                val prev = pts[(i + 5) % 6]
-                val curr = pts[i]
-                val next = pts[(i + 1) % 6]
-                val beforeX = curr.x + (prev.x - curr.x) * cornerRound
-                val beforeY = curr.y + (prev.y - curr.y) * cornerRound
-                val afterX = curr.x + (next.x - curr.x) * cornerRound
-                val afterY = curr.y + (next.y - curr.y) * cornerRound
-                if (i == 0) moveTo(beforeX, beforeY) else lineTo(beforeX, beforeY)
-                quadraticTo(curr.x, curr.y, afterX, afterY)
-            }
-            close()
-        }
-        drawPath(
-            path = hexPath,
-            color = tint,
-            style = Stroke(
-                width = hexStroke,
-                cap = StrokeCap.Round,
-                join = androidx.compose.ui.graphics.StrokeJoin.Round
-            )
-        )
-
-        val legDx = radius * 0.36f
-        val legDy = radius * 0.46f
-        val curveOut = radius * 0.09f
-
-        // Left curved rounded-cap ribbon stroke of H
-        val leftLeg = Path().apply {
-            moveTo(cx - legDx, cy - legDy)
-            cubicTo(
-                cx - legDx - curveOut, cy - legDy * 0.32f,
-                cx - legDx - curveOut, cy + legDy * 0.32f,
-                cx - legDx, cy + legDy
-            )
-        }
-        drawPath(
-            path = leftLeg,
-            color = tint,
-            style = Stroke(width = ribbonStroke, cap = StrokeCap.Round)
-        )
-
-        // Right curved rounded-cap ribbon stroke of H
-        val rightLeg = Path().apply {
-            moveTo(cx + legDx, cy - legDy)
-            cubicTo(
-                cx + legDx + curveOut, cy - legDy * 0.32f,
-                cx + legDx + curveOut, cy + legDy * 0.32f,
-                cx + legDx, cy + legDy
-            )
-        }
-        drawPath(
-            path = rightLeg,
-            color = tint,
-            style = Stroke(width = ribbonStroke, cap = StrokeCap.Round)
-        )
-
-        // Signature emerald (#30D158) flowing ribbon wave crossbar
-        val waveCross = Path().apply {
-            moveTo(cx - legDx * 1.02f, cy + radius * 0.11f)
-            cubicTo(
-                cx - legDx * 0.45f, cy - radius * 0.14f,
-                cx + legDx * 0.12f, cy + radius * 0.06f,
-                cx + legDx * 1.02f, cy - radius * 0.13f
-            )
-        }
-        drawPath(
-            path = waveCross,
-            color = accentGreen,
-            style = Stroke(width = ribbonStroke * 1.06f, cap = StrokeCap.Round)
-        )
-    }
+    Image(
+        painter = painterResource(id = R.drawable.ic_hexagon_logo),
+        contentDescription = "Hexagon",
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+    )
 }
 
 /**

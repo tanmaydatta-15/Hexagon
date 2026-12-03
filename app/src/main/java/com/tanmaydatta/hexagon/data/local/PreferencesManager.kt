@@ -22,12 +22,17 @@ private val Context.hexagonDataStore by preferencesDataStore(name = "hexagon_pre
 class PreferencesManager(private val context: Context) {
     companion object {
         const val DEFAULT_UPDATE_REPO_SLUG = "tanmaydatta-15/Hexagon"
+        const val DEFAULT_GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/Hexagon"
         private val LEGACY_DEFAULT_REPO_SLUGS = setOf(
             "nilimadas567345-sudo/Zero-play-",
             "https://github.com/nilimadas567345-sudo/Zero-play-",
             "http://github.com/nilimadas567345-sudo/Zero-play-",
             "tanmaydatta-15/Zero-play-",
-            "tanmaydatta-15/Zero-play"
+            "tanmaydatta-15/Zero-play",
+            "https://github.com/tanmaydatta-15/Zero-play-",
+            "https://github.com/tanmaydatta-15/Zero-play",
+            "http://github.com/tanmaydatta-15/Zero-play-",
+            "http://github.com/tanmaydatta-15/Zero-play"
         )
     }
 
@@ -252,7 +257,10 @@ class PreferencesManager(private val context: Context) {
             updateRepoSlug = prefs[Keys.UPDATE_REPO_SLUG]
                 ?.trim()
                 ?.takeIf { stored ->
-                    stored.isNotBlank() && LEGACY_DEFAULT_REPO_SLUGS.none { it.equals(stored, ignoreCase = true) }
+                    stored.isNotBlank() &&
+                        !stored.contains("zero-play", ignoreCase = true) &&
+                        !stored.contains("zeroplay", ignoreCase = true) &&
+                        LEGACY_DEFAULT_REPO_SLUGS.none { it.equals(stored, ignoreCase = true) }
                 }
                 ?: DEFAULT_UPDATE_REPO_SLUG,
             directUpdateFeedUrl = prefs[Keys.DIRECT_UPDATE_FEED_URL].orEmpty()

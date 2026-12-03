@@ -10,13 +10,16 @@ package com.tanmaydatta.hexagon.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import com.tanmaydatta.hexagon.R
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -1119,41 +1122,25 @@ private fun exportReplaySummaryCardPng(
     }
     canvas.drawRoundRect(cardRect, 64f, 64f, borderPaint)
 
-    // Draw Ribbon Hexagon/H Wave Mark emblem at top-left of card
+    // Draw official Hexagon logo bitmap clipped to a circle at top-left of card
     val cx = 210f
     val cy = 320f
     val r = 64f
-    val hexPath = Path().apply {
-        for (i in 0 until 6) {
-            val angle = Math.toRadians((60 * i - 90).toDouble())
-            val px = cx + (r * cos(angle)).toFloat()
-            val py = cy + (r * sin(angle)).toFloat()
-            if (i == 0) moveTo(px, py) else lineTo(px, py)
-        }
-        close()
+    val logoBitmap = BitmapFactory.decodeResource(context.resources, R.drawable.ic_hexagon_logo)
+    if (logoBitmap != null) {
+        canvas.save()
+        val clipCircle = Path().apply { addCircle(cx, cy, r, Path.Direction.CW) }
+        canvas.clipPath(clipCircle)
+        val dst = RectF(cx - r, cy - r, cx + r, cy + r)
+        canvas.drawBitmap(
+            logoBitmap,
+            Rect(0, 0, logoBitmap.width, logoBitmap.height),
+            dst,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        )
+        canvas.restore()
+        logoBitmap.recycle()
     }
-    val hexStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 10f
-        strokeJoin = Paint.Join.ROUND
-        color = 0xFF30D158.toInt()
-    }
-    canvas.drawPath(hexPath, hexStroke)
-
-    val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 12f
-        strokeCap = Paint.Cap.ROUND
-        color = 0xFFFFFFFF.toInt()
-    }
-    // Curved ribbon H legs + diagonal wave crossbar
-    canvas.drawLine(cx - 22f, cy - 26f, cx - 22f, cy + 26f, ribbonPaint)
-    canvas.drawLine(cx + 22f, cy - 26f, cx + 22f, cy + 26f, ribbonPaint)
-    val waveBar = Path().apply {
-        moveTo(cx - 22f, cy + 6f)
-        quadTo(cx, cy - 12f, cx + 22f, cy - 6f)
-    }
-    canvas.drawPath(waveBar, ribbonPaint)
 
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFFFFF.toInt()
