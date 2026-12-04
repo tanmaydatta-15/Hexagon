@@ -21,8 +21,8 @@ private val Context.oneCraftDataStore by preferencesDataStore(name = "onecraft_p
 
 class PreferencesManager(private val context: Context) {
     companion object {
-        const val DEFAULT_UPDATE_REPO_SLUG = "tanmaydatta-15/OneCraft"
-        const val DEFAULT_GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft"
+        const val DEFAULT_UPDATE_REPO_SLUG = "tanmaydatta-15/OneCraft-"
+        const val DEFAULT_GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft-"
         private val LEGACY_DEFAULT_REPO_SLUGS = setOf(
             "nilimadas567345-sudo/Zero-play-",
             "https://github.com/nilimadas567345-sudo/Zero-play-",
@@ -32,7 +32,13 @@ class PreferencesManager(private val context: Context) {
             "https://github.com/tanmaydatta-15/Zero-play-",
             "https://github.com/tanmaydatta-15/Zero-play",
             "http://github.com/tanmaydatta-15/Zero-play-",
-            "http://github.com/tanmaydatta-15/Zero-play"
+            "http://github.com/tanmaydatta-15/Zero-play",
+            "tanmaydatta-15/Hexagon",
+            "https://github.com/tanmaydatta-15/Hexagon",
+            "http://github.com/tanmaydatta-15/Hexagon",
+            "tanmaydatta-15/OneCraft",
+            "https://github.com/tanmaydatta-15/OneCraft",
+            "http://github.com/tanmaydatta-15/OneCraft"
         )
     }
 

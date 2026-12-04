@@ -73,7 +73,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.tanmaydatta.onecraft.R
 
 private const val DEV_INSTAGRAM_URL = "https://www.instagram.com/tanmay.sudo?dmpr=MXdncXZob2xja2k2dA=="
-private const val GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft"
+private const val GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft-"
 
 private enum class AboutModalType(val title: String, val body: String) {
     CHANGELOG(
@@ -98,7 +98,7 @@ private enum class AboutModalType(val title: String, val body: String) {
     ),
     FEEDBACK(
         title = "Provide Feedback",
-        body = "Have a bug report or feature idea? Reach out on GitHub (tanmaydatta-15/OneCraft), Instagram (@tanmay.sudo), or inspect codecs under Settings > Diagnostics."
+        body = "Have a bug report or feature idea? Reach out on GitHub (tanmaydatta-15/OneCraft-), Instagram (@tanmay.sudo), or inspect codecs under Settings > Diagnostics."
     ),
     RATE(
         title = "Rate OneCraft",

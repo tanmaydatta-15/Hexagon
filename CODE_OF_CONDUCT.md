@@ -24,4 +24,4 @@ Examples of unacceptable behavior include:
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported via GitHub Issues in [tanmaydatta-15/OneCraft](https://github.com/tanmaydatta-15/OneCraft). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported via GitHub Issues in [tanmaydatta-15/OneCraft-](https://github.com/tanmaydatta-15/OneCraft-). All complaints will be reviewed and investigated promptly and fairly.

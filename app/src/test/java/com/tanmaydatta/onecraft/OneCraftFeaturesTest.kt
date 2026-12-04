@@ -67,7 +67,7 @@ class OneCraftFeaturesTest {
             AppUpdateManager.shouldUseDeltaPatch(
                 baseVersionCode = 10,
                 installedVersionCode = 10,
-                patchUrl = "https://github.com/tanmaydatta-15/OneCraft/releases/download/v2.2.0/update-arm64.patch",
+                patchUrl = "https://github.com/tanmaydatta-15/OneCraft-/releases/download/v2.2.0/update-arm64.patch",
                 supportedAbis = listOf("arm64-v8a", "armeabi-v7a")
             )
         )
@@ -181,7 +181,7 @@ class OneCraftFeaturesTest {
         assertFalse(ArtistArtworkManager.isPlaceholderArtist("Arijit Singh"))
 
         val defaults = OneCraftSettings()
-        assertEquals("tanmaydatta-15/OneCraft", defaults.updateRepoSlug)
+        assertEquals("tanmaydatta-15/OneCraft-", defaults.updateRepoSlug)
         assertTrue(defaults.autoDownloadArtistImages)
     }
 }

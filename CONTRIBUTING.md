@@ -4,7 +4,7 @@ Thank you for your interest in contributing to **OneCraft**, created and maintai
 
 ## Ways to Contribute
 
-- **Bug Reports:** Open an issue in [tanmaydatta-15/OneCraft](https://github.com/tanmaydatta-15/OneCraft/issues) with your Android version, device model, and steps to reproduce.
+- **Bug Reports:** Open an issue in [tanmaydatta-15/OneCraft-](https://github.com/tanmaydatta-15/OneCraft-/issues) with your Android version, device model, and steps to reproduce.
 - **Feature Suggestions:** Propose improvements to offline audio/video playback, synced lyrics, Media Studio conversion presets, downloader workflows, or Material 3 UI polish.
 - **Pull Requests:**
   1. Fork the repository and create a descriptive branch (`feat/...` or `fix/...`).

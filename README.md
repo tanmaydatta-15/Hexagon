@@ -9,7 +9,7 @@
 <p><strong>Unified Offline-First Android Media, Downloader, Creative &amp; Document Suite</strong></p>
 
 <p>
-  <a href="https://github.com/tanmaydatta-15/OneCraft/releases"><img src="https://img.shields.io/badge/version-v3.0.0-A1101D?style=for-the-badge" alt="Version v3.0.0" /></a>
+  <a href="https://github.com/tanmaydatta-15/OneCraft-/releases"><img src="https://img.shields.io/badge/version-v3.0.0-A1101D?style=for-the-badge" alt="Version v3.0.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-111111?style=for-the-badge" alt="GPL-3.0" /></a>
   <img src="https://img.shields.io/badge/platform-Android%207.0%2B-34C759?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+" />
   <img src="https://img.shields.io/badge/core-Rust%20%2B%20Kotlin-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust + Kotlin" />
@@ -23,7 +23,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/tanmaydatta-15/OneCraft/releases/latest">
+  <a href="https://github.com/tanmaydatta-15/OneCraft-/releases/latest">
     <img src="https://img.shields.io/badge/GET%20IT%20ON-GitHub%20Releases-181717?style=for-the-badge&logo=github&logoColor=white" alt="Get it on GitHub" />
   </a>
   <a href="https://github.com/ImranR98/Obtainium">
@@ -127,8 +127,8 @@ If `libonecraft_core.so` is not compiled in a local environment, `OneCraftCoreBr
 
 ### 1. Standard Android Build (Kotlin + Gradle)
 ```bash
-git clone https://github.com/tanmaydatta-15/OneCraft.git
-cd OneCraft
+git clone https://github.com/tanmaydatta-15/OneCraft-.git
+cd OneCraft-
 gradle :app:assembleDebug
 ```
 

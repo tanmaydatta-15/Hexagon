@@ -375,8 +375,8 @@ class HybridMediaEngineTest {
         )
         assertTrue(mp4Selector.contains("+(ba[acodec^=mp4a]/ba[ext=m4a]/ba)"))
 
-        assertEquals("tanmaydatta-15/OneCraft", com.tanmaydatta.onecraft.data.local.OneCraftSettings().updateRepoSlug)
-        assertEquals("tanmaydatta-15/OneCraft", com.tanmaydatta.onecraft.data.local.PreferencesManager.DEFAULT_UPDATE_REPO_SLUG)
+        assertEquals("tanmaydatta-15/OneCraft-", com.tanmaydatta.onecraft.data.local.OneCraftSettings().updateRepoSlug)
+        assertEquals("tanmaydatta-15/OneCraft-", com.tanmaydatta.onecraft.data.local.PreferencesManager.DEFAULT_UPDATE_REPO_SLUG)
     }
 
     @Test
