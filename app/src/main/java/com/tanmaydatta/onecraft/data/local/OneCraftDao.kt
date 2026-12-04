@@ -142,4 +142,19 @@ interface OneCraftDao {
 
     @Query("DELETE FROM playlists WHERE name IN ('Midnight Drive', 'Velvet & Chill', 'Late Night Mix')")
     suspend fun deleteSeededPlaylists()
+
+    @Query("SELECT * FROM smart_metadata_cache")
+    fun observeAllSmartMetadata(): Flow<List<SmartMetadataCacheEntity>>
+
+    @Query("SELECT * FROM smart_metadata_cache WHERE cacheKey = :cacheKey LIMIT 1")
+    suspend fun getSmartMetadata(cacheKey: String): SmartMetadataCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSmartMetadata(entry: SmartMetadataCacheEntity)
+
+    @Query("DELETE FROM smart_metadata_cache WHERE cacheKey = :cacheKey")
+    suspend fun deleteSmartMetadata(cacheKey: String)
+
+    @Query("UPDATE track_records SET artworkUriString = :artworkUriString, dateModified = :dateModified WHERE trackId = :trackId")
+    suspend fun updateTrackArtwork(trackId: String, artworkUriString: String?, dateModified: Long = System.currentTimeMillis())
 }

@@ -119,6 +119,7 @@ import com.tanmaydatta.onecraft.ui.sheets.AudioExtractorSheet
 import com.tanmaydatta.onecraft.ui.sheets.CodecDiagnosticSheet
 import com.tanmaydatta.onecraft.ui.sheets.CreatePlaylistDialog
 import com.tanmaydatta.onecraft.ui.sheets.DockCustomizerSheet
+import com.tanmaydatta.onecraft.ui.sheets.FetchEmbedPosterDialog
 import com.tanmaydatta.onecraft.ui.sheets.FormatSelectionSheet
 import com.tanmaydatta.onecraft.ui.sheets.MediaDownloaderSheet
 import com.tanmaydatta.onecraft.ui.sheets.OneCraftTopActionSheet
@@ -177,6 +178,9 @@ fun OneCraftApp(
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
     val isCurrentTrackVideo by viewModel.isCurrentTrackVideo.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val smartMetadataMap by viewModel.smartMetadataMap.collectAsStateWithLifecycle()
+    val searchWikipediaResult by viewModel.searchWikipediaResult.collectAsStateWithLifecycle()
+    val isSearchingWikipedia by viewModel.isSearchingWikipedia.collectAsStateWithLifecycle()
 
     val activeDownloadsCount = remember(downloads) {
         downloads.count { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED }
@@ -385,6 +389,8 @@ fun OneCraftApp(
                                         onShareTrack = viewModel::shareTrack,
                                         onDeleteTrack = viewModel::deleteTrack,
                                         onShowSongInfo = viewModel::openSongInfo,
+                                        smartMetadataMap = smartMetadataMap,
+                                        onFetchEmbedPoster = viewModel::openPosterDialog,
                                         modifier = contentModifier
                                     )
 
@@ -466,6 +472,8 @@ fun OneCraftApp(
                                         onShowSongInfo = viewModel::openSongInfo,
                                         onChangeArtistImage = viewModel::saveManualArtistImage,
                                         onRequestPrefetchArtists = viewModel::prefetchArtistImages,
+                                        smartMetadataMap = smartMetadataMap,
+                                        onFetchEmbedPoster = viewModel::openPosterDialog,
                                         modifier = contentModifier
                                     )
 
@@ -490,6 +498,8 @@ fun OneCraftApp(
                                             }
                                         },
                                         onShowSongInfo = viewModel::openSongInfo,
+                                        wikipediaResult = searchWikipediaResult,
+                                        isSearchingWikipedia = isSearchingWikipedia,
                                         modifier = contentModifier
                                     )
                                 }
@@ -887,6 +897,17 @@ fun OneCraftApp(
                 )
             }
 
+            uiState.posterDialogTrack?.let { posterTrack ->
+                val liveTrack = tracks.find { it.id == posterTrack.id } ?: posterTrack
+                FetchEmbedPosterDialog(
+                    track = liveTrack,
+                    existingMetadata = smartMetadataMap[liveTrack.id],
+                    onSearchWikipedia = viewModel::searchWikipediaPreview,
+                    onApplyAndEmbed = viewModel::applyAndEmbedPosterForTrack,
+                    onDismiss = { viewModel.openPosterDialog(null) }
+                )
+            }
+
             uiState.activeTopSheet?.let { sheetType ->
                 OneCraftTopActionSheet(
                     sheetType = sheetType,
@@ -969,6 +990,7 @@ private fun ExpandedPlayerOverlayHost(
 ) {
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
+    val smartMetadataMap by viewModel.smartMetadataMap.collectAsStateWithLifecycle()
 
     if (isVideo) {
         val videoLibrary = remember(tracks) {
@@ -1009,7 +1031,18 @@ private fun ExpandedPlayerOverlayHost(
                 viewModel.setPlayerExpanded(false)
                 viewModel.openCraftStudio(CraftStudioTool.FILM_CAP_CRAFT, Uri.parse(video.uriString))
             },
-            onDeleteTrack = viewModel::deleteTrack
+            onDeleteTrack = viewModel::deleteTrack,
+            smartMetadataMap = smartMetadataMap,
+            onRequestResolveMetadata = { video ->
+                viewModel.resolveSmartMetadataForTrack(video)
+            },
+            onRefreshMetadataMatch = { video, customQuery ->
+                viewModel.resolveSmartMetadataForTrack(video, forceRefresh = true, customQuery = customQuery)
+            },
+            onFetchEmbedPoster = { video ->
+                viewModel.setPlayerExpanded(false)
+                viewModel.openPosterDialog(video)
+            }
         )
     } else {
         val appUiState by viewModel.uiState.collectAsStateWithLifecycle()

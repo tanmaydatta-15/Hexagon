@@ -61,7 +61,8 @@ data class HybridDownloadOutput(
     val route: ExtractionRoute,
     val codecBadge: String?,
     val thumbnailFile: File? = null,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val channelAvatarUrl: String? = null
 )
 
 class HybridExtractionRouter private constructor(private val context: Context) {
@@ -302,6 +303,7 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     outputFile = muxedOut,
                     container = muxContainer,
                     subtitleFile = ytOut.subtitleFile,
+                    thumbnailFile = if (req.saveThumbnail) ytOut.thumbnailFile else null,
                     title = if (req.embedMetadata) ytOut.title else null,
                     artist = if (req.embedMetadata) ytOut.artist else null,
                     expectedDurationMs = maxOf(videoProbe.durationMs, audioProbe.durationMs)
@@ -320,7 +322,8 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                         route = ExtractionRoute.YTDLP_UNIVERSAL,
                         codecBadge = badge,
                         thumbnailFile = ytOut.thumbnailFile,
-                        durationMs = maxOf(probed.durationMs, maxOf(videoProbe.durationMs, audioProbe.durationMs))
+                        durationMs = maxOf(probed.durationMs, maxOf(videoProbe.durationMs, audioProbe.durationMs)),
+                        channelAvatarUrl = ytOut.channelAvatarUrl
                     )
                 )
             }
@@ -520,6 +523,9 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     audioCodecBadge = audioBadge,
                     audioExtension = rawAudio.extension
                 )
+                val thumbFile = if (req.saveThumbnail && !streams.thumbnailUrl.isNullOrBlank()) {
+                    downloadThumbnailToWorkDir(req.workDir, req.taskId, streams.thumbnailUrl)
+                } else null
                 val muxedOut = File(req.workDir, "yt_accel_muxed_${req.taskId}.${muxContainer.ext}")
                 val muxed = FfmpegKitEngine.muxStreams(
                     taskId = req.taskId,
@@ -527,6 +533,7 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     audioFile = rawAudio,
                     outputFile = muxedOut,
                     container = muxContainer,
+                    thumbnailFile = thumbFile,
                     title = if (req.embedMetadata) streams.title else null,
                     artist = if (req.embedMetadata) streams.artist else null,
                     expectedDurationMs = streams.durationSec * 1000L
@@ -534,9 +541,6 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     onProgress(TransferProgress(0.84f + frac * 0.14f, "Muxing ${muxContainer.ext.uppercase()}", null))
                 }.getOrThrow()
 
-                val thumbFile = if (req.saveThumbnail && !streams.thumbnailUrl.isNullOrBlank()) {
-                    downloadThumbnailToWorkDir(req.workDir, req.taskId, streams.thumbnailUrl)
-                } else null
                 HybridDownloadOutput(
                     file = muxed,
                     title = streams.title,
@@ -546,7 +550,8 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     route = ExtractionRoute.YTDLP_UNIVERSAL,
                     codecBadge = videoBadge ?: muxContainer.ext.uppercase(),
                     thumbnailFile = thumbFile,
-                    durationMs = streams.durationSec * 1000L
+                    durationMs = streams.durationSec * 1000L,
+                    channelAvatarUrl = streams.channelAvatarUrl
                 )
             } else {
                 downloadFileAccelerated(req.taskId, videoUrl, streams.videoHeaders, rawVideo) { tp ->
@@ -673,7 +678,8 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     route = ExtractionRoute.NEWPIPE_FAST,
                     codecBadge = targetAudioFormat.ext.uppercase(),
                     thumbnailFile = thumbFile,
-                    durationMs = extracted.durationSec * 1000L
+                    durationMs = extracted.durationSec * 1000L,
+                    channelAvatarUrl = extracted.channelAvatarUrl
                 )
             }
 
@@ -733,6 +739,9 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     audioCodecBadge = extracted.audioCodecBadge,
                     audioExtension = rawAudio.extension
                 )
+                val thumbFile = if (req.saveThumbnail && !extracted.thumbnailUrl.isNullOrBlank()) {
+                    downloadThumbnailToWorkDir(req.workDir, req.taskId, extracted.thumbnailUrl)
+                } else null
                 val muxedOut = File(req.workDir, "np_muxed_${req.taskId}.${muxContainer.ext}")
                 val muxed = FfmpegKitEngine.muxStreams(
                     taskId = req.taskId,
@@ -741,6 +750,7 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     outputFile = muxedOut,
                     container = muxContainer,
                     subtitleFile = subFile,
+                    thumbnailFile = thumbFile,
                     title = if (req.embedMetadata) extracted.title else null,
                     artist = if (req.embedMetadata) extracted.uploader else null,
                     expectedDurationMs = extracted.durationSec * 1000L
@@ -749,9 +759,6 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                 }.getOrThrow()
 
                 val badge = extracted.videoCodecBadge ?: muxContainer.ext.uppercase()
-                val thumbFile = if (req.saveThumbnail && !extracted.thumbnailUrl.isNullOrBlank()) {
-                    downloadThumbnailToWorkDir(req.workDir, req.taskId, extracted.thumbnailUrl)
-                } else null
                 HybridDownloadOutput(
                     file = muxed,
                     title = extracted.title,
@@ -761,7 +768,8 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     route = ExtractionRoute.NEWPIPE_FAST,
                     codecBadge = badge,
                     thumbnailFile = thumbFile,
-                    durationMs = extracted.durationSec * 1000L
+                    durationMs = extracted.durationSec * 1000L,
+                    channelAvatarUrl = extracted.channelAvatarUrl
                 )
             } else {
                 downloadFileAccelerated(req.taskId, videoUrl, emptyMap(), rawVideo) { tp ->
@@ -780,7 +788,8 @@ class HybridExtractionRouter private constructor(private val context: Context) {
                     route = ExtractionRoute.NEWPIPE_FAST,
                     codecBadge = extracted.videoCodecBadge ?: outExt.uppercase(),
                     thumbnailFile = thumbFile,
-                    durationMs = extracted.durationSec * 1000L
+                    durationMs = extracted.durationSec * 1000L,
+                    channelAvatarUrl = extracted.channelAvatarUrl
                 )
             }
         }

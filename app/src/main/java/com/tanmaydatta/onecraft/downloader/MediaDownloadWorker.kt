@@ -191,8 +191,9 @@ class MediaDownloadWorker(
                 val dao = OneCraftDatabase.getInstance(applicationContext).oneCraftDao()
                 val repo = OneCraftRepository(applicationContext, dao)
                 val platform = out.artist?.takeIf { it.isNotBlank() } ?: out.route.badge
+                val importedTrackId = "dl_${taskId.take(12)}"
                 repo.markDownloaded(
-                    trackId = "dl_${taskId.take(12)}",
+                    trackId = importedTrackId,
                     title = cleanBase,
                     artist = "$platform • $badgeText",
                     uriString = exportedUri.toString(),
@@ -202,6 +203,16 @@ class MediaDownloadWorker(
                     artworkUriString = savedThumbUriString,
                     durationMs = out.durationMs
                 )
+                runCatching {
+                    val resolver = com.tanmaydatta.onecraft.metadata.SmartMetadataResolver(applicationContext, dao)
+                    resolver.saveChannelAvatar(
+                        trackId = importedTrackId,
+                        channelAvatarUrl = out.channelAvatarUrl,
+                        uploaderName = out.artist,
+                        title = cleanBase,
+                        localThumbPath = savedThumbUriString?.removePrefix("file://")
+                    )
+                }
             }
 
             Result.success(

@@ -24,7 +24,8 @@ data class YtDlpOutput(
     val isVideo: Boolean,
     val audioFile: File? = null,
     val subtitleFile: File? = null,
-    val thumbnailFile: File? = null
+    val thumbnailFile: File? = null,
+    val channelAvatarUrl: String? = null
 )
 
 data class YtDlpDirectStreams(
@@ -39,7 +40,8 @@ data class YtDlpDirectStreams(
     val audioExtension: String?,
     val audioHeaders: Map<String, String>,
     val audioCodecBadge: String? = null,
-    val thumbnailUrl: String? = null
+    val thumbnailUrl: String? = null,
+    val channelAvatarUrl: String? = null
 )
 
 data class TransferProgress(
@@ -574,9 +576,17 @@ class YtDlpEngine(private val context: Context) {
                     if (embedSubtitles) {
                         request.addOption("--write-subs")
                     }
+                    if (embedMetadata) {
+                        request.addOption("--embed-metadata")
+                    }
                     if (saveThumbnail) {
                         request.addOption("--write-thumbnail")
                         request.addOption("--convert-thumbnails", "jpg")
+                        request.addOption("--embed-thumbnail")
+                    }
+                    if (preset.isVideo) {
+                        val mergeFormat = if (videoContainer == VideoContainerOption.MKV) "mkv" else "mp4"
+                        request.addOption("--merge-output-format", mergeFormat)
                     }
                 }
 

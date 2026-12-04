@@ -70,7 +70,8 @@ data class NewPipeExtractedStream(
     val audioCodecBadge: String?,
     val muxedFallbackUrl: String?,
     val subtitleUrl: String?,
-    val thumbnailUrl: String? = null
+    val thumbnailUrl: String? = null,
+    val channelAvatarUrl: String? = null
 )
 
 class NewPipeEngine(
@@ -157,6 +158,11 @@ class NewPipeEngine(
                 ?.url
                 ?.takeIf { it.isNotBlank() }
 
+            val bestAvatarUrl = info.uploaderAvatars.orEmpty()
+                .maxByOrNull { it.width }
+                ?.url
+                ?.takeIf { it.isNotBlank() }
+
             if (audioOnly) {
                 val chosenAudio = bestAudio ?: error("No audio stream extracted by NewPipeExtractor")
                 return@runCatching NewPipeExtractedStream(
@@ -172,7 +178,8 @@ class NewPipeEngine(
                     audioCodecBadge = inferAudioCodecBadge(chosenAudio),
                     muxedFallbackUrl = null,
                     subtitleUrl = subtitleUrl,
-                    thumbnailUrl = bestThumbUrl
+                    thumbnailUrl = bestThumbUrl,
+                    channelAvatarUrl = bestAvatarUrl
                 )
             }
 
@@ -204,7 +211,8 @@ class NewPipeEngine(
                     audioCodecBadge = inferAudioCodecBadge(bestAudio),
                     muxedFallbackUrl = bestMuxed?.content,
                     subtitleUrl = subtitleUrl,
-                    thumbnailUrl = bestThumbUrl
+                    thumbnailUrl = bestThumbUrl,
+                    channelAvatarUrl = bestAvatarUrl
                 )
             } else if (bestMuxed != null) {
                 NewPipeExtractedStream(
@@ -220,7 +228,8 @@ class NewPipeEngine(
                     audioCodecBadge = "AAC",
                     muxedFallbackUrl = bestMuxed.content,
                     subtitleUrl = subtitleUrl,
-                    thumbnailUrl = bestThumbUrl
+                    thumbnailUrl = bestThumbUrl,
+                    channelAvatarUrl = bestAvatarUrl
                 )
             } else {
                 error("No playable video stream extracted by NewPipeExtractor")

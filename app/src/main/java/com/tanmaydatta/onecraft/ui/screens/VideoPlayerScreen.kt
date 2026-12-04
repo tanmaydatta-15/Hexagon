@@ -117,12 +117,27 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.tanmaydatta.onecraft.R
 import com.tanmaydatta.onecraft.data.model.MediaTrack
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import coil.compose.SubcomposeAsyncImage
+import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import com.tanmaydatta.onecraft.metadata.LyricsUiState
+import com.tanmaydatta.onecraft.metadata.SmartTitleCleaner
 import com.tanmaydatta.onecraft.playback.PlaybackUiState
+import com.tanmaydatta.onecraft.ui.components.SmartSourceAvatar
 import com.tanmaydatta.onecraft.ui.components.YouTubeStyleVideoCard
 import com.tanmaydatta.onecraft.ui.components.cleanArtistLabel
 import com.tanmaydatta.onecraft.ui.components.formatDuration
+import com.tanmaydatta.onecraft.ui.components.rememberSizedImageRequest
 import com.tanmaydatta.onecraft.ui.components.rememberVideoFrameImageRequest
+import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -169,9 +184,19 @@ fun VideoPlayerScreen(
     onShareTrack: (MediaTrack) -> Unit = {},
     onAudioMode: (MediaTrack) -> Unit = {},
     onEditInFilmCraft: (MediaTrack) -> Unit = {},
-    onDeleteTrack: (MediaTrack) -> Unit = {}
+    onDeleteTrack: (MediaTrack) -> Unit = {},
+    smartMetadataMap: Map<String, SmartMetadataCacheEntity> = emptyMap(),
+    onRequestResolveMetadata: (MediaTrack) -> Unit = {},
+    onRefreshMetadataMatch: (MediaTrack, String) -> Unit = { _, _ -> },
+    onFetchEmbedPoster: (MediaTrack) -> Unit = {}
 ) {
     val track = playbackState.currentTrack ?: return
+    val currentSmartMetadata = smartMetadataMap[track.id]
+    LaunchedEffect(track.id) {
+        if (currentSmartMetadata == null || currentSmartMetadata.extract.isBlank()) {
+            onRequestResolveMetadata(track)
+        }
+    }
     val context = LocalContext.current
     val view = LocalView.current
     val density = LocalDensity.current
@@ -1207,23 +1232,16 @@ fun VideoPlayerScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF272727)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = cleanArtistLabel(track).take(1).uppercase(),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
+                                SmartSourceAvatar(
+                                    track = track,
+                                    smartMetadata = currentSmartMetadata,
+                                    size = 36.dp,
+                                    darkSurface = true
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = cleanArtistLabel(track),
+                                        text = currentSmartMetadata?.matchedTitle?.takeIf { it.isNotBlank() && currentSmartMetadata.source != "YOUTUBE" }
+                                            ?: cleanArtistLabel(track),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color.White,
@@ -1304,6 +1322,24 @@ fun VideoPlayerScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                     }
 
+                    // Expandable About • Wikipedia & Info Card (#161616)
+                    item(key = "watch_wikipedia_info") {
+                        VideoWikipediaKnowledgeCard(
+                            track = track,
+                            metadata = currentSmartMetadata,
+                            onReadFullArticle = { pageUrl ->
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
+                                }
+                            },
+                            onRefreshMatch = { customQuery ->
+                                onRefreshMetadataMatch(track, customQuery)
+                                statusHudLabel = "Refreshing Wikipedia info..."
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
                     // Expandable Description & Chapters Preview Card (#161616)
                     item(key = "watch_description_preview") {
                         Surface(
@@ -1370,6 +1406,8 @@ fun VideoPlayerScreen(
                                 onExtractAudio = { onAudioMode(nextVideo) },
                                 onShare = { onShareTrack(nextVideo) },
                                 onDelete = { onDeleteTrack(nextVideo) },
+                                smartMetadata = smartMetadataMap[nextVideo.id],
+                                onFetchEmbedPoster = { onFetchEmbedPoster(nextVideo) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -1597,3 +1635,232 @@ private tailrec fun Context.findVideoHostActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findVideoHostActivity()
     else -> null
 }
+
+@Composable
+private fun VideoWikipediaKnowledgeCard(
+    track: MediaTrack,
+    metadata: SmartMetadataCacheEntity?,
+    onReadFullArticle: (String) -> Unit,
+    onRefreshMatch: (String) -> Unit
+) {
+    var expanded by remember(track.id) { mutableStateOf(false) }
+    var showChangeMatchDialog by remember(track.id) { mutableStateOf(false) }
+    var customQuery by remember(track.id, metadata?.matchedTitle) {
+        mutableStateOf(
+            metadata?.matchedTitle?.takeIf { it.isNotBlank() && metadata.source != "YOUTUBE" }
+                ?: SmartTitleCleaner.clean(track.title, track.artist)
+        )
+    }
+
+    val posterModel: Any? = remember(metadata) {
+        metadata?.localPosterPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+            ?: metadata?.posterUrl?.takeIf { it.isNotBlank() }
+            ?: metadata?.originalImageUrl?.takeIf { it.isNotBlank() }
+    }
+
+    Surface(
+        onClick = { expanded = !expanded },
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFF161616),
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("video_wikipedia_info_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Public,
+                    contentDescription = null,
+                    tint = Color(0xFF3EA6FF),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "About • Wikipedia & Info",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (expanded) "Show less" else "More",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF3EA6FF),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            if (metadata != null && (metadata.extract.isNotBlank() || metadata.matchedTitle.isNotBlank())) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    if (posterModel != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 60.dp, height = 84.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF272727))
+                        ) {
+                            val req = rememberSizedImageRequest(data = posterModel, sizePx = 280)
+                            SubcomposeAsyncImage(
+                                model = req,
+                                contentDescription = metadata.matchedTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = metadata.matchedTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (metadata.description.isNotBlank()) {
+                            Text(
+                                text = metadata.description,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF3EA6FF),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (metadata.extract.isNotBlank()) {
+                            Text(
+                                text = metadata.extract,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFCCCCCC),
+                                maxLines = if (expanded) 12 else 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Tap \"Refresh / Change Match\" to look up Wikipedia synopsis & poster for \"${SmartTitleCleaner.clean(track.title, track.artist)}\".",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFAAAAAA)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                metadata?.pageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                    Surface(
+                        onClick = { onReadFullArticle(url) },
+                        shape = CircleShape,
+                        color = Color(0xFF272727),
+                        modifier = Modifier.testTag("video_wiki_read_article_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInNew,
+                                contentDescription = null,
+                                tint = Color(0xFF3EA6FF),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Read full article",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    onClick = { showChangeMatchDialog = true },
+                    shape = CircleShape,
+                    color = Color(0xFF272727),
+                    modifier = Modifier.testTag("video_wiki_change_match_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Refresh / Change Match",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showChangeMatchDialog) {
+        AlertDialog(
+            onDismissRequest = { showChangeMatchDialog = false },
+            title = { Text("Change Wikipedia Match", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Enter an exact title (e.g. Avengers: Endgame, Doraemon) to re-fetch poster and summary.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = customQuery,
+                        onValueChange = { customQuery = it },
+                        singleLine = true,
+                        label = { Text("Search query") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("video_wiki_match_input")
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val trimmed = customQuery.trim()
+                        if (trimmed.length >= 2) {
+                            onRefreshMatch(trimmed)
+                            showChangeMatchDialog = false
+                        }
+                    }
+                ) {
+                    Text("Fetch & Save", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChangeMatchDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+

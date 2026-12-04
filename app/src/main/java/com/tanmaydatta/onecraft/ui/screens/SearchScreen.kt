@@ -57,13 +57,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.SubcomposeAsyncImage
 import com.tanmaydatta.onecraft.R
+import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.ui.components.OneCraftGlassIconPill
 import com.tanmaydatta.onecraft.ui.components.OneCraftBrandBadge
 import com.tanmaydatta.onecraft.ui.components.groupedTrackItems
+import com.tanmaydatta.onecraft.ui.components.rememberSizedImageRequest
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import com.tanmaydatta.onecraft.ui.theme.glassSurfaceColor
+import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,8 +92,11 @@ fun SearchScreen(
     onToggleLike: (MediaTrack) -> Unit,
     onConvertOrExtract: (MediaTrack) -> Unit,
     onShowSongInfo: (MediaTrack) -> Unit = {},
+    wikipediaResult: SmartMetadataCacheEntity? = null,
+    isSearchingWikipedia: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val trimmedQuery = searchQuery.trim()
     val isUrlInput = trimmedQuery.startsWith("http://", ignoreCase = true) ||
@@ -231,6 +245,19 @@ fun SearchScreen(
                         )
                     }
                 }
+            }
+
+            // Wikipedia Knowledge Banner for topic searches (e.g. Doraemon, Avengers, Marvel)
+            if (!isUrlInput && trimmedQuery.length >= 3 && (isSearchingWikipedia || wikipediaResult != null)) {
+                SearchWikipediaKnowledgeBanner(
+                    entry = wikipediaResult,
+                    isLoading = isSearchingWikipedia,
+                    onOpenArticle = { url ->
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                    }
+                )
             }
 
             // Instant yt-dlp URL Extraction Strip when URL is pasted/typed
@@ -478,3 +505,147 @@ fun SearchScreen(
         }
     }
 }
+
+@Composable
+private fun SearchWikipediaKnowledgeBanner(
+    entry: SmartMetadataCacheEntity?,
+    isLoading: Boolean,
+    onOpenArticle: (String) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("search_wikipedia_banner")
+    ) {
+        if (isLoading && entry == null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp
+                )
+                Text(
+                    text = "Looking up Wikipedia info...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else if (entry != null) {
+            val posterModel: Any? = entry.localPosterPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+                ?: entry.posterUrl?.takeIf { it.isNotBlank() }
+                ?: entry.originalImageUrl?.takeIf { it.isNotBlank() }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    if (posterModel != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 64.dp, height = 88.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        ) {
+                            val req = rememberSizedImageRequest(data = posterModel, sizePx = 280)
+                            SubcomposeAsyncImage(
+                                model = req,
+                                contentDescription = entry.matchedTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "WIKIPEDIA KNOWLEDGE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Text(
+                            text = entry.matchedTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (entry.description.isNotBlank()) {
+                            Text(
+                                text = entry.description,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (entry.extract.isNotBlank()) {
+                            Text(
+                                text = entry.extract,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                entry.pageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                    OutlinedButton(
+                        onClick = { onOpenArticle(url) },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .testTag("search_wikipedia_open_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Read full article",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

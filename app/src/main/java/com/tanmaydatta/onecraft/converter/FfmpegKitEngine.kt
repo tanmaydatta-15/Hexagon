@@ -223,22 +223,34 @@ object FfmpegKitEngine {
         outputFile: File,
         container: VideoContainerOption,
         subtitleFile: File? = null,
+        thumbnailFile: File? = null,
         title: String? = null,
         artist: String? = null,
         reencodeVideoToH264: Boolean = false
     ): List<String> {
         val hasSubtitle = subtitleFile != null && subtitleFile.exists()
+        val hasThumb = thumbnailFile != null && thumbnailFile.exists() && thumbnailFile.length() > 256L
         val args = mutableListOf(
             "-y",
             "-i", videoFile.absolutePath,
             "-i", audioFile.absolutePath
         )
-        if (hasSubtitle) {
+        var nextInputIdx = 2
+        val subInputIdx = if (hasSubtitle) {
             args += listOf("-i", subtitleFile!!.absolutePath)
-        }
+            nextInputIdx++
+        } else -1
+        val thumbInputIdx = if (hasThumb && container == VideoContainerOption.MP4) {
+            args += listOf("-i", thumbnailFile!!.absolutePath)
+            nextInputIdx++
+        } else -1
+
         args += listOf("-map", "0:v:0", "-map", "1:a:0")
-        if (hasSubtitle) {
-            args += listOf("-map", "2:s:0")
+        if (hasSubtitle && subInputIdx >= 0) {
+            args += listOf("-map", "$subInputIdx:s:0")
+        }
+        if (thumbInputIdx >= 0) {
+            args += listOf("-map", "$thumbInputIdx:v:0")
         }
 
         when (container) {
@@ -247,15 +259,26 @@ object FfmpegKitEngine {
                 if (hasSubtitle) {
                     args += listOf("-c:s", "srt")
                 }
+                if (hasThumb) {
+                    args += listOf(
+                        "-attach", thumbnailFile!!.absolutePath,
+                        "-metadata:s:t", "mimetype=image/jpeg",
+                        "-metadata:s:t", "filename=cover.jpg"
+                    )
+                }
             }
             VideoContainerOption.WEBM -> {
                 args += listOf("-c:v", "copy", "-c:a", "copy")
             }
             VideoContainerOption.MP4 -> {
+                val videoCodecFlag = if (thumbInputIdx >= 0) "-c:v:0" else "-c:v"
                 if (reencodeVideoToH264) {
-                    args += listOf("-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p")
+                    args += listOf(videoCodecFlag, "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p")
                 } else {
-                    args += listOf("-c:v", "copy")
+                    args += listOf(videoCodecFlag, "copy")
+                }
+                if (thumbInputIdx >= 0) {
+                    args += listOf("-c:v:1", "mjpeg", "-disposition:v:1", "attached_pic")
                 }
                 args += listOf("-c:a", "aac", "-b:a", "192k")
                 if (hasSubtitle) {
@@ -278,6 +301,7 @@ object FfmpegKitEngine {
         outputFile: File,
         container: VideoContainerOption,
         subtitleFile: File? = null,
+        thumbnailFile: File? = null,
         title: String? = null,
         artist: String? = null,
         expectedDurationMs: Long = 0L,
@@ -289,16 +313,36 @@ object FfmpegKitEngine {
             outputFile = outputFile,
             container = container,
             subtitleFile = subtitleFile,
+            thumbnailFile = thumbnailFile,
             title = title,
             artist = artist,
             reencodeVideoToH264 = false
         )
         val primary = executeCommand(taskId, primaryArgs, expectedDurationMs, onProgress, outputFile)
-        if (primary.isSuccess || container != VideoContainerOption.MP4) {
-            return@withContext primary
-        }
+        if (primary.isSuccess) return@withContext primary
         val errMsg = primary.exceptionOrNull()?.message.orEmpty()
         if (errMsg.contains("Cancelled", ignoreCase = true)) {
+            return@withContext primary
+        }
+
+        // If thumbnail attachment failed on an exotic stream, retry cleanly without thumbnail first
+        if (thumbnailFile != null) {
+            val noThumbArgs = buildMuxArgs(
+                videoFile = videoFile,
+                audioFile = audioFile,
+                outputFile = outputFile,
+                container = container,
+                subtitleFile = subtitleFile,
+                thumbnailFile = null,
+                title = title,
+                artist = artist,
+                reencodeVideoToH264 = false
+            )
+            val noThumbRes = executeCommand(taskId, noThumbArgs, expectedDurationMs, onProgress, outputFile)
+            if (noThumbRes.isSuccess || container != VideoContainerOption.MP4) {
+                return@withContext noThumbRes
+            }
+        } else if (container != VideoContainerOption.MP4) {
             return@withContext primary
         }
 
@@ -308,11 +352,54 @@ object FfmpegKitEngine {
             outputFile = outputFile,
             container = VideoContainerOption.MP4,
             subtitleFile = subtitleFile,
+            thumbnailFile = null,
             title = title,
             artist = artist,
             reencodeVideoToH264 = true
         )
         executeCommand(taskId, fallbackArgs, expectedDurationMs, onProgress, outputFile)
+    }
+
+    /**
+     * Losslessly embeds a JPEG poster/cover image into an existing MP4, M4A, or MKV container.
+     */
+    suspend fun embedThumbnailIntoMediaFile(
+        taskId: String,
+        inputFile: File,
+        thumbnailFile: File,
+        outputFile: File,
+        onProgress: (Float) -> Unit = {}
+    ): Result<File> = withContext(Dispatchers.IO) {
+        if (!inputFile.exists() || !thumbnailFile.exists()) {
+            return@withContext Result.failure(IllegalArgumentException("Input media or thumbnail file missing"))
+        }
+        val ext = inputFile.extension.lowercase()
+        val args = if (ext == "mkv") {
+            listOf(
+                "-y",
+                "-i", inputFile.absolutePath,
+                "-map", "0",
+                "-c", "copy",
+                "-attach", thumbnailFile.absolutePath,
+                "-metadata:s:t", "mimetype=image/jpeg",
+                "-metadata:s:t", "filename=cover.jpg",
+                outputFile.absolutePath
+            )
+        } else {
+            listOf(
+                "-y",
+                "-i", inputFile.absolutePath,
+                "-i", thumbnailFile.absolutePath,
+                "-map", "0:v:0?",
+                "-map", "0:a:0?",
+                "-map", "1:v:0",
+                "-c", "copy",
+                "-disposition:v:1", "attached_pic",
+                "-movflags", "+faststart",
+                outputFile.absolutePath
+            )
+        }
+        executeCommand(taskId, args, 0L, onProgress, outputFile)
     }
 
     suspend fun remuxContainer(

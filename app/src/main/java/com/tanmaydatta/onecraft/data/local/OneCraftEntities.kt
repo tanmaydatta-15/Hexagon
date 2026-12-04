@@ -77,3 +77,20 @@ data class ConversionJobEntity(
     val errorMessage: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "smart_metadata_cache")
+data class SmartMetadataCacheEntity(
+    @PrimaryKey val cacheKey: String,
+    val cleanedQuery: String,
+    val matchedTitle: String,
+    val description: String = "",
+    val extract: String = "",
+    val posterUrl: String? = null,
+    val originalImageUrl: String? = null,
+    val channelAvatarUrl: String? = null,
+    val pageUrl: String? = null,
+    val localPosterPath: String? = null,
+    val source: String = "WIKIPEDIA",
+    val fetchedAtMs: Long = System.currentTimeMillis()
+)
+

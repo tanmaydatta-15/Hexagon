@@ -53,10 +53,12 @@ import com.tanmaydatta.onecraft.data.repository.ArtistArtworkManager
 import com.tanmaydatta.onecraft.data.repository.OneCraftRepository
 import com.tanmaydatta.onecraft.data.repository.MediaCatalogSeed
 import com.tanmaydatta.onecraft.downloader.MediaDownloadManager
+import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import com.tanmaydatta.onecraft.metadata.EditableAudioTags
 import com.tanmaydatta.onecraft.metadata.LyricsProvider
 import com.tanmaydatta.onecraft.metadata.LyricsRepository
 import com.tanmaydatta.onecraft.metadata.LyricsUiState
+import com.tanmaydatta.onecraft.metadata.SmartMetadataResolver
 import com.tanmaydatta.onecraft.metadata.SongDetailedMetadata
 import com.tanmaydatta.onecraft.playback.EqualizerPreset
 import com.tanmaydatta.onecraft.playback.EqualizerSpec
@@ -83,6 +85,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -157,7 +160,8 @@ data class OneCraftAppUiState(
     val showWhatsNewSheet: Boolean = false,
     val quickPreviewUri: Uri? = null,
     val quickPreviewMime: String? = null,
-    val isAppLockUnlocked: Boolean = false
+    val isAppLockUnlocked: Boolean = false,
+    val posterDialogTrack: MediaTrack? = null
 )
 
 class OneCraftViewModel(application: Application) : AndroidViewModel(application) {
@@ -170,8 +174,11 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     private val converterEngine = MediaConverterEngine(application, repository)
     private val updateManager = AppUpdateManager(application)
     private val lyricsRepository = LyricsRepository(application)
+    private val smartMetadataResolver = SmartMetadataResolver(application, db.oneCraftDao())
+    private val inFlightMetadataTrackIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var lyricsJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var wikiSearchJob: Job? = null
 
     val playbackController = PlaybackController(
         context = application,
@@ -188,6 +195,18 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     private val _lyricsState = MutableStateFlow(LyricsUiState())
     val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
+
+    private val _searchWikipediaResult = MutableStateFlow<SmartMetadataCacheEntity?>(null)
+    val searchWikipediaResult: StateFlow<SmartMetadataCacheEntity?> = _searchWikipediaResult.asStateFlow()
+
+    private val _isSearchingWikipedia = MutableStateFlow(false)
+    val isSearchingWikipedia: StateFlow<Boolean> = _isSearchingWikipedia.asStateFlow()
+
+    val smartMetadataMap: StateFlow<Map<String, SmartMetadataCacheEntity>> = db.oneCraftDao()
+        .observeAllSmartMetadata()
+        .map { list -> list.associateBy { it.cacheKey } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val allTracks: StateFlow<List<MediaTrack>> = combine(
         repository.allTracks,
@@ -337,6 +356,24 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                         subtitle = artist ?: "Tap to open offline audio & media",
                         isPlaying = playing
                     )
+                }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            allTracks
+                .map { list -> list.filter { it.mediaType == MediaType.VIDEO }.take(12) }
+                .distinctUntilChangedBy { list -> list.map { it.id } }
+                .collect { videos ->
+                    val existingMap = smartMetadataMap.value
+                    videos.forEach { video ->
+                        val cached = existingMap[video.id]
+                        if ((cached == null || cached.extract.isBlank()) && inFlightMetadataTrackIds.add(video.id)) {
+                            try {
+                                smartMetadataResolver.resolveForTrack(video)
+                            } finally {
+                                inFlightMetadataTrackIds.remove(video.id)
+                            }
+                        }
+                    }
                 }
         }
     }
@@ -609,6 +646,70 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     fun updateSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query, chartPage = 0) }
+        wikiSearchJob?.cancel()
+        val trimmed = query.trim()
+        val isUrl = trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)
+        if (trimmed.length < 3 || isUrl) {
+            _searchWikipediaResult.value = null
+            _isSearchingWikipedia.value = false
+            return
+        }
+        wikiSearchJob = viewModelScope.launch {
+            _isSearchingWikipedia.value = true
+            kotlinx.coroutines.delay(450L)
+            val result = runCatching { smartMetadataResolver.searchWikipedia(trimmed) }.getOrNull()
+            _searchWikipediaResult.value = result
+            _isSearchingWikipedia.value = false
+        }
+    }
+
+    fun openPosterDialog(track: MediaTrack?) {
+        _uiState.update { it.copy(posterDialogTrack = track) }
+    }
+
+    suspend fun searchWikipediaPreview(query: String): SmartMetadataCacheEntity? {
+        return smartMetadataResolver.searchWikipedia(query, forceRefresh = true)
+    }
+
+    fun applyAndEmbedPosterForTrack(track: MediaTrack, matched: SmartMetadataCacheEntity) {
+        viewModelScope.launch {
+            val res = smartMetadataResolver.applyAndEmbedPoster(track, matched)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(statusBannerMessage = "Poster applied & cached for ${matched.matchedTitle}") }
+            } else {
+                _uiState.update { it.copy(statusBannerMessage = "Failed to embed poster: ${res.exceptionOrNull()?.message ?: "unknown error"}") }
+            }
+        }
+    }
+
+    fun resolveSmartMetadataForTrack(
+        track: MediaTrack,
+        forceRefresh: Boolean = false,
+        customQuery: String? = null
+    ) {
+        if (!forceRefresh && customQuery.isNullOrBlank() && !inFlightMetadataTrackIds.add(track.id)) return
+        viewModelScope.launch {
+            try {
+                val res = smartMetadataResolver.resolveForTrack(
+                    track = track,
+                    forceRefresh = forceRefresh,
+                    customQuery = customQuery
+                )
+                if (!customQuery.isNullOrBlank()) {
+                    _uiState.update {
+                        it.copy(
+                            statusBannerMessage = if (res != null) {
+                                "Updated Wikipedia match: ${res.matchedTitle}"
+                            } else {
+                                "No Wikipedia match found for \"$customQuery\""
+                            }
+                        )
+                    }
+                }
+            } finally {
+                inFlightMetadataTrackIds.remove(track.id)
+            }
+        }
     }
 
     fun setChartPage(page: Int, maxPage: Int) {

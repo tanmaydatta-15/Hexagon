@@ -18,6 +18,12 @@ enum class CodecSupportLevel(val label: String) {
     UNAVAILABLE("Unavailable")
 }
 
+enum class FiletypeCategory(val label: String) {
+    VIDEO("Video"),
+    AUDIO("Audio"),
+    IMAGE("Image")
+}
+
 data class CodecCapability(
     val displayName: String,
     val shortBadge: String,
@@ -30,7 +36,24 @@ data class CodecCapability(
     val hardwareDecoders: List<String> = emptyList(),
     val softwareDecoders: List<String> = emptyList(),
     val maxResolutionLabel: String? = null,
-    val maxFrameRate: Int? = null
+    val maxFrameRate: Int? = null,
+    val primaryEncoderName: String? = null,
+    val hardwareEncoders: List<String> = emptyList(),
+    val softwareEncoders: List<String> = emptyList(),
+    val bitrateRangeLabel: String? = null,
+    val supports10Bit: Boolean = false,
+    val fileExtensions: List<String> = emptyList()
+)
+
+data class FiletypeCapability(
+    val extension: String,
+    val containerName: String,
+    val mimeType: String,
+    val category: FiletypeCategory,
+    val decodeSupport: CodecSupportLevel,
+    val encodeSupport: CodecSupportLevel,
+    val engineNote: String,
+    val relatedCodecs: List<String> = emptyList()
 )
 
 data class DeviceDiagnosticsReport(
@@ -49,7 +72,10 @@ data class DeviceDiagnosticsReport(
     val appVersionLabel: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
     val appBuildType: String = BuildConfig.BUILD_TYPE,
     val installedFrom: String = "Direct install",
-    val packageName: String = BuildConfig.APPLICATION_ID
+    val packageName: String = BuildConfig.APPLICATION_ID,
+    val filetypeMatrix: List<FiletypeCapability> = emptyList(),
+    val totalDiscoveredMediaCodecs: Int = 0,
+    val scannedAtEpochMs: Long = System.currentTimeMillis()
 ) {
     val videoCodecs: List<CodecCapability>
         get() = codecs.filter { !it.isAudio }
@@ -59,6 +85,17 @@ data class DeviceDiagnosticsReport(
 
     val hardwareVideoDecoderCount: Int
         get() = videoCodecs.count { it.decodeSupport == CodecSupportLevel.HARDWARE }
+
+    val hardwareVideoEncoderCount: Int
+        get() = videoCodecs.count { it.encodeSupport == CodecSupportLevel.HARDWARE }
+
+    val hardwareAudioCodecCount: Int
+        get() = audioCodecs.count {
+            it.decodeSupport == CodecSupportLevel.HARDWARE || it.encodeSupport == CodecSupportLevel.HARDWARE
+        }
+
+    val playableFiletypeCount: Int
+        get() = filetypeMatrix.count { it.decodeSupport != CodecSupportLevel.UNAVAILABLE }
 
     val av1Capability: CodecCapability?
         get() = codecs.firstOrNull { it.mimeType == "video/av01" }
@@ -77,12 +114,13 @@ data class DeviceDiagnosticsReport(
     }
 
     fun toClipboardSummary(): String = buildString {
-        appendLine("OneCraft — Device & Codec Diagnostics")
+        appendLine("OneCraft — Real-Time MediaCodecList & Filetype Diagnostics")
         appendLine("Device: $deviceModel")
         appendLine("Android: $androidVersion")
         appendLine("Build: $buildNumber")
         appendLine("Kernel: $kernelVersion")
         appendLine("CPU ABIs: $supportedAbis")
+        appendLine("Total MediaCodecList Drivers: $totalDiscoveredMediaCodecs")
         appendLine()
         appendLine("Display:")
         appendLine("  Resolution: $displayResolution")
@@ -90,16 +128,28 @@ data class DeviceDiagnosticsReport(
         appendLine("  Refresh rate: $refreshRateHz Hz")
         appendLine("  HDR: $hdrCapabilities")
         appendLine()
-        appendLine("Video decoding:")
+        appendLine("Video Codecs (Decode / Encode):")
         videoCodecs.forEach { codec ->
-            appendLine("  ${codec.shortBadge}: ${codec.decodeSupport.label}")
+            val maxSpec = listOfNotNull(codec.maxResolutionLabel, codec.maxFrameRate?.let { "${it}fps" }, codec.bitrateRangeLabel)
+                .joinToString(" • ")
+                .takeIf { it.isNotBlank() }
+                ?.let { " [$it]" }
+                .orEmpty()
+            appendLine("  ${codec.shortBadge}: ${codec.decodeSupport.label} • Encode: ${codec.encodeSupport.label}$maxSpec")
         }
         appendLine("  Media3 dav1d extension: ${if (media3Av1ExtensionAvailable) "Active" else "Inactive"}")
         appendLine()
-        appendLine("Audio decoding:")
+        appendLine("Audio Codecs (Decode / Encode):")
         audioCodecs.forEach { codec ->
             val driver = codec.primaryDecoderName?.let { " ($it)" }.orEmpty()
-            appendLine("  ${codec.shortBadge} [${codec.mimeType}]: ${codec.decodeSupport.label}$driver")
+            appendLine("  ${codec.shortBadge} [${codec.mimeType}]: Decode=${codec.decodeSupport.label}, Encode=${codec.encodeSupport.label}$driver")
+        }
+        if (filetypeMatrix.isNotEmpty()) {
+            appendLine()
+            appendLine("Filetypes & Container Matrix:")
+            filetypeMatrix.forEach { ft ->
+                appendLine("  ${ft.extension} (${ft.containerName}): Play=${ft.decodeSupport.label}, Export=${ft.encodeSupport.label} — ${ft.engineNote}")
+            }
         }
         appendLine()
         appendLine("App:")
@@ -116,16 +166,28 @@ object DeviceCapabilityInspector {
         val displayName: String,
         val shortBadge: String,
         val mimeType: String,
-        val isAudio: Boolean
+        val isAudio: Boolean,
+        val fileExtensions: List<String>
     )
 
     private val inspectedCodecs = listOf(
-        TargetCodecSpec("AV1 (AOMedia)", "AV1", "video/av01", isAudio = false),
-        TargetCodecSpec("VP9", "VP9", "video/x-vnd.on2.vp9", isAudio = false),
-        TargetCodecSpec("HEVC / H.265", "HEVC", "video/hevc", isAudio = false),
-        TargetCodecSpec("H.264 / AVC", "H.264", "video/avc", isAudio = false),
-        TargetCodecSpec("AOMedia IAMF", "IAMF", "audio/iamf", isAudio = true),
-        TargetCodecSpec("Opus", "OPUS", "audio/opus", isAudio = true)
+        // Video Codecs
+        TargetCodecSpec("AV1 (AOMedia)", "AV1", "video/av01", isAudio = false, fileExtensions = listOf(".mp4", ".mkv", ".webm")),
+        TargetCodecSpec("HEVC / H.265", "HEVC", "video/hevc", isAudio = false, fileExtensions = listOf(".mp4", ".mkv", ".mov")),
+        TargetCodecSpec("VP9", "VP9", "video/x-vnd.on2.vp9", isAudio = false, fileExtensions = listOf(".webm", ".mkv")),
+        TargetCodecSpec("H.264 / AVC", "H.264", "video/avc", isAudio = false, fileExtensions = listOf(".mp4", ".mkv", ".mov")),
+        TargetCodecSpec("VP8", "VP8", "video/x-vnd.on2.vp8", isAudio = false, fileExtensions = listOf(".webm", ".mkv")),
+        TargetCodecSpec("MPEG-4 Visual", "MP4V", "video/mp4v-es", isAudio = false, fileExtensions = listOf(".mp4", ".avi", ".mkv")),
+        TargetCodecSpec("Dolby Vision", "DoVi", "video/dolby-vision", isAudio = false, fileExtensions = listOf(".mp4", ".mkv", ".mov")),
+        // Audio Codecs
+        TargetCodecSpec("Opus", "OPUS", "audio/opus", isAudio = true, fileExtensions = listOf(".opus", ".webm", ".mkv", ".ogg")),
+        TargetCodecSpec("AAC (LC / HE)", "AAC", "audio/mp4a-latm", isAudio = true, fileExtensions = listOf(".m4a", ".mp4", ".aac")),
+        TargetCodecSpec("FLAC Lossless", "FLAC", "audio/flac", isAudio = true, fileExtensions = listOf(".flac", ".mkv")),
+        TargetCodecSpec("MP3 (MPEG-1 L3)", "MP3", "audio/mpeg", isAudio = true, fileExtensions = listOf(".mp3")),
+        TargetCodecSpec("Ogg Vorbis", "OGG", "audio/vorbis", isAudio = true, fileExtensions = listOf(".ogg", ".webm")),
+        TargetCodecSpec("AOMedia IAMF", "IAMF", "audio/iamf", isAudio = true, fileExtensions = listOf(".mp4", ".iamf")),
+        TargetCodecSpec("Dolby AC-3", "AC-3", "audio/ac3", isAudio = true, fileExtensions = listOf(".mkv", ".mp4", ".ac3")),
+        TargetCodecSpec("Dolby E-AC-3", "E-AC3", "audio/eac3", isAudio = true, fileExtensions = listOf(".mkv", ".mp4", ".eac3"))
     )
 
     fun isMedia3Av1DecoderPresent(): Boolean {
@@ -155,6 +217,19 @@ object DeviceCapabilityInspector {
         }
     }
 
+    fun isBundledFfmpegPresent(): Boolean {
+        val candidates = listOf(
+            "com.yausername.ffmpeg.FFmpeg",
+            "com.tanmaydatta.onecraft.converter.FfmpegKitEngine"
+        )
+        return candidates.any { className ->
+            runCatching {
+                Class.forName(className)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
     fun inspect(context: Context): DeviceDiagnosticsReport {
         val allCodecs = runCatching {
             MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.toList()
@@ -162,6 +237,7 @@ object DeviceCapabilityInspector {
 
         val media3Av1Present = isMedia3Av1DecoderPresent()
         val media3IamfPresent = isMedia3IamfDecoderPresent()
+        val ffmpegPresent = isBundledFfmpegPresent()
 
         val codecReports = inspectedCodecs.map { spec ->
             val matchingDecoders = allCodecs.filter { info ->
@@ -176,27 +252,39 @@ object DeviceCapabilityInspector {
             val hwDecoder = hwDecoders.firstOrNull()
             val swDecoder = swDecoders.firstOrNull()
 
+            val hwEncoders = matchingEncoders.filter { isHardwareAccelerated(it) }
+            val swEncoders = matchingEncoders.filter { !isHardwareAccelerated(it) }
+            val hwEncoder = hwEncoders.firstOrNull()
+            val swEncoder = swEncoders.firstOrNull()
+
             val decodeLevel = when {
                 hwDecoder != null -> CodecSupportLevel.HARDWARE
                 swDecoder != null -> CodecSupportLevel.SOFTWARE_ONLY
                 spec.mimeType == "video/av01" && media3Av1Present -> CodecSupportLevel.SOFTWARE_ONLY
                 spec.mimeType == "audio/iamf" && media3IamfPresent -> CodecSupportLevel.SOFTWARE_ONLY
+                (spec.mimeType == "audio/ac3" || spec.mimeType == "audio/eac3" || spec.mimeType == "audio/flac") && media3Av1Present ->
+                    CodecSupportLevel.SOFTWARE_ONLY
                 else -> CodecSupportLevel.UNAVAILABLE
             }
 
-            val hwEncoder = matchingEncoders.firstOrNull { isHardwareAccelerated(it) }
-            val swEncoder = matchingEncoders.firstOrNull { !isHardwareAccelerated(it) }
             val encodeLevel = when {
                 hwEncoder != null -> CodecSupportLevel.HARDWARE
                 swEncoder != null -> CodecSupportLevel.SOFTWARE_ONLY
+                ffmpegPresent && spec.mimeType in setOf("audio/opus", "audio/flac", "audio/mpeg", "audio/mp4a-latm", "video/avc", "video/hevc") ->
+                    CodecSupportLevel.SOFTWARE_ONLY
                 else -> CodecSupportLevel.UNAVAILABLE
             }
 
-            val primaryInfo = hwDecoder ?: swDecoder
-            val (maxResLabel, maxFps) = if (!spec.isAudio && primaryInfo != null) {
+            val primaryInfo = hwDecoder ?: swDecoder ?: hwEncoder ?: swEncoder
+            val videoDetail = if (!spec.isAudio && primaryInfo != null) {
                 extractVideoCapabilities(primaryInfo, spec.mimeType)
             } else {
-                null to null
+                VideoCapabilityDetail()
+            }
+            val audioBitrate = if (spec.isAudio && primaryInfo != null) {
+                extractAudioBitrateLabel(primaryInfo, spec.mimeType)
+            } else {
+                null
             }
 
             val primaryDecoder = hwDecoder?.name
@@ -204,16 +292,33 @@ object DeviceCapabilityInspector {
                 ?: when {
                     spec.mimeType == "video/av01" && media3Av1Present -> "NextLib / Media3 dav1d (SW)"
                     spec.mimeType == "audio/iamf" && media3IamfPresent -> "Media3 IamfAudioRenderer (SW)"
+                    (spec.mimeType == "audio/ac3" || spec.mimeType == "audio/eac3") && media3Av1Present -> "NextLib FFmpeg Audio (SW)"
                     else -> null
                 }
 
-            val swNames = buildList {
+            val primaryEncoder = hwEncoder?.name
+                ?: swEncoder?.name
+                ?: if (encodeLevel == CodecSupportLevel.SOFTWARE_ONLY && ffmpegPresent) {
+                    "Bundled FFmpegKit Encoder (SW)"
+                } else null
+
+            val swDecoderNames = buildList {
                 addAll(swDecoders.map { it.name }.distinct())
                 if (spec.mimeType == "video/av01" && media3Av1Present) {
                     add("NextLib FFmpeg / dav1d (Media3)")
                 }
                 if (spec.mimeType == "audio/iamf" && media3IamfPresent) {
                     add("Media3 IamfAudioRenderer")
+                }
+                if ((spec.mimeType == "audio/ac3" || spec.mimeType == "audio/eac3") && media3Av1Present) {
+                    add("NextLib FFmpeg Audio Decoder")
+                }
+            }
+
+            val swEncoderNames = buildList {
+                addAll(swEncoders.map { it.name }.distinct())
+                if (swEncoders.isEmpty() && hwEncoders.isEmpty() && encodeLevel == CodecSupportLevel.SOFTWARE_ONLY && ffmpegPresent) {
+                    add("Bundled FFmpegKit Software Encoder")
                 }
             }
 
@@ -222,6 +327,8 @@ object DeviceCapabilityInspector {
                     "Accelerated via Media3 NextLib / dav1d software extension"
                 spec.mimeType == "audio/iamf" && decodeLevel != CodecSupportLevel.HARDWARE && media3IamfPresent ->
                     "Decoded via Media3 IamfAudioRenderer software extension"
+                (spec.mimeType == "audio/ac3" || spec.mimeType == "audio/eac3") && decodeLevel != CodecSupportLevel.HARDWARE && media3Av1Present ->
+                    "Decoded via NextLib FFmpeg audio extension"
                 else -> null
             }
 
@@ -235,11 +342,24 @@ object DeviceCapabilityInspector {
                 primaryDecoderName = primaryDecoder,
                 media3ExtensionNote = extNote,
                 hardwareDecoders = hwDecoders.map { it.name }.distinct(),
-                softwareDecoders = swNames,
-                maxResolutionLabel = maxResLabel,
-                maxFrameRate = maxFps
+                softwareDecoders = swDecoderNames,
+                maxResolutionLabel = videoDetail.maxResolutionLabel,
+                maxFrameRate = videoDetail.maxFrameRate,
+                primaryEncoderName = primaryEncoder,
+                hardwareEncoders = hwEncoders.map { it.name }.distinct(),
+                softwareEncoders = swEncoderNames,
+                bitrateRangeLabel = videoDetail.bitrateLabel ?: audioBitrate,
+                supports10Bit = videoDetail.supports10Bit,
+                fileExtensions = spec.fileExtensions
             )
         }
+
+        val filetypeMatrix = buildFiletypeMatrix(
+            codecs = codecReports,
+            sdkInt = Build.VERSION.SDK_INT,
+            media3NextLibAvailable = media3Av1Present,
+            ffmpegAvailable = ffmpegPresent
+        )
 
         val dm = context.resources.displayMetrics
         val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
@@ -268,8 +388,191 @@ object DeviceCapabilityInspector {
             appVersionLabel = "$vName ($vCode)",
             appBuildType = "github ${BuildConfig.BUILD_TYPE}",
             installedFrom = installer,
-            packageName = context.packageName
+            packageName = context.packageName,
+            filetypeMatrix = filetypeMatrix,
+            totalDiscoveredMediaCodecs = allCodecs.size,
+            scannedAtEpochMs = System.currentTimeMillis()
         )
+    }
+
+    /**
+     * Pure, JVM-testable container & filetype capability matrix derived from live MediaCodecList
+     * codec capabilities + MediaMuxer / NextLib / FFmpegKit availability.
+     */
+    fun buildFiletypeMatrix(
+        codecs: List<CodecCapability>,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        media3NextLibAvailable: Boolean = true,
+        ffmpegAvailable: Boolean = true
+    ): List<FiletypeCapability> {
+        val byMime = codecs.associateBy { it.mimeType }
+        fun bestDecode(vararg mimes: String): CodecSupportLevel {
+            val levels = mimes.mapNotNull { byMime[it]?.decodeSupport }
+            return when {
+                CodecSupportLevel.HARDWARE in levels -> CodecSupportLevel.HARDWARE
+                CodecSupportLevel.SOFTWARE_ONLY in levels -> CodecSupportLevel.SOFTWARE_ONLY
+                else -> CodecSupportLevel.UNAVAILABLE
+            }
+        }
+        fun bestEncode(vararg mimes: String): CodecSupportLevel {
+            val levels = mimes.mapNotNull { byMime[it]?.encodeSupport }
+            return when {
+                CodecSupportLevel.HARDWARE in levels -> CodecSupportLevel.HARDWARE
+                CodecSupportLevel.SOFTWARE_ONLY in levels -> CodecSupportLevel.SOFTWARE_ONLY
+                else -> CodecSupportLevel.UNAVAILABLE
+            }
+        }
+
+        val mp4Decode = bestDecode("video/avc", "video/hevc", "video/av01")
+        val mp4Encode = bestEncode("video/avc", "video/hevc")
+        val mkvDecode = bestDecode("video/hevc", "video/avc", "video/av01", "video/x-vnd.on2.vp9")
+        val mkvEncode = if (ffmpegAvailable) {
+            if (bestEncode("video/hevc", "video/avc") == CodecSupportLevel.HARDWARE) CodecSupportLevel.HARDWARE
+            else CodecSupportLevel.SOFTWARE_ONLY
+        } else bestEncode("video/avc")
+        val webmDecode = bestDecode("video/x-vnd.on2.vp9", "video/av01", "video/x-vnd.on2.vp8")
+        val webmEncode = bestEncode("video/x-vnd.on2.vp9", "video/x-vnd.on2.vp8")
+        val movDecode = bestDecode("video/hevc", "video/avc")
+        val movEncode = bestEncode("video/hevc", "video/avc")
+
+        val m4aDecode = bestDecode("audio/mp4a-latm")
+        val m4aEncode = bestEncode("audio/mp4a-latm")
+        val opusDecode = bestDecode("audio/opus", "audio/vorbis")
+        val opusEncode = bestEncode("audio/opus", "audio/vorbis")
+        val flacDecode = bestDecode("audio/flac")
+        val flacEncode = bestEncode("audio/flac")
+        val mp3Decode = bestDecode("audio/mpeg")
+        val mp3Encode = bestEncode("audio/mpeg")
+
+        val avifDecode = when {
+            byMime["video/av01"]?.decodeSupport == CodecSupportLevel.HARDWARE && sdkInt >= 31 -> CodecSupportLevel.HARDWARE
+            sdkInt >= 31 || media3NextLibAvailable -> CodecSupportLevel.SOFTWARE_ONLY
+            else -> CodecSupportLevel.UNAVAILABLE
+        }
+        val webpDecode = CodecSupportLevel.HARDWARE
+        val webpEncode = if (sdkInt >= 30) CodecSupportLevel.HARDWARE else CodecSupportLevel.SOFTWARE_ONLY
+
+        return listOf(
+            FiletypeCapability(
+                extension = ".MP4",
+                containerName = "MPEG-4 Container",
+                mimeType = "video/mp4",
+                category = FiletypeCategory.VIDEO,
+                decodeSupport = mp4Decode,
+                encodeSupport = mp4Encode,
+                engineNote = "Media3 ExoPlayer + MediaMuxer + FFmpeg cover-art mux",
+                relatedCodecs = listOf("H.264", "HEVC", "AV1", "AAC")
+            ),
+            FiletypeCapability(
+                extension = ".MKV",
+                containerName = "Matroska Video",
+                mimeType = "video/x-matroska",
+                category = FiletypeCategory.VIDEO,
+                decodeSupport = if (mkvDecode == CodecSupportLevel.UNAVAILABLE && media3NextLibAvailable) CodecSupportLevel.SOFTWARE_ONLY else mkvDecode,
+                encodeSupport = mkvEncode,
+                engineNote = "Media3 MatroskaExtractor + NextLib + FFmpegKit remux",
+                relatedCodecs = listOf("HEVC", "AV1", "VP9", "Opus", "AC-3")
+            ),
+            FiletypeCapability(
+                extension = ".WEBM",
+                containerName = "WebM Open Media",
+                mimeType = "video/webm",
+                category = FiletypeCategory.VIDEO,
+                decodeSupport = webmDecode,
+                encodeSupport = if (webmEncode == CodecSupportLevel.UNAVAILABLE && ffmpegAvailable) CodecSupportLevel.SOFTWARE_ONLY else webmEncode,
+                engineNote = "Media3 + MediaMuxer WebM + Opus audio stream",
+                relatedCodecs = listOf("VP9", "AV1", "VP8", "Opus")
+            ),
+            FiletypeCapability(
+                extension = ".MOV",
+                containerName = "QuickTime Movie",
+                mimeType = "video/quicktime",
+                category = FiletypeCategory.VIDEO,
+                decodeSupport = movDecode,
+                encodeSupport = movEncode,
+                engineNote = "Media3 Mp4Extractor + FilmCraft hardware trim/export",
+                relatedCodecs = listOf("HEVC", "H.264", "AAC")
+            ),
+            FiletypeCapability(
+                extension = ".M4A",
+                containerName = "MPEG-4 Audio",
+                mimeType = "audio/mp4",
+                category = FiletypeCategory.AUDIO,
+                decodeSupport = m4aDecode,
+                encodeSupport = m4aEncode,
+                engineNote = "Native Android AAC + ID3/MP4 cover embedding",
+                relatedCodecs = listOf("AAC")
+            ),
+            FiletypeCapability(
+                extension = ".OPUS",
+                containerName = "Opus / OGG Audio",
+                mimeType = "audio/ogg",
+                category = FiletypeCategory.AUDIO,
+                decodeSupport = opusDecode,
+                encodeSupport = if (opusEncode == CodecSupportLevel.UNAVAILABLE && ffmpegAvailable) CodecSupportLevel.SOFTWARE_ONLY else opusEncode,
+                engineNote = "High-efficiency WebM/OGG Opus audio pipeline",
+                relatedCodecs = listOf("OPUS", "OGG")
+            ),
+            FiletypeCapability(
+                extension = ".FLAC",
+                containerName = "Free Lossless Audio",
+                mimeType = "audio/flac",
+                category = FiletypeCategory.AUDIO,
+                decodeSupport = flacDecode,
+                encodeSupport = if (flacEncode == CodecSupportLevel.UNAVAILABLE && ffmpegAvailable) CodecSupportLevel.SOFTWARE_ONLY else flacEncode,
+                engineNote = "Bit-perfect lossless decode + Audio Forge transcode",
+                relatedCodecs = listOf("FLAC")
+            ),
+            FiletypeCapability(
+                extension = ".MP3",
+                containerName = "MPEG Layer-3 Audio",
+                mimeType = "audio/mpeg",
+                category = FiletypeCategory.AUDIO,
+                decodeSupport = mp3Decode,
+                encodeSupport = if (mp3Encode == CodecSupportLevel.UNAVAILABLE && ffmpegAvailable) CodecSupportLevel.SOFTWARE_ONLY else mp3Encode,
+                engineNote = "Universal playback + FFmpegKit 320 kbps MP3 export",
+                relatedCodecs = listOf("MP3")
+            ),
+            FiletypeCapability(
+                extension = ".AVIF",
+                containerName = "AV1 Image Format",
+                mimeType = "image/avif",
+                category = FiletypeCategory.IMAGE,
+                decodeSupport = avifDecode,
+                encodeSupport = if (ffmpegAvailable) CodecSupportLevel.SOFTWARE_ONLY else CodecSupportLevel.UNAVAILABLE,
+                engineNote = "Photo Studio NextGenImageCodec + AV1 still decode",
+                relatedCodecs = listOf("AV1")
+            ),
+            FiletypeCapability(
+                extension = ".WEBP",
+                containerName = "WebP Lossy / Lossless",
+                mimeType = "image/webp",
+                category = FiletypeCategory.IMAGE,
+                decodeSupport = webpDecode,
+                encodeSupport = webpEncode,
+                engineNote = "Native Android Bitmap.CompressFormat.WEBP_LOSSY/LOSSLESS",
+                relatedCodecs = listOf("VP8")
+            ),
+            FiletypeCapability(
+                extension = ".JXL",
+                containerName = "JPEG XL Next-Gen",
+                mimeType = "image/jxl",
+                category = FiletypeCategory.IMAGE,
+                decodeSupport = CodecSupportLevel.SOFTWARE_ONLY,
+                encodeSupport = CodecSupportLevel.SOFTWARE_ONLY,
+                engineNote = "OneCraft Photo Studio NextGenImageCodec bridge",
+                relatedCodecs = listOf("JXL")
+            )
+        )
+    }
+
+    internal fun formatBitrateRange(upperBps: Int): String? {
+        if (upperBps <= 0) return null
+        return when {
+            upperBps >= 1_000_000 -> "${(upperBps / 1_000_000.0).roundToInt()} Mbps max"
+            upperBps >= 1_000 -> "${upperBps / 1_000} kbps max"
+            else -> "$upperBps bps"
+        }
     }
 
     private fun resolveInstallerPackage(context: Context): String {
@@ -303,12 +606,21 @@ object DeviceCapabilityInspector {
         return !isSoftwareName
     }
 
-    private fun extractVideoCapabilities(info: MediaCodecInfo, mimeType: String): Pair<String?, Int?> {
+    private data class VideoCapabilityDetail(
+        val maxResolutionLabel: String? = null,
+        val maxFrameRate: Int? = null,
+        val bitrateLabel: String? = null,
+        val supports10Bit: Boolean = false
+    )
+
+    private fun extractVideoCapabilities(info: MediaCodecInfo, mimeType: String): VideoCapabilityDetail {
         return runCatching {
-            val vCaps = info.getCapabilitiesForType(mimeType)?.videoCapabilities ?: return null to null
+            val caps = info.getCapabilitiesForType(mimeType) ?: return VideoCapabilityDetail()
+            val vCaps = caps.videoCapabilities ?: return VideoCapabilityDetail()
             val maxW = vCaps.supportedWidths.upper
             val maxH = vCaps.supportedHeights.upper
             val maxFps = vCaps.supportedFrameRates.upper
+            val bitrateLabel = formatBitrateRange(vCaps.bitrateRange.upper)
             val tier = when {
                 maxW >= 7680 || maxH >= 4320 -> "8K"
                 maxW >= 3840 || maxH >= 2160 -> "4K UHD"
@@ -317,8 +629,35 @@ object DeviceCapabilityInspector {
                 else -> "${maxW}×${maxH}"
             }
             val label = "$tier (${maxW}×${maxH})"
-            label to maxFps.takeIf { it in 1..240 }
-        }.getOrDefault(null to null)
+            val has10Bit = caps.profileLevels.orEmpty().any { pl ->
+                when (mimeType.lowercase()) {
+                    "video/hevc" -> pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                        pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
+                        pl.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus
+                    "video/av01" -> pl.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10 ||
+                        pl.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10 ||
+                        pl.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10HDR10Plus
+                    "video/x-vnd.on2.vp9" -> pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2 ||
+                        pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR ||
+                        pl.profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR10Plus
+                    "video/dolby-vision" -> true
+                    else -> false
+                }
+            }
+            VideoCapabilityDetail(
+                maxResolutionLabel = label,
+                maxFrameRate = maxFps.takeIf { it in 1..240 },
+                bitrateLabel = bitrateLabel,
+                supports10Bit = has10Bit
+            )
+        }.getOrDefault(VideoCapabilityDetail())
+    }
+
+    private fun extractAudioBitrateLabel(info: MediaCodecInfo, mimeType: String): String? {
+        return runCatching {
+            val aCaps = info.getCapabilitiesForType(mimeType)?.audioCapabilities ?: return null
+            formatBitrateRange(aCaps.bitrateRange.upper)
+        }.getOrNull()
     }
 
     private data class DisplayDetails(

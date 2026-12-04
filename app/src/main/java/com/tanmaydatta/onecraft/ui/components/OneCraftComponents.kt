@@ -84,7 +84,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.Share
 import coil.compose.AsyncImage
@@ -93,6 +95,8 @@ import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
 import coil.request.videoFramePercent
 import coil.size.Precision
+import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
+import java.io.File
 import com.tanmaydatta.onecraft.R
 import com.tanmaydatta.onecraft.data.model.MediaSource
 import com.tanmaydatta.onecraft.data.model.MediaTrack
@@ -288,7 +292,9 @@ fun TrackArtwork(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 12.dp,
     decodeSizePx: Int = 192,
-    showVideoBadge: Boolean = true
+    showVideoBadge: Boolean = true,
+    fallbackPosterModel: Any? = null,
+    showWikipediaPosterBadge: Boolean = false
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val isVideo = track.mediaType == MediaType.VIDEO
@@ -328,11 +334,28 @@ fun TrackArtwork(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                     error = {
-                        AsyncImage(
+                        SubcomposeAsyncImage(
                             model = fallbackFrameRequest,
                             contentDescription = track.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            error = {
+                                if (fallbackPosterModel != null) {
+                                    PosterFallbackLayer(
+                                        posterModel = fallbackPosterModel,
+                                        title = track.title,
+                                        decodeSizePx = decodeSizePx.coerceAtLeast(480),
+                                        showWikipediaBadge = showWikipediaPosterBadge
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Videocam,
+                                        contentDescription = track.title,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
                         )
                     }
                 )
@@ -349,20 +372,38 @@ fun TrackArtwork(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                     loading = {
-                        Icon(
-                            imageVector = Icons.Rounded.Videocam,
-                            contentDescription = track.title,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                            modifier = Modifier.size(28.dp)
-                        )
+                        if (fallbackPosterModel != null) {
+                            PosterFallbackLayer(
+                                posterModel = fallbackPosterModel,
+                                title = track.title,
+                                decodeSizePx = decodeSizePx.coerceAtLeast(480),
+                                showWikipediaBadge = showWikipediaPosterBadge
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Videocam,
+                                contentDescription = track.title,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     },
                     error = {
-                        Icon(
-                            imageVector = Icons.Rounded.Videocam,
-                            contentDescription = track.title,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.size(28.dp)
-                        )
+                        if (fallbackPosterModel != null) {
+                            PosterFallbackLayer(
+                                posterModel = fallbackPosterModel,
+                                title = track.title,
+                                decodeSizePx = decodeSizePx.coerceAtLeast(480),
+                                showWikipediaBadge = showWikipediaPosterBadge
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Videocam,
+                                contentDescription = track.title,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     }
                 )
             }
@@ -377,13 +418,30 @@ fun TrackArtwork(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                     error = {
-                        Icon(
-                            imageVector = Icons.Rounded.MusicNote,
-                            contentDescription = track.title,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.size(26.dp)
-                        )
+                        if (fallbackPosterModel != null) {
+                            PosterFallbackLayer(
+                                posterModel = fallbackPosterModel,
+                                title = track.title,
+                                decodeSizePx = decodeSizePx,
+                                showWikipediaBadge = false
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = track.title,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
+                )
+            }
+            fallbackPosterModel != null -> {
+                PosterFallbackLayer(
+                    posterModel = fallbackPosterModel,
+                    title = track.title,
+                    decodeSizePx = decodeSizePx.coerceAtLeast(360),
+                    showWikipediaBadge = isVideo && showWikipediaPosterBadge
                 )
             }
             track.artworkResId != null && track.artworkResId != R.drawable.img_cover_horizon_1794995219984 -> {
@@ -425,6 +483,150 @@ fun TrackArtwork(
     }
 }
 
+@Composable
+private fun PosterFallbackLayer(
+    posterModel: Any,
+    title: String,
+    decodeSizePx: Int,
+    showWikipediaBadge: Boolean
+) {
+    val posterRequest = rememberSizedImageRequest(
+        data = posterModel,
+        sizePx = decodeSizePx
+    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        SubcomposeAsyncImage(
+            model = posterRequest,
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            error = {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Videocam,
+                        contentDescription = title,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        )
+        if (showWikipediaBadge) {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xBF000000),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+            ) {
+                Text(
+                    text = "Poster • Wikipedia",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Circular 36.dp smart media source avatar replacing plain text-letter circles:
+ * 1. Real YouTube/platform channel avatar (when downloaded)
+ * 2. Cached Wikipedia/Wikimedia poster or franchise logo (for movies/anime/shows)
+ * 3. Craft tool icon badge (for user-created Craft exports)
+ * 4. Stylized monogram fallback ONLY when offline and uncached
+ */
+@Composable
+fun SmartSourceAvatar(
+    track: MediaTrack,
+    smartMetadata: SmartMetadataCacheEntity? = null,
+    size: Dp = 36.dp,
+    darkSurface: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val imageModel: Any? = remember(smartMetadata, track.artworkUriString) {
+        val avatarUrl = smartMetadata?.channelAvatarUrl?.takeIf { it.isNotBlank() }
+        val localPoster = smartMetadata?.localPosterPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+        val remotePoster = smartMetadata?.posterUrl?.takeIf { it.isNotBlank() }
+        avatarUrl ?: localPoster ?: remotePoster
+    }
+
+    val avatarInitial = remember(track.artist, track.title, track.source) {
+        val clean = cleanArtistLabel(track).trim()
+        val sourceChar = clean.firstOrNull { it.isLetterOrDigit() }
+            ?: track.title.firstOrNull { it.isLetterOrDigit() }
+            ?: 'O'
+        sourceChar.uppercaseChar().toString()
+    }
+
+    val bgColor = if (darkSurface) Color(0xFF272727) else MaterialTheme.colorScheme.surfaceContainerHigh
+    val borderColor = if (darkSurface) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant
+    val fgColor = if (darkSurface) Color.White else MaterialTheme.colorScheme.primary
+
+    Surface(
+        shape = CircleShape,
+        color = bgColor,
+        border = BorderStroke(0.5.dp, borderColor),
+        modifier = modifier.size(size)
+    ) {
+        when {
+            imageModel != null -> {
+                val req = rememberSizedImageRequest(data = imageModel, sizePx = 128)
+                SubcomposeAsyncImage(
+                    model = req,
+                    contentDescription = smartMetadata?.matchedTitle ?: cleanArtistLabel(track),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    error = {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            if (track.source == MediaSource.EXPORTED) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoFixHigh,
+                                    contentDescription = "Craft Export",
+                                    tint = fgColor,
+                                    modifier = Modifier.size(size * 0.52f)
+                                )
+                            } else {
+                                Text(
+                                    text = avatarInitial,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fgColor
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+            track.source == MediaSource.EXPORTED -> {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoFixHigh,
+                        contentDescription = "Craft Export",
+                        tint = fgColor,
+                        modifier = Modifier.size(size * 0.52f)
+                    )
+                }
+            }
+            else -> {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = avatarInitial,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = fgColor
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * Square 1:1 boxy card for music tracks, albums, and playlists (16.dp corners).
  */
@@ -434,8 +636,14 @@ fun BoxyMusicSquareCard(
     isActive: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    subtitleOverride: String? = null
+    subtitleOverride: String? = null,
+    smartMetadata: SmartMetadataCacheEntity? = null
 ) {
+    val fallbackPoster = remember(smartMetadata) {
+        smartMetadata?.localPosterPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+            ?: smartMetadata?.posterUrl?.takeIf { it.isNotBlank() }
+            ?: smartMetadata?.channelAvatarUrl?.takeIf { it.isNotBlank() }
+    }
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -453,6 +661,7 @@ fun BoxyMusicSquareCard(
                 cornerRadius = 16.dp,
                 decodeSizePx = 360,
                 showVideoBadge = false,
+                fallbackPosterModel = fallbackPoster,
                 modifier = Modifier.fillMaxSize()
             )
             if (isActive) {
@@ -508,21 +717,28 @@ fun YouTubeStyleVideoCard(
     onExtractAudio: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    smartMetadata: SmartMetadataCacheEntity? = null,
+    onFetchEmbedPoster: (() -> Unit)? = null
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val durationLabel = remember(track.durationMs) { formatDurationLabel(track.durationMs) }
     val codecBadge = remember(track.mimeType, track.uriString, track.artist) {
         inferVideoCodecResolutionBadge(track)
     }
-    val metaLine = remember(track.source, track.sizeBytes, track.dateAdded, codecBadge) {
-        val sourceName = when (track.source) {
-            MediaSource.DOWNLOADED -> "Downloaded"
-            MediaSource.EXPORTED -> "Craft Export"
-            MediaSource.LOCAL -> "Local Device"
-            MediaSource.CACHED -> "Cached"
-            MediaSource.CURATED -> "Featured"
-        }
+    val wikiPosterModel: Any? = remember(smartMetadata) {
+        smartMetadata?.localPosterPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+            ?: smartMetadata?.posterUrl?.takeIf { it.isNotBlank() }
+    }
+    val metaLine = remember(track.source, track.sizeBytes, track.dateAdded, codecBadge, smartMetadata?.matchedTitle) {
+        val sourceName = smartMetadata?.matchedTitle?.takeIf { it.isNotBlank() && smartMetadata.source != "YOUTUBE" }
+            ?: when (track.source) {
+                MediaSource.DOWNLOADED -> "Downloaded"
+                MediaSource.EXPORTED -> "Craft Export"
+                MediaSource.LOCAL -> "Local Device"
+                MediaSource.CACHED -> "Cached"
+                MediaSource.CURATED -> "Featured"
+            }
         val sizeText = if (track.sizeBytes > 0L) formatFileSizeShort(track.sizeBytes) else null
         val dateText = if (track.dateAdded > 0L) {
             runCatching {
@@ -530,10 +746,6 @@ fun YouTubeStyleVideoCard(
             }.getOrNull()
         } else null
         listOfNotNull(sourceName, codecBadge, sizeText, dateText).joinToString(" • ")
-    }
-    val avatarInitial = remember(track.artist, track.source) {
-        val clean = cleanArtistLabel(track).trim()
-        (clean.firstOrNull { it.isLetterOrDigit() } ?: 'V').uppercaseChar().toString()
     }
 
     Column(
@@ -555,6 +767,8 @@ fun YouTubeStyleVideoCard(
                 cornerRadius = 14.dp,
                 decodeSizePx = 720,
                 showVideoBadge = false,
+                fallbackPosterModel = wikiPosterModel,
+                showWikipediaPosterBadge = smartMetadata != null && (smartMetadata.source == "WIKIPEDIA" || smartMetadata.source == "MANUAL"),
                 modifier = Modifier.fillMaxSize()
             )
             if (isActive) {
@@ -613,21 +827,11 @@ fun YouTubeStyleVideoCard(
                 .padding(top = 10.dp, bottom = 6.dp, start = 2.dp, end = 0.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.size(36.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = avatarInitial,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+            SmartSourceAvatar(
+                track = track,
+                smartMetadata = smartMetadata,
+                size = 36.dp
+            )
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -673,6 +877,16 @@ fun YouTubeStyleVideoCard(
                             onPlay()
                         }
                     )
+                    if (onFetchEmbedPoster != null) {
+                        DropdownMenuItem(
+                            text = { Text("Fetch & Embed Poster") },
+                            leadingIcon = { Icon(Icons.Rounded.ImageSearch, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onFetchEmbedPoster()
+                            }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Edit in FilmCraft") },
                         leadingIcon = { Icon(Icons.Rounded.MovieFilter, contentDescription = null) },

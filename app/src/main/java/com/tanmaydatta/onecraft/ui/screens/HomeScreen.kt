@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanmaydatta.onecraft.R
+import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import com.tanmaydatta.onecraft.data.model.MediaSource
 import com.tanmaydatta.onecraft.data.model.MediaTrack
 import com.tanmaydatta.onecraft.data.model.MediaType
@@ -133,6 +134,8 @@ fun HomeScreen(
     onShareTrack: (MediaTrack) -> Unit = {},
     onDeleteTrack: (MediaTrack) -> Unit = {},
     onShowSongInfo: (MediaTrack) -> Unit = {},
+    smartMetadataMap: Map<String, SmartMetadataCacheEntity> = emptyMap(),
+    onFetchEmbedPoster: (MediaTrack) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val audioTracks = remember(tracks) {
@@ -269,6 +272,7 @@ fun HomeScreen(
                                 track = track,
                                 isActive = track.id == currentTrackId,
                                 onClick = { onPlayTrack(track, recentlyAddedMusic) },
+                                smartMetadata = smartMetadataMap[track.id],
                                 modifier = Modifier.width(148.dp)
                             )
                         }
@@ -300,6 +304,8 @@ fun HomeScreen(
                         onExtractAudio = { onConvertOrExtract(video) },
                         onShare = { onShareTrack(video) },
                         onDelete = { onDeleteTrack(video) },
+                        smartMetadata = smartMetadataMap[video.id],
+                        onFetchEmbedPoster = { onFetchEmbedPoster(video) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -334,6 +340,7 @@ fun HomeScreen(
                                 track = track,
                                 isActive = track.id == currentTrackId,
                                 onClick = { onPlayTrack(track, topPicksMusic) },
+                                smartMetadata = smartMetadataMap[track.id],
                                 modifier = Modifier.width(148.dp)
                             )
                         }

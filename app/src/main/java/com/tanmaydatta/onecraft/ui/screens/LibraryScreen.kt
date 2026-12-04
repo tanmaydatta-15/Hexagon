@@ -102,6 +102,7 @@ import androidx.compose.ui.graphics.Brush
 import com.tanmaydatta.onecraft.ui.components.BoxyMusicSquareCard
 import com.tanmaydatta.onecraft.ui.components.TrackArtwork
 import com.tanmaydatta.onecraft.ui.components.YouTubeStyleVideoCard
+import com.tanmaydatta.onecraft.data.local.SmartMetadataCacheEntity
 import com.tanmaydatta.onecraft.ui.theme.oneCraftBackPillColor
 import com.tanmaydatta.onecraft.ui.theme.oneCraftDividerColor
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
@@ -154,6 +155,8 @@ fun LibraryScreen(
     onShowSongInfo: (MediaTrack) -> Unit = {},
     onChangeArtistImage: (String, Uri) -> Unit = { _, _ -> },
     onRequestPrefetchArtists: (List<String>) -> Unit = {},
+    smartMetadataMap: Map<String, SmartMetadataCacheEntity> = emptyMap(),
+    onFetchEmbedPoster: (MediaTrack) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedArtistName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -720,6 +723,8 @@ fun LibraryScreen(
                                 onExtractAudio = { onConvertOrExtract(video) },
                                 onShare = { onShareTrack(video) },
                                 onDelete = { onDeleteTrack(video) },
+                                smartMetadata = smartMetadataMap[video.id],
+                                onFetchEmbedPoster = { onFetchEmbedPoster(video) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -760,6 +765,8 @@ fun LibraryScreen(
                                     onExtractAudio = { onConvertOrExtract(video) },
                                     onShare = { onShareTrack(video) },
                                     onDelete = { onDeleteTrack(video) },
+                                    smartMetadata = smartMetadataMap[video.id],
+                                    onFetchEmbedPoster = { onFetchEmbedPoster(video) },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -793,6 +800,7 @@ fun LibraryScreen(
                                             track = track,
                                             isActive = track.id == currentTrackId,
                                             onClick = { onPlayTrack(track, audioTracks) },
+                                            smartMetadata = smartMetadataMap[track.id],
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
