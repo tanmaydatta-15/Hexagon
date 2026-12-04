@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
@@ -66,13 +68,16 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SlowMotionVideo
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -80,6 +85,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -95,29 +101,74 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.tanmaydatta.onecraft.R
 import com.tanmaydatta.onecraft.data.model.MediaTrack
+import com.tanmaydatta.onecraft.data.model.LyricLine
 import com.tanmaydatta.onecraft.ui.components.formatDuration
+import com.tanmaydatta.onecraft.ui.components.rememberVideoFrameImageRequest
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal val YouTubeRed = Color(0xFFFF0033)
-internal val YouTubeSheetBg = Color(0xFF1F1F1F)
+internal val YouTubeOledBg = Color(0xFF0F0F0F)
+internal val YouTubeDescriptionBg = Color(0xFF161616)
+internal val YouTubeSheetBg = Color(0xFF212121)
 internal val YouTubeOverlayPillBg = Color(0x88000000)
 
 internal enum class VideoSettingsSheetPage {
     MAIN,
+    QUALITY,
     MORE,
     SPEED,
     ASPECT_RATIO,
     CAPTIONS,
     AUDIO_TRACK,
     SLEEP_TIMER
+}
+
+internal enum class VideoQualityPreset(
+    val label: String,
+    val maxWidth: Int,
+    val maxHeight: Int,
+    val maxFrameRate: Int
+) {
+    AUTO("Auto", Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE),
+    Q_1440P60("1440p60", 2560, 1440, 60),
+    Q_1080P60("1080p60", 1920, 1080, 60),
+    Q_720P60("720p60", 1280, 720, 60),
+    Q_480P("480p", 854, 480, 30),
+    Q_360P("360p", 640, 360, 30)
+}
+
+internal data class VideoChapterItem(
+    val index: Int,
+    val title: String,
+    val startMs: Long,
+    val endMs: Long
+)
+
+internal fun buildChaptersForVideo(durationMs: Long): List<VideoChapterItem> {
+    val safeDuration = durationMs.coerceAtLeast(10_000L)
+    if (safeDuration < 45_000L) {
+        val mid = safeDuration / 2L
+        return listOf(
+            VideoChapterItem(0, "Opening", 0L, mid),
+            VideoChapterItem(1, "Main Clip", mid, safeDuration)
+        )
+    }
+    val q1 = (safeDuration * 0.16f).toLong()
+    val q2 = (safeDuration * 0.45f).toLong()
+    val q3 = (safeDuration * 0.78f).toLong()
+    return listOf(
+        VideoChapterItem(0, "Intro", 0L, q1),
+        VideoChapterItem(1, "Main Sequence", q1, q2),
+        VideoChapterItem(2, "Key Highlights", q2, q3),
+        VideoChapterItem(3, "Outro & Wrap-Up", q3, safeDuration)
+    )
 }
 
 internal enum class DoubleTapSeekSide {
@@ -148,7 +199,7 @@ internal enum class VideoSleepTimerOption(val label: String, val minutes: Int?) 
     END_OF_VIDEO("End of video", -1)
 }
 
-internal val YOUTUBE_PLAYBACK_SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+internal val YOUTUBE_PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
 @Composable
 internal fun VideoTopAutoplayToggle(
@@ -218,7 +269,6 @@ internal fun VideoDoubleTapSeekOverlay(
     )
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Left semicircular YouTube seek ripple
         AnimatedVisibility(
             visible = side == DoubleTapSeekSide.LEFT && accumulatedSeconds > 0,
             enter = fadeIn(tween(110)),
@@ -270,7 +320,6 @@ internal fun VideoDoubleTapSeekOverlay(
             }
         }
 
-        // Right semicircular YouTube seek ripple
         AnimatedVisibility(
             visible = side == DoubleTapSeekSide.RIGHT && accumulatedSeconds > 0,
             enter = fadeIn(tween(110)),
@@ -334,9 +383,6 @@ internal fun VideoGestureAdjustHud(
     val percent = (clamped * 100f).roundToInt()
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Place Brightness HUD neatly on the right-side edge when swiping left,
-        // and Volume HUD neatly on the left-side edge when swiping right so the user's thumb never covers it
-        // and it never collides with the center play/pause button.
         val alignment = when (type) {
             GestureAdjustType.BRIGHTNESS -> Alignment.CenterEnd
             GestureAdjustType.VOLUME -> Alignment.CenterStart
@@ -385,7 +431,6 @@ internal fun VideoGestureAdjustHud(
                         modifier = Modifier.size(20.dp)
                     )
 
-                    // Vertical sleek progress track
                     Box(
                         modifier = Modifier
                             .width(5.dp)
@@ -421,6 +466,7 @@ internal fun YouTubeSeekBar(
     positionMs: Long,
     durationMs: Long,
     bufferedMs: Long,
+    chapters: List<VideoChapterItem> = emptyList(),
     onScrubbingChange: (Boolean) -> Unit,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -436,7 +482,7 @@ internal fun YouTubeSeekBar(
     }
     val bufferedFraction = (bufferedMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
     val trackHeight by animateDpAsState(
-        targetValue = if (isDragging) 6.dp else 3.dp,
+        targetValue = if (isDragging) 6.dp else 3.5.dp,
         animationSpec = tween(140),
         label = "yt_track_height"
     )
@@ -494,6 +540,20 @@ internal fun YouTubeSeekBar(
                         .clip(CircleShape)
                         .background(YouTubeRed)
                 )
+                // Draw crisp dark chapter segment dividers across the progress track
+                if (chapters.size > 1) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        chapters.drop(1).forEach { chapter ->
+                            val x = (chapter.startMs.toFloat() / safeDuration.toFloat()).coerceIn(0.02f, 0.98f) * size.width
+                            drawLine(
+                                color = Color.Black.copy(alpha = 0.85f),
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
+                                strokeWidth = 2.dp.toPx()
+                            )
+                        }
+                    }
+                }
             }
         },
         colors = SliderDefaults.colors(
@@ -522,15 +582,15 @@ internal fun ScreenLockedOverlay(
     ) {
         Surface(
             shape = CircleShape,
-            color = Color.Black.copy(alpha = 0.78f),
+            color = Color.Black.copy(alpha = 0.82f),
             modifier = Modifier
-                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                 .clip(CircleShape)
                 .clickable(onClick = onUnlock)
                 .testTag("video_player_unlock_btn")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -541,9 +601,9 @@ internal fun ScreenLockedOverlay(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Screen locked • Tap to unlock",
+                    text = "Unlock",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = Color.White
                 )
             }
@@ -551,10 +611,318 @@ internal fun ScreenLockedOverlay(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun VideoDescriptionChaptersSheet(
+    track: MediaTrack,
+    resolutionLabel: String,
+    codecBitrateLabel: String,
+    durationMs: Long,
+    positionMs: Long,
+    chapters: List<VideoChapterItem>,
+    transcriptLines: List<LyricLine>,
+    onSeekTo: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    var showTranscript by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = YouTubeDescriptionBg,
+        contentColor = Color.White,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = 10.dp)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.28f))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 32.dp)
+                .testTag("video_description_sheet"),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Description",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close description",
+                        tint = Color.White
+                    )
+                }
+            }
+
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // 3-Column Metrics Header (Resolution, Codec/Bitrate, Duration)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF212121))
+                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                MetricStatColumn(
+                    value = resolutionLabel,
+                    label = "Resolution",
+                    modifier = Modifier.weight(1f)
+                )
+                MetricStatColumn(
+                    value = codecBitrateLabel,
+                    label = "Codec / Stream",
+                    modifier = Modifier.weight(1f)
+                )
+                MetricStatColumn(
+                    value = formatDuration(durationMs),
+                    label = "Duration",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Clickable Timestamp Chapter List
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Chapters",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                chapters.forEach { chapter ->
+                    val isCurrent = positionMs in chapter.startMs..chapter.endMs
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isCurrent) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable { onSeekTo(chapter.startMs) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .testTag("video_chapter_ts_${chapter.index}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = formatDuration(chapter.startMs),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF3EA6FF)
+                        )
+                        Text(
+                            text = chapter.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Horizontal Chapters Thumbnail Carousel
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(chapters, key = { "chap_card_${it.index}" }) { chapter ->
+                    val isCurrent = positionMs in chapter.startMs..chapter.endMs
+                    Column(
+                        modifier = Modifier
+                            .width(154.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF212121))
+                            .border(
+                                width = if (isCurrent) 1.5.dp else 0.5.dp,
+                                color = if (isCurrent) YouTubeRed else Color.White.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onSeekTo(chapter.startMs) }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .background(Color(0xFF1A1A1A))
+                        ) {
+                            val thumbModel = track.artworkUriString?.takeIf { it.isNotBlank() } ?: track.uriString
+                            val req = rememberVideoFrameImageRequest(thumbModel, widthPx = 320, heightPx = 180)
+                            AsyncImage(
+                                model = req,
+                                contentDescription = chapter.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = Color.Black.copy(alpha = 0.80f),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(6.dp)
+                            ) {
+                                Text(
+                                    text = formatDuration(chapter.startMs),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = Color(0xFF3EA6FF),
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = chapter.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
+            // Show Transcript / Synced Lyrics Toggle Card
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF212121),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showTranscript = !showTranscript }
+                            .testTag("video_toggle_transcript_btn"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Subtitles,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (showTranscript) "Hide transcript / synced lyrics" else "Show transcript / synced lyrics",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.7f)
+                        )
+                    }
+
+                    if (showTranscript) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        if (transcriptLines.isEmpty()) {
+                            Text(
+                                text = "No synced transcript or lyrics loaded for this video yet. Embedded captions appear live on the video when enabled.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.65f)
+                            )
+                        } else {
+                            val activeIndex = remember(transcriptLines, positionMs) {
+                                transcriptLines.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                transcriptLines.forEachIndexed { idx, line ->
+                                    val isActive = idx == activeIndex
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isActive) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                                            .clickable { onSeekTo(line.timeMs) }
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = formatDuration(line.timeMs),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF3EA6FF)
+                                        )
+                                        Text(
+                                            text = line.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isActive) Color.White else Color.White.copy(alpha = 0.76f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricStatColumn(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.65f),
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 internal fun VideoSettingsModalSheet(
     page: VideoSettingsSheetPage?,
     qualityLabel: String,
+    selectedQualityPreset: VideoQualityPreset,
     aspectRatioMode: VideoAspectRatioMode,
     playbackSpeed: Float,
     captionsLabel: String,
@@ -567,6 +935,7 @@ internal fun VideoSettingsModalSheet(
     sleepTimerLabel: String,
     activeSleepTimer: VideoSleepTimerOption,
     onNavigate: (VideoSettingsSheetPage) -> Unit,
+    onSelectQualityPreset: (VideoQualityPreset) -> Unit,
     onSelectAspectRatio: (VideoAspectRatioMode) -> Unit,
     onSelectSpeed: (Float) -> Unit,
     onSelectCaption: (VideoTrackOption?) -> Unit,
@@ -598,14 +967,14 @@ internal fun VideoSettingsModalSheet(
             contentAlignment = Alignment.Center
         ) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = YouTubeSheetBg,
                 tonalElevation = 8.dp,
                 shadowElevation = 16.dp,
                 modifier = Modifier
                     .widthIn(min = 280.dp, max = 380.dp)
                     .fillMaxWidth(0.92f)
-                    .heightIn(max = 360.dp)
+                    .heightIn(max = 390.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -619,7 +988,6 @@ internal fun VideoSettingsModalSheet(
                         .verticalScroll(rememberScrollState())
                         .padding(top = 10.dp, bottom = 10.dp)
                 ) {
-                    // Subtle YouTube top drag handle pill
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
@@ -633,11 +1001,15 @@ internal fun VideoSettingsModalSheet(
                     when (page) {
                         VideoSettingsSheetPage.MAIN -> {
                             SettingsNavRow(
-                                icon = Icons.Rounded.Tune,
-                                title = "Display & quality",
-                                trailingValue = "${aspectRatioMode.label} ($qualityLabel)",
+                                icon = Icons.Rounded.HighQuality,
+                                title = "Quality",
+                                trailingValue = if (selectedQualityPreset == VideoQualityPreset.AUTO) {
+                                    "Auto ($qualityLabel)"
+                                } else {
+                                    selectedQualityPreset.label
+                                },
                                 testTag = "video_setting_quality",
-                                onClick = { onNavigate(VideoSettingsSheetPage.ASPECT_RATIO) }
+                                onClick = { onNavigate(VideoSettingsSheetPage.QUALITY) }
                             )
                             SettingsNavRow(
                                 icon = Icons.Rounded.SlowMotionVideo,
@@ -670,12 +1042,40 @@ internal fun VideoSettingsModalSheet(
                                 }
                             )
                             SettingsNavRow(
+                                icon = Icons.Rounded.AspectRatio,
+                                title = "Aspect ratio",
+                                trailingValue = aspectRatioMode.label,
+                                testTag = "video_setting_aspect",
+                                onClick = { onNavigate(VideoSettingsSheetPage.ASPECT_RATIO) }
+                            )
+                            SettingsNavRow(
                                 icon = Icons.Rounded.Settings,
                                 title = "More",
                                 trailingValue = "",
                                 testTag = "video_setting_more",
                                 onClick = { onNavigate(VideoSettingsSheetPage.MORE) }
                             )
+                        }
+
+                        VideoSettingsSheetPage.QUALITY -> {
+                            SettingsSubHeader(
+                                title = "Video quality ($qualityLabel)",
+                                onBack = { onNavigate(VideoSettingsSheetPage.MAIN) }
+                            )
+                            VideoQualityPreset.entries.forEach { preset ->
+                                SettingsCheckRow(
+                                    label = if (preset == VideoQualityPreset.AUTO) {
+                                        "Auto ($qualityLabel)"
+                                    } else {
+                                        preset.label
+                                    },
+                                    selected = selectedQualityPreset == preset,
+                                    onClick = {
+                                        onSelectQualityPreset(preset)
+                                        onDismiss()
+                                    }
+                                )
+                            }
                         }
 
                         VideoSettingsSheetPage.MORE -> {
@@ -721,7 +1121,7 @@ internal fun VideoSettingsModalSheet(
                             YOUTUBE_PLAYBACK_SPEEDS.forEach { speed ->
                                 val selected = abs(playbackSpeed - speed) < 0.01f
                                 SettingsCheckRow(
-                                    label = if (abs(speed - 1.0f) < 0.01f) "Normal (1x)" else "${formatYouTubeSpeed(speed)}",
+                                    label = if (abs(speed - 1.0f) < 0.01f) "Normal (1x)" else formatYouTubeSpeed(speed),
                                     selected = selected,
                                     onClick = {
                                         onSelectSpeed(speed)
@@ -733,7 +1133,7 @@ internal fun VideoSettingsModalSheet(
 
                         VideoSettingsSheetPage.ASPECT_RATIO -> {
                             SettingsSubHeader(
-                                title = "Display & aspect ratio ($qualityLabel)",
+                                title = "Aspect ratio",
                                 onBack = { onNavigate(VideoSettingsSheetPage.MAIN) }
                             )
                             VideoAspectRatioMode.entries.forEach { mode ->
@@ -1156,14 +1556,15 @@ private fun MoreVideoCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF1A1A1A))
+                .background(Color(0xFF1A1A1A)),
+            contentAlignment = Alignment.Center
         ) {
+            val thumbModel = video.artworkUriString?.takeIf { it.isNotBlank() } ?: video.uriString
+            val req = rememberVideoFrameImageRequest(thumbModel, widthPx = 480, heightPx = 270)
             AsyncImage(
-                model = video.artworkUriString?.takeIf { it.isNotBlank() } ?: video.uriString,
+                model = req,
                 contentDescription = video.title,
                 contentScale = ContentScale.Crop,
-                placeholder = painterResource(id = R.drawable.img_cover_horizon_1794995219984),
-                error = painterResource(id = R.drawable.img_cover_horizon_1794995219984),
                 modifier = Modifier.fillMaxSize()
             )
             if (video.durationMs > 0L) {
@@ -1172,7 +1573,7 @@ private fun MoreVideoCard(
                     color = Color.Black.copy(alpha = 0.80f),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp)
+                        .padding(6.dp)
                 ) {
                     Text(
                         text = formatDuration(video.durationMs),
@@ -1184,26 +1585,19 @@ private fun MoreVideoCard(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = video.title,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        val subtitleParts = buildList {
-            val folderOrArtist = video.artist.takeIf { it.isNotBlank() && it != "Unknown Artist" }
-                ?: video.folderPath.substringAfterLast('/').takeIf { it.isNotBlank() }
-                ?: "Local Video"
-            add(folderOrArtist)
-            video.formatBadges.firstOrNull()?.let { add(it) }
-        }
         Text(
-            text = subtitleParts.joinToString(" • "),
+            text = video.artist.takeIf { it.isNotBlank() && it != "Unknown Artist" } ?: "OneCraft",
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.68f),
+            color = Color.White.copy(alpha = 0.65f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1211,9 +1605,9 @@ private fun MoreVideoCard(
 }
 
 internal fun formatYouTubeSpeed(speed: Float): String {
-    return if (speed % 1f == 0f) {
-        "${speed.toInt()}x"
-    } else {
-        "${speed.toString().trimEnd('0').trimEnd('.')}x"
+    return when {
+        abs(speed - 1.0f) < 0.01f -> "Normal"
+        speed % 1f == 0f -> "${speed.toInt()}x"
+        else -> "${speed}x"
     }
 }

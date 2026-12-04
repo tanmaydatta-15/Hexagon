@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">OneCraft</string>
     <string name="nav_home">Home</string>
+    <string name="nav_craft">Craft</string>
     <string name="nav_explore">Explore</string>
     <string name="nav_library">Library</string>
     <string name="nav_search">Search</string>
@@ -13,6 +14,7 @@
     <string name="trending_artists">Trending Artists</string>
     <string name="library_title">Library</string>
     <string name="explore_title">Explore</string>
+    <string name="craft_title">Craft Studio</string>
     <string name="convert_title">Convert</string>
     <string name="playlists_section">Playlists</string>
     <string name="date_added">Date added</string>

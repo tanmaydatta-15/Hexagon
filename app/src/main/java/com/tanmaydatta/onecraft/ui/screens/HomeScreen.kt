@@ -32,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
@@ -67,12 +66,12 @@ import androidx.compose.ui.unit.sp
 import com.tanmaydatta.onecraft.R
 import com.tanmaydatta.onecraft.data.model.MediaSource
 import com.tanmaydatta.onecraft.data.model.MediaTrack
+import com.tanmaydatta.onecraft.data.model.MediaType
+import com.tanmaydatta.onecraft.ui.components.BoxyMusicSquareCard
+import com.tanmaydatta.onecraft.ui.components.OneCraftBrandEmblem
 import com.tanmaydatta.onecraft.ui.components.OneCraftGlassIconPill
 import com.tanmaydatta.onecraft.ui.components.SectionHeaderWithPlayAll
-import com.tanmaydatta.onecraft.ui.components.TrackArtwork
-import com.tanmaydatta.onecraft.ui.components.OneCraftBrandEmblem
-import com.tanmaydatta.onecraft.ui.components.cleanArtistLabel
-import com.tanmaydatta.onecraft.ui.components.groupedTrackItems
+import com.tanmaydatta.onecraft.ui.components.YouTubeStyleVideoCard
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import com.tanmaydatta.onecraft.ui.theme.isLightScheme
 
@@ -130,40 +129,38 @@ fun HomeScreen(
     onAddToPlaylist: (MediaTrack) -> Unit,
     onToggleLike: (MediaTrack) -> Unit,
     onConvertOrExtract: (MediaTrack) -> Unit,
+    onEditInFilmCraft: (MediaTrack) -> Unit = {},
+    onShareTrack: (MediaTrack) -> Unit = {},
+    onDeleteTrack: (MediaTrack) -> Unit = {},
     onShowSongInfo: (MediaTrack) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val quickResumeTracks = remember(tracks) {
-        tracks.sortedWith(
-            compareByDescending<MediaTrack> { it.lastPlayedAt }
-                .thenByDescending { it.playCount }
-        ).take(6)
+    val audioTracks = remember(tracks) {
+        tracks.filter { it.mediaType == MediaType.AUDIO }
     }
-    val recentlyAddedTracks = remember(tracks) {
-        tracks.sortedByDescending { it.dateAdded }.take(10)
+    val videoTracks = remember(tracks) {
+        tracks.filter { it.mediaType == MediaType.VIDEO }
+            .sortedByDescending { it.dateAdded }
     }
-    val topPicksTracks = remember(tracks) {
-        tracks.sortedWith(
+    val recentlyAddedMusic = remember(audioTracks) {
+        audioTracks.sortedByDescending { it.dateAdded }.take(12)
+    }
+    val topPicksMusic = remember(audioTracks) {
+        audioTracks.sortedWith(
             compareByDescending<MediaTrack> { it.isLiked }
                 .thenByDescending { it.playCount }
                 .thenByDescending { it.lastPlayedAt }
-        ).take(10)
+        ).take(12)
     }
-    val downloadedAndConverted = remember(tracks) {
-        tracks.filter {
+    val downloadedAudio = remember(audioTracks) {
+        audioTracks.filter {
             it.source == MediaSource.DOWNLOADED || it.source == MediaSource.EXPORTED
-        }
+        }.take(12)
     }
-    val downloadedPreview = remember(downloadedAndConverted) {
-        downloadedAndConverted.take(8)
-    }
-    val localTracks = remember(tracks) {
-        tracks.filter {
+    val localAudio = remember(audioTracks) {
+        audioTracks.filter {
             it.source != MediaSource.DOWNLOADED && it.source != MediaSource.EXPORTED
-        }
-    }
-    val localPreview = remember(localTracks) {
-        localTracks.take(12)
+        }.take(12)
     }
 
     if (tracks.isEmpty()) {
@@ -201,7 +198,7 @@ fun HomeScreen(
             modifier = modifier
                 .fillMaxSize()
                 .testTag("home_screen"),
-            contentPadding = PaddingValues(bottom = 164.dp)
+            contentPadding = PaddingValues(bottom = 168.dp)
         ) {
             item(key = "home_header", contentType = "header") {
                 OneCraftHomeHeader(
@@ -245,202 +242,208 @@ fun HomeScreen(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // Quick Resume 2-Column Compact Grid
-            if (quickResumeTracks.isNotEmpty()) {
-                item(key = "quick_resume_header", contentType = "section_header") {
-                    Text(
-                        text = "Quick Resume",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-                item(key = "quick_resume_grid", contentType = "quick_resume_grid") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        quickResumeTracks.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                pair.forEach { track ->
-                                    QuickResumeCardTile(
-                                        track = track,
-                                        isActive = track.id == currentTrackId,
-                                        onClick = { onPlayTrack(track, quickResumeTracks) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (pair.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(18.dp))
-                }
-            }
-
-            // Mood for You Vibrant Gradient Hero Carousel
-            item(key = "mood_header", contentType = "section_header") {
-                Text(
-                    text = "Mood for You",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
-            item(key = "mood_carousel", contentType = "mood_carousel") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(homeMoodCards, key = { it.id }) { mood ->
-                        OneCraftMoodHeroCard(
-                            spec = mood,
-                            onClick = {
-                                val shuffled = when (mood.id) {
-                                    "energy" -> tracks.sortedByDescending { it.playCount }.ifEmpty { tracks }
-                                    "focus" -> tracks.sortedBy { it.durationMs }.ifEmpty { tracks }
-                                    else -> tracks.reversed()
-                                }
-                                shuffled.firstOrNull()?.let { onPlayTrack(it, shuffled) }
-                            }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-            }
-
-            // Recently Added Horizontal Artwork Shelf
-            if (recentlyAddedTracks.isNotEmpty()) {
+            // Boxy 1:1 Music Shelf — Recently Added
+            if (recentlyAddedMusic.isNotEmpty()) {
                 item(key = "recently_added_header", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
-                        title = "Recently Added",
+                        title = "Recently Added Music",
                         onPlayAll = {
-                            recentlyAddedTracks.firstOrNull()?.let { onPlayTrack(it, recentlyAddedTracks) }
+                            recentlyAddedMusic.firstOrNull()?.let { onPlayTrack(it, recentlyAddedMusic) }
                         }
                     )
                 }
-                item(key = "recently_added_carousel", contentType = "carousel") {
+                item(key = "recently_added_carousel", contentType = "music_shelf") {
                     LazyRow(
                         modifier = Modifier.testTag("home_recently_added_carousel"),
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(
-                            items = recentlyAddedTracks,
+                            items = recentlyAddedMusic,
                             key = { "added_${it.id}" }
                         ) { track ->
-                            OneCraftCarouselCard(
+                            BoxyMusicSquareCard(
                                 track = track,
                                 isActive = track.id == currentTrackId,
-                                onClick = { onPlayTrack(track, recentlyAddedTracks) }
+                                onClick = { onPlayTrack(track, recentlyAddedMusic) },
+                                modifier = Modifier.width(148.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
             }
 
-            // Top Picks From Your Library Horizontal Artwork Shelf
-            if (topPicksTracks.isNotEmpty()) {
+            // YouTube-Style 16:9 Widescreen Video Shelf (Downloaded, Exported & Local)
+            if (videoTracks.isNotEmpty()) {
+                item(key = "videos_header", contentType = "section_header") {
+                    SectionHeaderWithPlayAll(
+                        title = "Videos & Downloads",
+                        onPlayAll = {
+                            videoTracks.firstOrNull()?.let { onPlayTrack(it, videoTracks) }
+                        }
+                    )
+                }
+                items(
+                    items = videoTracks.take(8),
+                    key = { "home_yt_video_${it.id}" },
+                    contentType = { "yt_video_card" }
+                ) { video ->
+                    YouTubeStyleVideoCard(
+                        track = video,
+                        isActive = video.id == currentTrackId,
+                        onPlay = { onPlayTrack(video, videoTracks) },
+                        onEditInFilmCraft = { onEditInFilmCraft(video) },
+                        onExtractAudio = { onConvertOrExtract(video) },
+                        onShare = { onShareTrack(video) },
+                        onDelete = { onDeleteTrack(video) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+                item(key = "videos_spacer", contentType = "spacer") {
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+            }
+
+            // Boxy 1:1 Music Shelf — Top Picks From Your Library
+            if (topPicksMusic.isNotEmpty()) {
                 item(key = "top_picks_header", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
                         title = "Top Picks From Your Library",
                         onPlayAll = {
-                            topPicksTracks.firstOrNull()?.let { onPlayTrack(it, topPicksTracks) }
+                            topPicksMusic.firstOrNull()?.let { onPlayTrack(it, topPicksMusic) }
                         }
                     )
                 }
-                item(key = "top_picks_carousel", contentType = "carousel") {
+                item(key = "top_picks_carousel", contentType = "music_shelf") {
                     LazyRow(
                         modifier = Modifier.testTag("home_top_picks_carousel"),
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(
-                            items = topPicksTracks,
+                            items = topPicksMusic,
                             key = { "top_pick_${it.id}" }
                         ) { track ->
-                            OneCraftCarouselCard(
+                            BoxyMusicSquareCard(
                                 track = track,
                                 isActive = track.id == currentTrackId,
-                                onClick = { onPlayTrack(track, topPicksTracks) }
+                                onClick = { onPlayTrack(track, topPicksMusic) },
+                                modifier = Modifier.width(148.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
             }
 
-            // Downloaded & Converted Shelf
-            if (downloadedPreview.isNotEmpty()) {
+            // Mood for You Vibrant Gradient Hero Carousel
+            if (audioTracks.isNotEmpty()) {
+                item(key = "mood_header", contentType = "section_header") {
+                    Text(
+                        text = "Mood for You",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+                item(key = "mood_carousel", contentType = "mood_carousel") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(homeMoodCards, key = { it.id }) { mood ->
+                            OneCraftMoodHeroCard(
+                                spec = mood,
+                                onClick = {
+                                    val shuffled = when (mood.id) {
+                                        "energy" -> audioTracks.sortedByDescending { it.playCount }.ifEmpty { audioTracks }
+                                        "focus" -> audioTracks.sortedBy { it.durationMs }.ifEmpty { audioTracks }
+                                        else -> audioTracks.reversed()
+                                    }
+                                    shuffled.firstOrNull()?.let { onPlayTrack(it, shuffled) }
+                                }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
+                }
+            }
+
+            // Downloaded & Converted Audio — Boxy 1:1 Shelf
+            if (downloadedAudio.isNotEmpty()) {
                 item(key = "header_downloads", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
-                        title = "Downloaded & Converted",
+                        title = "Downloaded & Converted Audio",
                         onPlayAll = {
-                            downloadedAndConverted.firstOrNull()?.let { onPlayTrack(it, downloadedAndConverted) }
+                            downloadedAudio.firstOrNull()?.let { onPlayTrack(it, downloadedAudio) }
                         }
                     )
                 }
-                groupedTrackItems(
-                    tracks = downloadedPreview,
-                    queueContext = downloadedAndConverted,
-                    currentTrackId = currentTrackId,
-                    keyPrefix = "home_dl",
-                    onPlayTrack = onPlayTrack,
-                    onPlayNext = onPlayNext,
-                    onAddToPlaylist = onAddToPlaylist,
-                    onToggleLike = onToggleLike,
-                    onConvertOrExtract = onConvertOrExtract,
-                    onShowSongInfo = onShowSongInfo
-                )
-                item(key = "spacer_downloads", contentType = "spacer") {
-                    Spacer(modifier = Modifier.height(16.dp))
+                item(key = "downloaded_audio_shelf", contentType = "music_shelf") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(downloadedAudio, key = { "dl_audio_${it.id}" }) { track ->
+                            BoxyMusicSquareCard(
+                                track = track,
+                                isActive = track.id == currentTrackId,
+                                onClick = { onPlayTrack(track, downloadedAudio) },
+                                modifier = Modifier.width(148.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
             }
 
-            // Local Device Media Shelf
-            if (localPreview.isNotEmpty()) {
+            // Local Device Audio — 2-Column Boxy 1:1 Grid
+            if (localAudio.isNotEmpty()) {
                 item(key = "header_device", contentType = "section_header") {
                     SectionHeaderWithPlayAll(
-                        title = "Device Media",
+                        title = "Device Music",
                         onPlayAll = {
-                            localTracks.firstOrNull()?.let { onPlayTrack(it, localTracks) }
+                            localAudio.firstOrNull()?.let { onPlayTrack(it, localAudio) }
                         }
                     )
                 }
-                groupedTrackItems(
-                    tracks = localPreview,
-                    queueContext = localTracks,
-                    currentTrackId = currentTrackId,
-                    keyPrefix = "home_local",
-                    onPlayTrack = onPlayTrack,
-                    onPlayNext = onPlayNext,
-                    onAddToPlaylist = onAddToPlaylist,
-                    onToggleLike = onToggleLike,
-                    onConvertOrExtract = onConvertOrExtract,
-                    onShowSongInfo = onShowSongInfo
-                )
+                val rows = localAudio.chunked(2)
+                items(
+                    items = rows,
+                    key = { row -> "device_music_row_${row.first().id}" },
+                    contentType = { "music_grid_row" }
+                ) { pair ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { track ->
+                            BoxyMusicSquareCard(
+                                track = track,
+                                isActive = track.id == currentTrackId,
+                                onClick = { onPlayTrack(track, localAudio) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-/**
- * Clean OneCraft Home Header: top-left woodcut falcon crest + OneCraft wordmark
- * and top-right circular glass action pills (Downloads Queue, Auto-Update, Settings).
- */
 @Composable
 private fun OneCraftHomeHeader(
     activeDownloadsCount: Int,
@@ -511,8 +514,8 @@ private fun OneCraftMoodHeroCard(
         shape = RoundedCornerShape(16.dp),
         color = spec.startColor,
         modifier = Modifier
-            .width(236.dp)
-            .height(276.dp)
+            .width(228.dp)
+            .height(256.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .testTag("home_mood_${spec.id}")
@@ -527,19 +530,17 @@ private fun OneCraftMoodHeroCard(
                 )
                 .padding(16.dp)
         ) {
-            // Top-right white wave emblem (exact Page 27 detail)
             OneCraftBrandEmblem(
                 size = 22.dp,
                 tint = Color.White.copy(alpha = 0.92f),
                 modifier = Modifier.align(Alignment.TopEnd)
             )
 
-            // Center geometric line art (lightning bolt / acoustic waves / crescent)
             Canvas(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(bottom = 26.dp)
-                    .size(136.dp)
+                    .size(124.dp)
             ) {
                 val w = size.width
                 val h = size.height
@@ -605,133 +606,6 @@ private fun OneCraftMoodHeroCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun QuickResumeCardTile(
-    track: MediaTrack,
-    isActive: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = if (isActive) 1.2.dp else 0.5.dp,
-            color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.glassBorderColor()
-        ),
-        modifier = modifier
-            .height(58.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .testTag("home_quick_resume_${track.id}")
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TrackArtwork(
-                track = track,
-                cornerRadius = 10.dp,
-                decodeSizePx = 128,
-                modifier = Modifier
-                    .padding(6.dp)
-                    .size(46.dp)
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 10.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = cleanArtistLabel(track),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (isActive) {
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = "Now playing",
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier
-                        .padding(end = 10.dp)
-                        .size(16.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OneCraftCarouselCard(
-    track: MediaTrack,
-    isActive: Boolean,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .width(142.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .testTag("home_carousel_${track.id}")
-    ) {
-        Box {
-            TrackArtwork(
-                track = track,
-                cornerRadius = 14.dp,
-                decodeSizePx = 280,
-                modifier = Modifier.size(142.dp)
-            )
-            if (isActive) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.72f),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .size(28.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = "Playing",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(7.dp))
-        Text(
-            text = track.title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = cleanArtistLabel(track),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

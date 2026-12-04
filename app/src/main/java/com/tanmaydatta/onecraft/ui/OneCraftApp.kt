@@ -40,10 +40,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
@@ -101,6 +103,7 @@ import com.tanmaydatta.onecraft.ui.glass.oneCraftGlassSurface
 import com.tanmaydatta.onecraft.ui.screens.AboutScreen
 import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
 import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
+import com.tanmaydatta.onecraft.ui.screens.CraftTabScreen
 import com.tanmaydatta.onecraft.ui.screens.EqualizerScreen
 import com.tanmaydatta.onecraft.ui.screens.ExploreScreen
 import com.tanmaydatta.onecraft.ui.screens.FoldersScreen
@@ -149,6 +152,7 @@ enum class OneCraftTab(
     val testTag: String
 ) {
     HOME(R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
+    CRAFT(R.string.nav_craft, Icons.Rounded.AutoFixHigh, Icons.Outlined.AutoFixHigh, "nav_tab_craft"),
     EXPLORE(R.string.nav_explore, Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_tab_explore"),
     LIBRARY(R.string.nav_library, Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_tab_library"),
     SEARCH(R.string.nav_search, Icons.Rounded.Search, Icons.Outlined.Search, "nav_tab_search")
@@ -368,11 +372,29 @@ fun OneCraftApp(
                                             if (track.mediaType == MediaType.VIDEO) {
                                                 viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
                                             } else {
-                                                currentTab = OneCraftTab.EXPLORE
+                                                currentTab = OneCraftTab.CRAFT
                                                 viewModel.openAudioExtractor()
                                             }
                                         },
+                                        onEditInFilmCraft = { track ->
+                                            viewModel.openCraftStudio(
+                                                CraftStudioTool.FILM_CAP_CRAFT,
+                                                Uri.parse(track.uriString)
+                                            )
+                                        },
+                                        onShareTrack = viewModel::shareTrack,
+                                        onDeleteTrack = viewModel::deleteTrack,
                                         onShowSongInfo = viewModel::openSongInfo,
+                                        modifier = contentModifier
+                                    )
+
+                                    OneCraftTab.CRAFT -> CraftTabScreen(
+                                        onOpenCraftStudio = { tool -> viewModel.openCraftStudio(tool) },
+                                        onOpenVideoCompressor = { viewModel.openVideoConverter() },
+                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
+                                        onOpenCustomizeDock = { viewModel.openDockCustomizer(true) },
+                                        onOpenSettings = { viewModel.openSettings(true) },
+                                        onLogoClick = { viewModel.openAbout(true) },
                                         modifier = contentModifier
                                     )
 
@@ -429,10 +451,18 @@ fun OneCraftApp(
                                             if (track.mediaType == MediaType.VIDEO) {
                                                 viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
                                             } else {
-                                                currentTab = OneCraftTab.EXPLORE
+                                                currentTab = OneCraftTab.CRAFT
                                                 viewModel.openAudioExtractor()
                                             }
                                         },
+                                        onEditInFilmCraft = { track ->
+                                            viewModel.openCraftStudio(
+                                                CraftStudioTool.FILM_CAP_CRAFT,
+                                                Uri.parse(track.uriString)
+                                            )
+                                        },
+                                        onShareTrack = viewModel::shareTrack,
+                                        onDeleteTrack = viewModel::deleteTrack,
                                         onShowSongInfo = viewModel::openSongInfo,
                                         onChangeArtistImage = viewModel::saveManualArtistImage,
                                         onRequestPrefetchArtists = viewModel::prefetchArtistImages,
@@ -455,7 +485,7 @@ fun OneCraftApp(
                                             if (track.mediaType == MediaType.VIDEO) {
                                                 viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
                                             } else {
-                                                currentTab = OneCraftTab.EXPLORE
+                                                currentTab = OneCraftTab.CRAFT
                                                 viewModel.openAudioExtractor()
                                             }
                                         },
@@ -466,8 +496,8 @@ fun OneCraftApp(
                             }
                         }
 
-                        // Expandable + Quick-Action Studio Dock on Home & Explore screens
-                        if (currentTab == OneCraftTab.HOME || currentTab == OneCraftTab.EXPLORE) {
+                        // Expandable + Quick-Action Studio Dock on Home, Craft & Explore screens
+                        if (currentTab == OneCraftTab.HOME || currentTab == OneCraftTab.CRAFT || currentTab == OneCraftTab.EXPLORE) {
                             val bottomClearance = when {
                                 !useNavigationRail && hasActiveTrack -> 158.dp
                                 !useNavigationRail -> 92.dp
@@ -574,8 +604,12 @@ fun OneCraftApp(
             ) {
                 when (uiState.activeStudioTool) {
                     CraftStudioTool.FILM_CAP_CRAFT -> FilmCapCraftScreen(
+                        initialUri = uiState.studioInitialUri,
                         onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus
+                        onShowMessage = viewModel::showStatus,
+                        onMediaExported = { title, artist, uri, isVideo, mime, size ->
+                            viewModel.registerStudioExport(title, artist, uri, isVideo, mime, size)
+                        }
                     )
                     CraftStudioTool.LIGHT_CRAFT -> LightCraftPhotoScreen(
                         onBack = viewModel::closeCraftStudio,
@@ -602,7 +636,10 @@ fun OneCraftApp(
                     )
                     CraftStudioTool.VOICE_FORGE -> VoiceForgeScreen(
                         onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus
+                        onShowMessage = viewModel::showStatus,
+                        onAudioExported = { title, artist, uri, mime, size ->
+                            viewModel.registerStudioExport(title, artist, uri, false, mime, size)
+                        }
                     )
                     null -> Unit
                 }
@@ -943,6 +980,7 @@ private fun ExpandedPlayerOverlayHost(
             allVideos = videoLibrary,
             isFullScreen = isFullScreenVideo,
             isInPipMode = isInPipMode,
+            lyricsState = lyricsState,
             onBack = { viewModel.setPlayerExpanded(false) },
             onTogglePlayPause = { viewModel.playbackController.togglePlayPause() },
             onPause = { viewModel.playbackController.pause() },
@@ -957,7 +995,21 @@ private fun ExpandedPlayerOverlayHost(
                 viewModel.playTrack(selectedVideo, videoLibrary.ifEmpty { listOf(selectedVideo) })
             },
             onToggleFullScreen = { viewModel.setFullScreenVideo(!isFullScreenVideo) },
-            onEnterPipMode = onEnterPipMode
+            onEnterPipMode = onEnterPipMode,
+            onDownloadTrack = { video ->
+                viewModel.setPlayerExpanded(false)
+                viewModel.openDownloadSheet(if (video.uriString.startsWith("http")) video.uriString else "")
+            },
+            onShareTrack = viewModel::shareTrack,
+            onAudioMode = { video ->
+                viewModel.setPlayerExpanded(false)
+                viewModel.openAudioExtractor(Uri.parse(video.uriString), video.title)
+            },
+            onEditInFilmCraft = { video ->
+                viewModel.setPlayerExpanded(false)
+                viewModel.openCraftStudio(CraftStudioTool.FILM_CAP_CRAFT, Uri.parse(video.uriString))
+            },
+            onDeleteTrack = viewModel::deleteTrack
         )
     } else {
         val appUiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -1043,8 +1095,8 @@ private fun OneCraftFloatingPillNavBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .widthIn(max = 420.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .widthIn(max = 468.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
             .oneCraftGlassSurface(
                 shape = CircleShape,
                 elevated = true,
@@ -1054,8 +1106,8 @@ private fun OneCraftFloatingPillNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OneCraftTab.entries.forEach { tab ->

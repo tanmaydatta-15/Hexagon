@@ -2,12 +2,14 @@
  * OneCraft — Unified Offline-First Media & Creative Suite
  * Copyright (C) 2025-2026 Tanmay Datta
  * Audio Forge & Live-Waveform Voice Studio: real MediaRecorder live amplitude waveform recorder
- * (pause/resume) + visual dual-thumb Audio Clip / Ringtone Trimmer exporting Opus / FLAC / M4A / MP3.
+ * (60ms polling, pause/resume, auto-save to Music/OneCraft/ + Library registration)
+ * + visual dual-thumb Audio Clip / Ringtone Trimmer powered by bundled FFmpeg with Media3 fallback.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.studio
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
@@ -16,6 +18,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -71,28 +74,44 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.ReturnCode
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import com.tanmaydatta.onecraft.converter.FfmpegKitEngine
 import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
+import kotlin.coroutines.resume
 
-private enum class VoiceExportFormat(val label: String, val ext: String, val mime: String, val ffmpegArgs: String) {
-    OPUS("Opus", "opus", "audio/ogg", "-c:a libopus -b:a 128k"),
-    FLAC("FLAC", "flac", "audio/flac", "-c:a flac"),
-    M4A("M4A (AAC)", "m4a", "audio/mp4", "-c:a aac -b:a 192k"),
-    MP3("MP3", "mp3", "audio/mpeg", "-c:a libmp3lame -b:a 256k")
+private enum class VoiceExportFormat(
+    val label: String,
+    val ext: String,
+    val mime: String,
+    val ffmpegCodecArgs: List<String>
+) {
+    OPUS("Opus", "opus", "audio/ogg", listOf("-c:a", "libopus", "-b:a", "128k")),
+    FLAC("FLAC", "flac", "audio/flac", listOf("-c:a", "flac")),
+    M4A("M4A (AAC)", "m4a", "audio/mp4", listOf("-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart")),
+    MP3("MP3", "mp3", "audio/mpeg", listOf("-c:a", "libmp3lame", "-b:a", "256k"))
 }
 
 @Composable
 fun VoiceForgeScreen(
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onAudioExported: ((title: String, artist: String, uri: Uri, mimeType: String, sizeBytes: Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -140,11 +159,13 @@ fun VoiceForgeScreen(
                     }
                     val dur = runCatching {
                         val mmr = MediaMetadataRetriever()
-                        mmr.setDataSource(tmp.absolutePath)
-                        val ms = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 15_000L
-                        mmr.release()
-                        ms.coerceAtLeast(1_000L)
-                    }.getOrDefault(15_000L)
+                        try {
+                            mmr.setDataSource(tmp.absolutePath)
+                            mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 15_000L
+                        } finally {
+                            runCatching { mmr.release() }
+                        }
+                    }.getOrDefault(15_000L).coerceAtLeast(1_000L)
                     tmp to dur
                 }.getOrNull()
             }
@@ -158,10 +179,11 @@ fun VoiceForgeScreen(
         }
     }
 
+    // Smooth 60ms MediaRecorder amplitude polling
     LaunchedEffect(isRecording, isPaused) {
         while (isRecording && !isPaused) {
-            delay(80L)
-            elapsedMs += 80L
+            delay(60L)
+            elapsedMs += 60L
             val amp = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
             val norm = (amp / 22_000f).coerceIn(0.08f, 1f)
             waveformBars.add(norm)
@@ -286,7 +308,9 @@ fun VoiceForgeScreen(
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB80F24)),
                                         shape = CircleShape,
-                                        modifier = Modifier.weight(1f).testTag("voice_record_btn")
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("voice_record_btn")
                                     ) {
                                         Icon(Icons.Rounded.Mic, contentDescription = null)
                                         Spacer(Modifier.width(6.dp))
@@ -318,13 +342,36 @@ fun VoiceForgeScreen(
                                             recorder = null
                                             isRecording = false
                                             isPaused = false
+                                            val capturedDuration = elapsedMs.coerceAtLeast(1_000L)
                                             recordedFile?.let { f ->
                                                 trimSourceFile = f
-                                                trimSourceLabel = "Voice Recording (${elapsedMs / 1000}s)"
-                                                trimDurationMs = elapsedMs.coerceAtLeast(1_000L)
+                                                trimSourceLabel = "Voice Recording (${capturedDuration / 1000}s)"
+                                                trimDurationMs = capturedDuration
                                                 trimStartMs = 0L
-                                                trimEndMs = trimDurationMs
-                                                onShowMessage("Recording ready in Trimmer below")
+                                                trimEndMs = capturedDuration
+                                                scope.launch {
+                                                    val title = "OneCraft_Voice_${System.currentTimeMillis()}"
+                                                    val saved = withContext(Dispatchers.IO) {
+                                                        OneCraftStorageExporter.saveFileToMusic(
+                                                            context = context,
+                                                            sourceFile = f,
+                                                            displayName = "$title.m4a",
+                                                            mimeType = "audio/mp4"
+                                                        )
+                                                    }
+                                                    saved.onSuccess { uri ->
+                                                        onAudioExported?.invoke(
+                                                            title,
+                                                            "Voice Studio • M4A",
+                                                            uri,
+                                                            "audio/mp4",
+                                                            f.length()
+                                                        )
+                                                        onShowMessage("Saved to Music/OneCraft/ & added to Library")
+                                                    }.onFailure {
+                                                        onShowMessage("Recording loaded in Trimmer below")
+                                                    }
+                                                }
                                             }
                                         },
                                         shape = CircleShape,
@@ -332,7 +379,7 @@ fun VoiceForgeScreen(
                                     ) {
                                         Icon(Icons.Rounded.Stop, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Stop & Load")
+                                        Text("Stop & Save")
                                     }
                                 }
                             }
@@ -404,31 +451,60 @@ fun VoiceForgeScreen(
                                     scope.launch {
                                         val res = withContext(Dispatchers.IO) {
                                             runCatching {
-                                                val outTmp = File(context.cacheDir, "onecraft_trim_${System.currentTimeMillis()}.${exportFormat.ext}")
-                                                val startSec = "%.3f".format(trimStartMs / 1000.0)
-                                                val durSec = "%.3f".format((trimEndMs - trimStartMs).coerceAtLeast(500L) / 1000.0)
-                                                val cmd = "-y -ss $startSec -t $durSec -i \"${src.absolutePath}\" ${exportFormat.ffmpegArgs} \"${outTmp.absolutePath}\""
-                                                val session = FFmpegKit.execute(cmd)
-                                                if (!ReturnCode.isSuccess(session.returnCode) || !outTmp.exists()) {
-                                                    error("FFmpeg trim failed")
+                                                var finalFormat = exportFormat
+                                                var outTmp = File(context.cacheDir, "onecraft_trim_${System.currentTimeMillis()}.${finalFormat.ext}")
+                                                val clipDurationMs = (trimEndMs - trimStartMs).coerceAtLeast(500L)
+                                                FfmpegKitEngine.attachContext(context)
+                                                val startSec = String.format(Locale.US, "%.3f", trimStartMs / 1000.0)
+                                                val durSec = String.format(Locale.US, "%.3f", clipDurationMs / 1000.0)
+                                                val args = buildList {
+                                                    add("-y")
+                                                    add("-ss"); add(startSec)
+                                                    add("-t"); add(durSec)
+                                                    add("-i"); add(src.absolutePath)
+                                                    addAll(finalFormat.ffmpegCodecArgs)
+                                                    add(outTmp.absolutePath)
                                                 }
+                                                val ffmpegRes = FfmpegKitEngine.executeRawArgs(
+                                                    taskId = "trim_${System.currentTimeMillis()}",
+                                                    args = args,
+                                                    outputFile = outTmp,
+                                                    expectedDurationMs = clipDurationMs
+                                                )
+                                                if (ffmpegRes.isFailure) {
+                                                    // Hardware Media3 Transformer M4A fallback if native FFmpeg binary isn't available
+                                                    runCatching { outTmp.delete() }
+                                                    finalFormat = VoiceExportFormat.M4A
+                                                    outTmp = File(context.cacheDir, "onecraft_trim_${System.currentTimeMillis()}.m4a")
+                                                    trimAudioWithMedia3Fallback(context, src, outTmp, trimStartMs, trimEndMs)
+                                                }
+                                                val title = "OneCraft_Clip_${System.currentTimeMillis()}"
+                                                val sizeBytes = outTmp.length()
                                                 val saved = OneCraftStorageExporter.saveFileToMusic(
                                                     context,
                                                     outTmp,
-                                                    "OneCraft_Clip_${System.currentTimeMillis()}.${exportFormat.ext}",
-                                                    exportFormat.mime
+                                                    "$title.${finalFormat.ext}",
+                                                    finalFormat.mime
                                                 ).getOrThrow()
                                                 outTmp.delete()
-                                                saved
+                                                Triple(saved, title to finalFormat, sizeBytes)
                                             }
                                         }
                                         isExporting = false
-                                        onShowMessage(if (res.isSuccess) "Saved ${exportFormat.label} clip to Music/OneCraft/" else "Trim failed: ${res.exceptionOrNull()?.message}")
+                                        res.onSuccess { (uri, meta, sizeBytes) ->
+                                            val (title, fmt) = meta
+                                            onAudioExported?.invoke(title, "Audio Forge • ${fmt.label}", uri, fmt.mime, sizeBytes)
+                                            onShowMessage("Saved ${fmt.label} clip to Music/OneCraft/ & Library")
+                                        }.onFailure { err ->
+                                            onShowMessage("Trim failed: ${err.message}")
+                                        }
                                     }
                                 },
                                 enabled = trimSourceFile != null && !isExporting,
                                 shape = CircleShape,
-                                modifier = Modifier.fillMaxWidth().height(50.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
                             ) {
                                 Icon(Icons.Rounded.ContentCut, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
@@ -439,5 +515,41 @@ fun VoiceForgeScreen(
                 }
             }
         }
+    }
+}
+
+@OptIn(UnstableApi::class)
+private suspend fun trimAudioWithMedia3Fallback(
+    context: Context,
+    srcFile: File,
+    outFile: File,
+    startMs: Long,
+    endMs: Long
+) = withContext(Dispatchers.Main) {
+    val item = MediaItem.Builder()
+        .setUri(Uri.fromFile(srcFile))
+        .setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(startMs)
+                .setEndPositionMs(endMs)
+                .build()
+        )
+        .build()
+    val edited = EditedMediaItem.Builder(item).setRemoveVideo(true).build()
+    suspendCancellableCoroutine<Unit> { cont ->
+        val transformer = Transformer.Builder(context)
+            .setAudioMimeType(MimeTypes.AUDIO_AAC)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    if (cont.isActive) cont.resume(Unit)
+                }
+
+                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                    if (cont.isActive) cont.cancel(exportException)
+                }
+            })
+            .build()
+        transformer.start(edited, outFile.absolutePath)
+        cont.invokeOnCancellation { transformer.cancel() }
     }
 }

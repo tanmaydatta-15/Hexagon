@@ -1,8 +1,9 @@
 /*
  * OneCraft — Unified Offline-First Media & Creative Suite
  * Copyright (C) 2025-2026 Tanmay Datta
- * GridCraft Spreadsheet & Data Grid supporting CSV / XLSX import, Rust/Kotlin formula evaluation
- * (=SUM, =AVERAGE, =MIN, =MAX, =COUNT, =IF), column sort, cell search, and quick chart previews.
+ * GridCraft Spreadsheet & Data Grid supporting CSV / TSV / XLSX import,
+ * full formula evaluation (=SUM, =AVERAGE/=AVG, =MIN, =MAX, =COUNT, =IF, arithmetic),
+ * automatic numeric column detection, Bar / Line / Pie charts, and SAF CSV export.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.studio
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,7 +41,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -63,19 +67,267 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
+import androidx.compose.ui.unit.sp
 import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.zip.ZipInputStream
+
+enum class GridChartType(val label: String) {
+    BAR("Bar"),
+    LINE("Line"),
+    PIE("Pie")
+}
+
+private val ChartPalette = listOf(
+    Color(0xFF30D158),
+    Color(0xFF0A84FF),
+    Color(0xFFFF9F0A),
+    Color(0xFFFF453A),
+    Color(0xFFBF5AF2),
+    Color(0xFF64D2FF),
+    Color(0xFFFFD60A)
+)
+
+/**
+ * Pure Kotlin spreadsheet formula evaluator & automatic numeric column detector
+ * (unit-tested directly without Android framework dependencies).
+ */
+object GridCraftEngine {
+
+    fun colLabel(index: Int): String {
+        var c = index + 1
+        val sb = StringBuilder()
+        while (c > 0) {
+            val rem = (c - 1) % 26
+            sb.append(('A'.code + rem).toChar())
+            c = (c - 1) / 26
+        }
+        return sb.reverse().toString()
+    }
+
+    fun colIndex(label: String): Int {
+        var result = 0
+        for (ch in label.uppercase(Locale.US)) {
+            if (ch in 'A'..'Z') {
+                result = result * 26 + (ch - 'A' + 1)
+            }
+        }
+        return (result - 1).coerceAtLeast(0)
+    }
+
+    fun buildNumericMap(rows: List<List<String>>): Map<String, Double> {
+        val map = linkedMapOf<String, Double>()
+        rows.forEachIndexed { rIdx, row ->
+            row.forEachIndexed { cIdx, raw ->
+                val trimmed = raw.trim()
+                if (!trimmed.startsWith("=")) {
+                    trimmed.toDoubleOrNull()?.let { num ->
+                        map["${colLabel(cIdx)}${rIdx + 1}"] = num
+                    }
+                }
+            }
+        }
+        // Two passes resolve dependent formulas (e.g. =IF(B5>50,1,0) referencing =SUM(B2:B4))
+        repeat(2) {
+            rows.forEachIndexed { rIdx, row ->
+                row.forEachIndexed { cIdx, raw ->
+                    val trimmed = raw.trim()
+                    if (trimmed.startsWith("=")) {
+                        evaluateFormula(trimmed, map)?.let { v ->
+                            map["${colLabel(cIdx)}${rIdx + 1}"] = v
+                        }
+                    }
+                }
+            }
+        }
+        return map
+    }
+
+    fun evaluateFormula(raw: String, cellMap: Map<String, Double>): Double? {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("=")) return trimmed.toDoubleOrNull()
+        val expr = trimmed.removePrefix("=").trim()
+        if (expr.isBlank()) return null
+
+        val upper = expr.uppercase(Locale.US)
+        val fnMatch = Regex("""^([A-Z]+)\((.*)\)$""").matchEntire(upper)
+        if (fnMatch != null) {
+            val fnName = fnMatch.groupValues[1]
+            val inner = fnMatch.groupValues[2].trim()
+            return when (fnName) {
+                "SUM" -> resolveNumericArgs(inner, cellMap).sum()
+                "AVERAGE", "AVG" -> {
+                    val vals = resolveNumericArgs(inner, cellMap)
+                    if (vals.isEmpty()) 0.0 else vals.average()
+                }
+                "MIN" -> resolveNumericArgs(inner, cellMap).minOrNull() ?: 0.0
+                "MAX" -> resolveNumericArgs(inner, cellMap).maxOrNull() ?: 0.0
+                "COUNT" -> resolveNumericArgs(inner, cellMap).size.toDouble()
+                "IF" -> evaluateIf(inner, cellMap)
+                else -> evaluateArithmetic(upper, cellMap)
+            }
+        }
+        return evaluateArithmetic(upper, cellMap)
+    }
+
+    /**
+     * Automatically scans evaluated cell values across all columns (skipping the header row)
+     * and returns every column index containing at least one valid numeric value.
+     */
+    fun detectNumericColumns(rows: List<List<String>>, numericMap: Map<String, Double>): List<Int> {
+        if (rows.isEmpty()) return emptyList()
+        val maxCols = rows.maxOfOrNull { it.size } ?: 0
+        val startRow = if (rows.size > 1) 1 else 0
+        val numericCols = mutableListOf<Int>()
+        for (c in 0 until maxCols) {
+            var count = 0
+            for (r in startRow until rows.size) {
+                val raw = rows[r].getOrNull(c)?.trim().orEmpty()
+                val key = "${colLabel(c)}${r + 1}"
+                val value = numericMap[key] ?: raw.toDoubleOrNull()
+                if (value != null) count++
+            }
+            if (count > 0) numericCols += c
+        }
+        return numericCols
+    }
+
+    fun formatValue(raw: String, numericMap: Map<String, Double>): String {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("=")) return raw
+        val evaluated = evaluateFormula(trimmed, numericMap)
+        return if (evaluated != null) {
+            if (evaluated == evaluated.toLong().toDouble()) evaluated.toLong().toString()
+            else String.format(Locale.US, "%.2f", evaluated)
+        } else {
+            "#ERR"
+        }
+    }
+
+    private fun resolveNumericArgs(argsRaw: String, cellMap: Map<String, Double>): List<Double> {
+        val out = mutableListOf<Double>()
+        argsRaw.split(',').forEach { part ->
+            val token = part.trim()
+            if (token.contains(':')) {
+                val bounds = token.split(':')
+                if (bounds.size == 2) {
+                    out += expandRange(bounds[0].trim(), bounds[1].trim(), cellMap)
+                }
+            } else {
+                evaluateArithmetic(token, cellMap)?.let { out += it }
+            }
+        }
+        return out
+    }
+
+    private fun expandRange(startRef: String, endRef: String, cellMap: Map<String, Double>): List<Double> {
+        val refRegex = Regex("""^([A-Z]+)(\d+)$""")
+        val m1 = refRegex.matchEntire(startRef) ?: return emptyList()
+        val m2 = refRegex.matchEntire(endRef) ?: return emptyList()
+        val c1 = colIndex(m1.groupValues[1])
+        val r1 = m1.groupValues[2].toIntOrNull() ?: return emptyList()
+        val c2 = colIndex(m2.groupValues[1])
+        val r2 = m2.groupValues[2].toIntOrNull() ?: return emptyList()
+        val out = mutableListOf<Double>()
+        for (r in minOf(r1, r2)..maxOf(r1, r2)) {
+            for (c in minOf(c1, c2)..maxOf(c1, c2)) {
+                cellMap["${colLabel(c)}$r"]?.let { out += it }
+            }
+        }
+        return out
+    }
+
+    private fun evaluateIf(inner: String, cellMap: Map<String, Double>): Double? {
+        val parts = inner.split(',').map { it.trim() }
+        if (parts.size < 3) return null
+        val cond = parts[0]
+        val ops = listOf(">=", "<=", "!=", "=", ">", "<")
+        val op = ops.firstOrNull { cond.contains(it) } ?: return null
+        val leftStr = cond.substringBefore(op).trim()
+        val rightStr = cond.substringAfter(op).trim()
+        val left = evaluateArithmetic(leftStr, cellMap) ?: return null
+        val right = evaluateArithmetic(rightStr, cellMap) ?: return null
+        val passed = when (op) {
+            ">=" -> left >= right
+            "<=" -> left <= right
+            "!=" -> left != right
+            "=" -> left == right
+            ">" -> left > right
+            "<" -> left < right
+            else -> false
+        }
+        return evaluateArithmetic(if (passed) parts[1] else parts[2], cellMap)
+    }
+
+    private fun evaluateArithmetic(exprRaw: String, cellMap: Map<String, Double>): Double? {
+        val replaced = Regex("""[A-Z]+\d+""").replace(exprRaw.trim()) { match ->
+            (cellMap[match.value] ?: 0.0).toString()
+        }.replace(" ", "")
+        if (replaced.isBlank()) return null
+        return runCatching {
+            val parser = object {
+                var pos = 0
+
+                fun parseExpr(): Double {
+                    var v = parseTerm()
+                    while (pos < replaced.length && (replaced[pos] == '+' || replaced[pos] == '-')) {
+                        val op = replaced[pos++]
+                        val rhs = parseTerm()
+                        v = if (op == '+') v + rhs else v - rhs
+                    }
+                    return v
+                }
+
+                fun parseTerm(): Double {
+                    var v = parseFactor()
+                    while (pos < replaced.length && (replaced[pos] == '*' || replaced[pos] == '/')) {
+                        val op = replaced[pos++]
+                        val rhs = parseFactor()
+                        v = if (op == '*') v * rhs else if (rhs != 0.0) v / rhs else 0.0
+                    }
+                    return v
+                }
+
+                fun parseFactor(): Double {
+                    if (pos < replaced.length && replaced[pos] == '-') {
+                        pos++
+                        return -parseFactor()
+                    }
+                    if (pos < replaced.length && replaced[pos] == '+') {
+                        pos++
+                        return parseFactor()
+                    }
+                    if (pos < replaced.length && replaced[pos] == '(') {
+                        pos++
+                        val v = parseExpr()
+                        if (pos < replaced.length && replaced[pos] == ')') pos++
+                        return v
+                    }
+                    val start = pos
+                    while (pos < replaced.length && (replaced[pos].isDigit() || replaced[pos] == '.')) {
+                        pos++
+                    }
+                    return replaced.substring(start, pos).toDouble()
+                }
+            }
+            val result = parser.parseExpr()
+            if (parser.pos != replaced.length) null else result
+        }.getOrNull()
+    }
+}
 
 @Composable
 fun GridCraftScreen(
@@ -93,7 +345,7 @@ fun GridCraftScreen(
             mutableListOf("Track / Asset", "Size MB", "Bitrate", "Status"),
             mutableListOf("Master Mix", "42.5", "1411", "FLAC"),
             mutableListOf("AV1 Clip", "18.2", "3200", "AV1"),
-            mutableListOf("Photo Batch", "6.8", "85", "AVIF"),
+            mutableListOf("Photo Batch", "6.8", "85", "WebP"),
             mutableListOf("Total", "=SUM(B2:B4)", "=AVERAGE(C2:C4)", "=IF(B5>50,1,0)")
         )
     }
@@ -103,19 +355,23 @@ fun GridCraftScreen(
     var formulaText by remember { mutableStateOf(rows[4][1]) }
     var searchQuery by remember { mutableStateOf("") }
     var showChart by remember { mutableStateOf(false) }
+    var chartType by remember { mutableStateOf(GridChartType.BAR) }
+    var chartColOverride by remember { mutableStateOf<Int?>(null) }
+    var pendingCsvBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     fun loadUri(uri: Uri) {
         scope.launch {
             val parsed = withContext(Dispatchers.IO) {
                 runCatching {
                     val mime = context.contentResolver.getType(uri).orEmpty()
-                    val name = uri.lastPathSegment.orEmpty().lowercase()
+                    val name = uri.lastPathSegment.orEmpty().lowercase(Locale.US)
                     if (name.endsWith(".xlsx") || mime.contains("spreadsheetml")) {
                         parseSimpleXlsx(context, uri)
                     } else {
+                        val delimiter = if (name.endsWith(".tsv") || mime.contains("tab-separated")) '\t' else ','
                         context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { br ->
                             br.readLines().filter { it.isNotBlank() }.map { line ->
-                                line.split(',').map { it.trim().trim('"') }.toMutableList()
+                                line.split(delimiter).map { it.trim().trim('"') }.toMutableList()
                             }
                         } ?: emptyList()
                     }
@@ -130,6 +386,7 @@ fun GridCraftScreen(
                 }
                 selectedRow = 0
                 selectedCol = 0
+                chartColOverride = null
                 formulaText = rows.firstOrNull()?.firstOrNull().orEmpty()
                 onShowMessage("Loaded ${rows.size} rows into GridCraft")
             }
@@ -146,40 +403,34 @@ fun GridCraftScreen(
         uri?.let { loadUri(it) }
     }
 
-    // Build numeric cell map for formula evaluation
-    val numericMap = remember(rows.toList().map { it.toList() }) {
-        val map = linkedMapOf<String, Double>()
-        rows.forEachIndexed { rIdx, row ->
-            row.forEachIndexed { cIdx, raw ->
-                if (!raw.trim().startsWith("=")) {
-                    raw.trim().toDoubleOrNull()?.let { num ->
-                        map["${colLabel(cIdx)}${rIdx + 1}"] = num
-                    }
+    val saveCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val bytes = pendingCsvBytes
+        pendingCsvBytes = null
+        if (uri != null && bytes != null) {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } }
                 }
+                onShowMessage(if (res.isSuccess) "Exported CSV spreadsheet" else "CSV export failed")
             }
         }
-        // Second pass for simple dependent formulas
-        rows.forEachIndexed { rIdx, row ->
-            row.forEachIndexed { cIdx, raw ->
-                if (raw.trim().startsWith("=")) {
-                    OneCraftCoreBridge.evaluateSpreadsheetFormula(raw, map)?.let { v ->
-                        map["${colLabel(cIdx)}${rIdx + 1}"] = v
-                    }
-                }
-            }
-        }
-        map
     }
 
-    fun displayValue(raw: String): String {
-        val trimmed = raw.trim()
-        if (!trimmed.startsWith("=")) return raw
-        val evaluated = OneCraftCoreBridge.evaluateSpreadsheetFormula(trimmed, numericMap)
-        return if (evaluated != null) {
-            if (evaluated == evaluated.toLong().toDouble()) evaluated.toLong().toString()
-            else "%.2f".format(evaluated)
-        } else {
-            "#ERR"
+    val snapshotRows = rows.map { it.toList() }
+    val numericMap = remember(snapshotRows) { GridCraftEngine.buildNumericMap(snapshotRows) }
+    val numericCols = remember(snapshotRows, numericMap) {
+        GridCraftEngine.detectNumericColumns(snapshotRows, numericMap)
+    }
+
+    // Auto-select a numeric column for chart rendering whenever Chart is opened
+    val activeChartCol = remember(selectedCol, chartColOverride, numericCols) {
+        when {
+            chartColOverride != null && chartColOverride in numericCols -> chartColOverride!!
+            selectedCol in numericCols -> selectedCol
+            numericCols.isNotEmpty() -> numericCols.first()
+            else -> selectedCol
         }
     }
 
@@ -200,54 +451,89 @@ fun GridCraftScreen(
         ) {
             OneCraftSubScreenHeader(
                 title = "GridCraft Sheet",
-                subtitle = "CSV / XLSX Grid • Rust/Kotlin Formula Evaluator",
+                subtitle = "CSV / TSV / XLSX • Formulas (=SUM/AVG/IF) • Bar, Line & Pie Charts",
                 onBack = onBack,
                 backTestTag = "grid_craft_back_btn"
             )
 
             // Action Controls
-            Row(
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = { openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "*/*")) },
-                    shape = CircleShape
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Open")
+                item {
+                    OutlinedButton(
+                        onClick = {
+                            openCsvLauncher.launch(
+                                arrayOf(
+                                    "text/csv",
+                                    "text/tab-separated-values",
+                                    "text/comma-separated-values",
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "*/*"
+                                )
+                            )
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.testTag("gridcraft_open_btn")
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Open")
+                    }
                 }
-                FilterChip(
-                    selected = showChart,
-                    onClick = { showChart = !showChart },
-                    label = { Text("Chart") },
-                    leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                )
-                OutlinedButton(
-                    onClick = {
-                        if (rows.size > 2) {
-                            val header = rows.first()
-                            val sortedBody = rows.drop(1).sortedBy { it.getOrNull(selectedCol).orEmpty().lowercase() }
-                            rows.clear()
-                            rows.add(header)
-                            rows.addAll(sortedBody)
-                            onShowMessage("Sorted by column ${colLabel(selectedCol)}")
-                        }
-                    },
-                    shape = CircleShape
-                ) {
-                    Icon(Icons.Rounded.SortByAlpha, contentDescription = null, modifier = Modifier.size(16.dp))
+                item {
+                    FilterChip(
+                        selected = showChart,
+                        onClick = { showChart = !showChart },
+                        label = { Text("Chart") },
+                        leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("gridcraft_chart_toggle")
+                    )
                 }
-                OutlinedButton(
-                    onClick = { rows.add(MutableList(colCount) { "" }) },
-                    shape = CircleShape
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text("Row")
+                item {
+                    OutlinedButton(
+                        onClick = {
+                            if (rows.size > 2) {
+                                val header = rows.first()
+                                val sortedBody = rows.drop(1).sortedBy { it.getOrNull(selectedCol).orEmpty().lowercase(Locale.US) }
+                                rows.clear()
+                                rows.add(header)
+                                rows.addAll(sortedBody)
+                                onShowMessage("Sorted by column ${GridCraftEngine.colLabel(selectedCol)}")
+                            }
+                        },
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Rounded.SortByAlpha, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                }
+                item {
+                    OutlinedButton(
+                        onClick = { rows.add(MutableList(colCount) { "" }) },
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text("Row")
+                    }
+                }
+                item {
+                    OutlinedButton(
+                        onClick = {
+                            rows.indices.forEach { idx ->
+                                val copy = rows[idx].toMutableList()
+                                copy.add(if (idx == 0) "Col ${GridCraftEngine.colLabel(copy.size)}" else "")
+                                rows[idx] = copy
+                            }
+                        },
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text("Col")
+                    }
                 }
             }
 
@@ -269,9 +555,9 @@ fun GridCraftScreen(
                             rows[selectedRow] = copy
                         }
                     },
-                    label = { Text("Cell ${colLabel(selectedCol)}${selectedRow + 1} (fx)") },
+                    label = { Text("Cell ${GridCraftEngine.colLabel(selectedCol)}${selectedRow + 1} (fx)") },
                     singleLine = true,
-                    modifier = Modifier.weight(1.4f)
+                    modifier = Modifier.weight(1.4f).testTag("gridcraft_formula_input")
                 )
                 OutlinedTextField(
                     value = searchQuery,
@@ -282,12 +568,16 @@ fun GridCraftScreen(
                 )
             }
 
-            // Optional Quick Chart Preview of Active Numeric Column
+            // Live Chart Panel (Bar, Line, Pie) with automatic numeric column detection
             if (showChart) {
-                val values = rows.drop(1).mapNotNull { r ->
-                    val v = displayValue(r.getOrNull(selectedCol).orEmpty()).toDoubleOrNull()
-                    val label = r.firstOrNull().orEmpty()
-                    if (v != null) label to v.toFloat() else null
+                val chartEntries = remember(snapshotRows, numericMap, activeChartCol) {
+                    snapshotRows.drop(1).mapIndexedNotNull { idx, r ->
+                        val cellKey = "${GridCraftEngine.colLabel(activeChartCol)}${idx + 2}"
+                        val raw = r.getOrNull(activeChartCol).orEmpty()
+                        val v = numericMap[cellKey] ?: raw.trim().toDoubleOrNull()
+                        val label = r.firstOrNull()?.ifBlank { "Row ${idx + 2}" } ?: "Row ${idx + 2}"
+                        if (v != null && !label.equals("Total", ignoreCase = true)) label to v.toFloat() else null
+                    }
                 }
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -295,27 +585,87 @@ fun GridCraftScreen(
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(130.dp)
                         .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .testTag("gridcraft_chart_card")
                 ) {
-                    if (values.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Select a numeric column to preview chart", style = MaterialTheme.typography.bodySmall)
-                        }
-                    } else {
-                        val maxV = (values.maxOfOrNull { it.second } ?: 1f).coerceAtLeast(1f)
-                        val barColor = MaterialTheme.colorScheme.primary
-                        Canvas(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-                            val barW = (size.width / (values.size * 1.6f)).coerceAtMost(48f)
-                            val gap = (size.width - barW * values.size) / (values.size + 1)
-                            values.forEachIndexed { idx, (_, v) ->
-                                val bh = ((v / maxV).coerceIn(0.05f, 1f)) * size.height
-                                val left = gap + idx * (barW + gap)
-                                drawRect(
-                                    color = barColor,
-                                    topLeft = Offset(left, size.height - bh),
-                                    size = Size(barW, bh)
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GridChartType.entries.forEach { ct ->
+                                FilterChip(
+                                    selected = chartType == ct,
+                                    onClick = { chartType = ct },
+                                    label = { Text(ct.label) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = when (ct) {
+                                                GridChartType.BAR -> Icons.Rounded.BarChart
+                                                GridChartType.LINE -> Icons.Rounded.ShowChart
+                                                GridChartType.PIE -> Icons.Rounded.PieChart
+                                            },
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
                                 )
+                            }
+                        }
+                        if (numericCols.size > 1) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                numericCols.forEach { colIdx ->
+                                    val header = rows.firstOrNull()?.getOrNull(colIdx)?.ifBlank { GridCraftEngine.colLabel(colIdx) }
+                                        ?: GridCraftEngine.colLabel(colIdx)
+                                    item {
+                                        FilterChip(
+                                            selected = activeChartCol == colIdx,
+                                            onClick = { chartColOverride = colIdx },
+                                            label = { Text(header, fontSize = 11.sp) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (chartEntries.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(100.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Add numeric data to any column to render chart", style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else {
+                            GridCraftChartCanvas(
+                                entries = chartEntries,
+                                chartType = chartType,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(145.dp)
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                itemsIndexed(chartEntries) { idx, (label, v) ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .background(ChartPalette[idx % ChartPalette.size], CircleShape)
+                                        )
+                                        Text(
+                                            text = "$label: ${if (v == v.toInt().toFloat()) v.toInt() else String.format(Locale.US, "%.1f", v)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -330,7 +680,6 @@ fun GridCraftScreen(
                     .padding(horizontal = 14.dp, vertical = 6.dp)
                     .horizontalScroll(hScroll)
             ) {
-                // Column Headers (A, B, C, D...)
                 item {
                     Row {
                         Box(
@@ -347,10 +696,14 @@ fun GridCraftScreen(
                                     .width(108.dp)
                                     .height(34.dp)
                                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    .clickable {
+                                        selectedCol = c
+                                        if (c in numericCols) chartColOverride = c
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(colLabel(c), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text(GridCraftEngine.colLabel(c), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -369,7 +722,7 @@ fun GridCraftScreen(
 
                         for (cIdx in 0 until colCount) {
                             val rawVal = row.getOrElse(cIdx) { "" }
-                            val shown = displayValue(rawVal)
+                            val shown = GridCraftEngine.formatValue(rawVal, numericMap)
                             val isSelected = rIdx == selectedRow && cIdx == selectedCol
                             val isMatch = searchQuery.isNotBlank() && shown.contains(searchQuery, ignoreCase = true)
                             Box(
@@ -392,6 +745,7 @@ fun GridCraftScreen(
                                         selectedRow = rIdx
                                         selectedCol = cIdx
                                         formulaText = rawVal
+                                        if (cIdx in numericCols) chartColOverride = cIdx
                                     }
                                     .padding(horizontal = 8.dp),
                                 contentAlignment = Alignment.CenterStart
@@ -411,41 +765,86 @@ fun GridCraftScreen(
 
             Button(
                 onClick = {
-                    scope.launch {
-                        val csv = rows.joinToString("\n") { r -> r.joinToString(",") { cell -> "\"${displayValue(cell).replace("\"", "\"\"")}\"" } }
-                        val res = withContext(Dispatchers.IO) {
-                            OneCraftStorageExporter.saveBytesToDocuments(
-                                context,
-                                "GridCraft_${System.currentTimeMillis()}.csv",
-                                "text/csv",
-                                csv.toByteArray(Charsets.UTF_8)
-                            )
+                    val csv = rows.joinToString("\n") { r ->
+                        r.joinToString(",") { cell ->
+                            "\"${GridCraftEngine.formatValue(cell, numericMap).replace("\"", "\"\"")}\""
                         }
-                        onShowMessage(if (res.isSuccess) "Exported CSV to Documents/OneCraft/" else "CSV export failed")
                     }
+                    pendingCsvBytes = csv.toByteArray(Charsets.UTF_8)
+                    saveCsvLauncher.launch("GridCraft_${System.currentTimeMillis() % 10000}.csv")
                 },
                 shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag("gridcraft_export_csv_btn")
             ) {
                 Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Export Spreadsheet (.csv) to Documents/OneCraft/")
+                Text("Export Spreadsheet (.csv)")
             }
         }
     }
 }
 
-private fun colLabel(index: Int): String {
-    var c = index + 1
-    val sb = StringBuilder()
-    while (c > 0) {
-        val rem = (c - 1) % 26
-        sb.append(('A'.code + rem).toChar())
-        c = (c - 1) / 26
+@Composable
+private fun GridCraftChartCanvas(
+    entries: List<Pair<String, Float>>,
+    chartType: GridChartType,
+    modifier: Modifier = Modifier
+) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    Canvas(modifier = modifier.padding(10.dp)) {
+        val maxV = (entries.maxOfOrNull { it.second } ?: 1f).coerceAtLeast(1f)
+        when (chartType) {
+            GridChartType.BAR -> {
+                val barW = (size.width / (entries.size * 1.6f)).coerceIn(14f, 52f)
+                val gap = (size.width - barW * entries.size) / (entries.size + 1)
+                entries.forEachIndexed { idx, (_, v) ->
+                    val bh = ((v / maxV).coerceIn(0.06f, 1f)) * size.height
+                    val left = gap + idx * (barW + gap)
+                    drawRect(
+                        color = ChartPalette[idx % ChartPalette.size],
+                        topLeft = Offset(left, size.height - bh),
+                        size = Size(barW, bh)
+                    )
+                }
+            }
+            GridChartType.LINE -> {
+                val stepX = if (entries.size > 1) size.width / (entries.size - 1) else size.width / 2f
+                val path = Path()
+                entries.forEachIndexed { idx, (_, v) ->
+                    val x = idx * stepX
+                    val y = size.height - ((v / maxV).coerceIn(0.05f, 0.95f) * size.height)
+                    if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path, color = lineColor, style = Stroke(width = 6f, cap = StrokeCap.Round))
+                entries.forEachIndexed { idx, (_, v) ->
+                    val x = idx * stepX
+                    val y = size.height - ((v / maxV).coerceIn(0.05f, 0.95f) * size.height)
+                    drawCircle(color = ChartPalette[idx % ChartPalette.size], radius = 8f, center = Offset(x, y))
+                }
+            }
+            GridChartType.PIE -> {
+                val total = entries.sumOf { it.second.coerceAtLeast(0f).toDouble() }.toFloat().coerceAtLeast(1f)
+                val diameter = minOf(size.width, size.height) * 0.92f
+                val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+                var startAngle = -90f
+                entries.forEachIndexed { idx, (_, v) ->
+                    val sweep = (v.coerceAtLeast(0f) / total) * 360f
+                    drawArc(
+                        color = ChartPalette[idx % ChartPalette.size],
+                        startAngle = startAngle,
+                        sweepAngle = sweep,
+                        useCenter = true,
+                        topLeft = topLeft,
+                        size = Size(diameter, diameter)
+                    )
+                    startAngle += sweep
+                }
+            }
+        }
     }
-    return sb.reverse().toString()
 }
 
 private fun parseSimpleXlsx(context: android.content.Context, uri: Uri): List<MutableList<String>> {

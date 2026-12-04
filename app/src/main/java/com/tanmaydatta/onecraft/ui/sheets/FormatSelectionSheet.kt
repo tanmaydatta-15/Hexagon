@@ -132,13 +132,14 @@ fun FormatSelectionSheet(
     var clipStartText by remember(rawUrl) { mutableStateOf("00:00:00") }
     var clipEndText by remember(rawUrl) { mutableStateOf("00:00:30") }
 
+    var retryCounter by remember(rawUrl) { mutableStateOf(0) }
     var isPreviewPlaying by remember { mutableStateOf(false) }
     val previewPlayer = remember(context) { ExoPlayer.Builder(context).build() }
     DisposableEffect(previewPlayer) {
         onDispose { runCatching { previewPlayer.release() } }
     }
 
-    LaunchedEffect(rawUrl) {
+    LaunchedEffect(rawUrl, retryCounter) {
         isLoading = true
         errorMessage = null
         val trimmed = rawUrl.trim()
@@ -315,7 +316,7 @@ fun FormatSelectionSheet(
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = "Could not inspect streams",
@@ -326,6 +327,30 @@ fun FormatSelectionSheet(
                             text = errorMessage!!,
                             style = MaterialTheme.typography.bodySmall
                         )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { retryCounter++ },
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("format_sheet_retry_btn")
+                            ) {
+                                Text("Retry Inspection")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onStartCustomDownload(
+                                        listOf(rawUrl.trim()),
+                                        customTitle.takeIf { it.isNotBlank() },
+                                        DownloadFormatPreset.VIDEO_MP4_HIGH,
+                                        null
+                                    )
+                                    onDismiss()
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier.testTag("format_sheet_direct_download_btn")
+                            ) {
+                                Text("Direct Download")
+                            }
+                        }
                     }
                 }
             } else {
@@ -742,6 +767,24 @@ fun FormatSelectionSheet(
                             onToggle = { opt ->
                                 useSuggestedMerge = false
                                 selectedVideoId = if (selectedVideoId == opt.formatId) null else opt.formatId
+                            }
+                        )
+                    }
+
+                    if (fmt.combinedFormats.isNotEmpty()) {
+                        Text(
+                            text = "Video + Audio (Single Stream)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FormatGridTwoColumn(
+                            options = fmt.combinedFormats,
+                            isSelected = { !useSuggestedMerge && selectedVideoId == it.formatId && selectedAudioIds.isEmpty() },
+                            onToggle = { opt ->
+                                useSuggestedMerge = false
+                                selectedVideoId = opt.formatId
+                                selectedAudioIds = emptyList()
                             }
                         )
                     }

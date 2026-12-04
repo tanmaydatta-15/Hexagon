@@ -284,7 +284,7 @@ object UniversalLinkResolvers {
                 addOption("--dump-single-json")
                 addOption("--no-playlist")
                 addOption("--skip-download")
-                addOption("--socket-timeout", "14")
+                addOption("--socket-timeout", "15")
             }
             val response = YoutubeDL.getInstance().execute(request, "fmt_inspect_${System.currentTimeMillis()}")
             val rawOut = response.out.trim()

@@ -23,7 +23,8 @@ data class YtDlpOutput(
     val extension: String,
     val isVideo: Boolean,
     val audioFile: File? = null,
-    val subtitleFile: File? = null
+    val subtitleFile: File? = null,
+    val thumbnailFile: File? = null
 )
 
 data class YtDlpDirectStreams(
@@ -37,7 +38,8 @@ data class YtDlpDirectStreams(
     val audioUrl: String?,
     val audioExtension: String?,
     val audioHeaders: Map<String, String>,
-    val audioCodecBadge: String? = null
+    val audioCodecBadge: String? = null,
+    val thumbnailUrl: String? = null
 )
 
 data class TransferProgress(
@@ -50,6 +52,8 @@ class YtDlpEngine(private val context: Context) {
 
     companion object {
         private val SPEED_REGEX = Regex("""at\s+([0-9.]+[KMG]i?B/s)""", RegexOption.IGNORE_CASE)
+        private val PERCENT_REGEX = Regex("""(\d{1,3}(?:\.\d+)?)%""")
+        private val ETA_REGEX = Regex("""ETA\s+(\d{2}:\d{2}(?::\d{2})?)""", RegexOption.IGNORE_CASE)
 
         internal fun tokenizeCommandFlags(raw: String): List<String> {
             val tokens = mutableListOf<String>()
@@ -199,7 +203,7 @@ class YtDlpEngine(private val context: Context) {
     suspend fun getVersionLabel(): String = withContext(Dispatchers.IO) {
         ensureInitialized()
         val ytVer = runCatching { YoutubeDL.getInstance().version(appContext) }.getOrNull()
-        val ffLabel = "FFmpegKit full-gpl"
+        val ffLabel = "Media3 + FFmpeg"
         if (!ytVer.isNullOrBlank()) {
             "NewPipe + yt-dlp $ytVer • $ffLabel"
         } else {
@@ -403,7 +407,8 @@ class YtDlpEngine(private val context: Context) {
                 audioUrl = audioUrl ?: if (!preset.isVideo) videoUrl else null,
                 audioExtension = audioExt ?: if (!preset.isVideo) videoExt else null,
                 audioHeaders = audioHeaders,
-                audioCodecBadge = audioCodecBadge
+                audioCodecBadge = audioCodecBadge,
+                thumbnailUrl = info.thumbnail?.takeIf { it.isNotBlank() }
             )
         }
     }
@@ -569,6 +574,10 @@ class YtDlpEngine(private val context: Context) {
                     if (embedSubtitles) {
                         request.addOption("--write-subs")
                     }
+                    if (saveThumbnail) {
+                        request.addOption("--write-thumbnail")
+                        request.addOption("--convert-thumbnails", "jpg")
+                    }
                 }
 
                 if (!extraPlayerClients.isNullOrBlank()) {
@@ -578,14 +587,39 @@ class YtDlpEngine(private val context: Context) {
             }
 
             fun runYtDlp(req: YoutubeDLRequest, procId: String, progressOffset: Float = 0f, progressScale: Float = 0.85f) {
+                var lastEmittedFraction = (progressOffset + 0.04f).coerceIn(0.04f, 0.94f)
+                onProgress(
+                    TransferProgress(
+                        fraction = lastEmittedFraction,
+                        speedLabel = "Connecting",
+                        etaLabel = null
+                    )
+                )
                 YoutubeDL.getInstance().execute(req, procId) { progress, etaInSeconds, line ->
                     val speed = line?.let { SPEED_REGEX.find(it)?.groupValues?.getOrNull(1) }
+                    val parsedPct = when {
+                        progress >= 0f -> progress
+                        line != null -> PERCENT_REGEX.find(line)?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: -1f
+                        else -> -1f
+                    }
                     val eta = formatEtaSeconds(etaInSeconds)
-                    if (progress >= 0f) {
-                        val mapped = (progressOffset + (progress / 100f) * progressScale).coerceIn(0f, 0.96f)
+                        ?: line?.let { ETA_REGEX.find(it)?.groupValues?.getOrNull(1) }
+                    if (parsedPct >= 0f) {
+                        val mapped = (progressOffset + (parsedPct / 100f) * progressScale).coerceIn(0.04f, 0.96f)
+                        if (mapped >= lastEmittedFraction || !speed.isNullOrBlank()) {
+                            lastEmittedFraction = maxOf(lastEmittedFraction, mapped)
+                            onProgress(
+                                TransferProgress(
+                                    fraction = lastEmittedFraction,
+                                    speedLabel = speed,
+                                    etaLabel = eta
+                                )
+                            )
+                        }
+                    } else if (!speed.isNullOrBlank()) {
                         onProgress(
                             TransferProgress(
-                                fraction = mapped,
+                                fraction = lastEmittedFraction,
                                 speedLabel = speed,
                                 etaLabel = eta
                             )
@@ -638,6 +672,9 @@ class YtDlpEngine(private val context: Context) {
 
             val subtitleFile = workDir.listFiles()
                 ?.firstOrNull { it.isFile && it.length() > 0L && it.extension.lowercase() in setOf("vtt", "srt") }
+            val thumbnailFile = workDir.listFiles()
+                ?.filter { it.isFile && it.length() > 512L && it.extension.lowercase() in setOf("jpg", "jpeg", "png", "webp") }
+                ?.maxByOrNull { it.length() }
 
             var videoFile: File = mediaFiles.first()
             var audioFile: File? = null
@@ -705,7 +742,8 @@ class YtDlpEngine(private val context: Context) {
                 extension = ext,
                 isVideo = if (hasCustomCommands) isOutVideo else preset.isVideo,
                 audioFile = audioFile,
-                subtitleFile = subtitleFile
+                subtitleFile = subtitleFile,
+                thumbnailFile = thumbnailFile
             )
         }
     }

@@ -83,8 +83,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MovieFilter
+import androidx.compose.material.icons.rounded.Share
 import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import coil.decode.VideoFrameDecoder
 import coil.request.ImageRequest
+import coil.request.videoFramePercent
 import coil.size.Precision
 import com.tanmaydatta.onecraft.R
 import com.tanmaydatta.onecraft.data.model.MediaSource
@@ -99,6 +106,8 @@ import com.tanmaydatta.onecraft.ui.glass.oneCraftGlassSurface
 import com.tanmaydatta.onecraft.ui.theme.LocalReduceDynamicBlur
 import com.tanmaydatta.onecraft.ui.theme.OneCraftBrandAccent
 import com.tanmaydatta.onecraft.ui.theme.OneCraftBrandAccentEnd
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -114,6 +123,25 @@ fun rememberSizedImageRequest(
             .precision(Precision.INEXACT)
             .allowRgb565(true)
             .crossfade(120)
+            .build()
+    }
+}
+
+@Composable
+fun rememberVideoFrameImageRequest(
+    videoData: Any?,
+    widthPx: Int = 640,
+    heightPx: Int = 360
+): ImageRequest {
+    val context = LocalContext.current
+    return remember(context, videoData, widthPx, heightPx) {
+        ImageRequest.Builder(context)
+            .data(videoData)
+            .decoderFactory(VideoFrameDecoder.Factory())
+            .videoFramePercent(0.15)
+            .size(widthPx, heightPx)
+            .precision(Precision.INEXACT)
+            .crossfade(140)
             .build()
     }
 }
@@ -259,56 +287,131 @@ fun TrackArtwork(
     track: MediaTrack,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 12.dp,
-    decodeSizePx: Int = 192
+    decodeSizePx: Int = 192,
+    showVideoBadge: Boolean = true
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val fallbackRes = if (track.mediaType == MediaType.VIDEO) {
-        R.drawable.img_cover_horizon_1794995219984
-    } else {
-        R.drawable.img_cover_midnight_1794995218900
-    }
-    val resolvedResId = safeDrawableResId(track.artworkResId, fallbackRes)
+    val isVideo = track.mediaType == MediaType.VIDEO
+    val hasExplicitImageThumb = !track.artworkUriString.isNullOrBlank() &&
+        track.artworkUriString != track.uriString &&
+        !track.artworkUriString.endsWith(".mp4", true) &&
+        !track.artworkUriString.endsWith(".mkv", true) &&
+        !track.artworkUriString.endsWith(".webm", true)
+
     Box(
         modifier = modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    )
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
-        if (!track.artworkUriString.isNullOrBlank()) {
-            val request = rememberSizedImageRequest(
-                data = track.artworkUriString,
-                sizePx = decodeSizePx
-            )
-            AsyncImage(
-                model = request,
-                contentDescription = track.title,
-                contentScale = ContentScale.Crop,
-                error = painterResource(id = resolvedResId),
-                placeholder = painterResource(id = resolvedResId),
-                modifier = Modifier.fillMaxSize()
-            )
-        } else if (track.artworkResId != null) {
-            Image(
-                painter = painterResource(id = resolvedResId),
-                contentDescription = track.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Icon(
-                imageVector = if (track.mediaType == MediaType.VIDEO) Icons.Rounded.Videocam else Icons.Rounded.MusicNote,
-                contentDescription = track.title,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        when {
+            isVideo && hasExplicitImageThumb -> {
+                val thumbRequest = rememberSizedImageRequest(
+                    data = track.artworkUriString,
+                    sizePx = decodeSizePx.coerceAtLeast(360)
+                )
+                val fallbackFrameRequest = rememberVideoFrameImageRequest(
+                    videoData = track.uriString,
+                    widthPx = decodeSizePx.coerceAtLeast(480),
+                    heightPx = ((decodeSizePx.coerceAtLeast(480)) * 9) / 16
+                )
+                SubcomposeAsyncImage(
+                    model = thumbRequest,
+                    contentDescription = track.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    error = {
+                        AsyncImage(
+                            model = fallbackFrameRequest,
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                )
+            }
+            isVideo && track.uriString.isNotBlank() -> {
+                val frameRequest = rememberVideoFrameImageRequest(
+                    videoData = track.uriString,
+                    widthPx = decodeSizePx.coerceAtLeast(480),
+                    heightPx = ((decodeSizePx.coerceAtLeast(480)) * 9) / 16
+                )
+                SubcomposeAsyncImage(
+                    model = frameRequest,
+                    contentDescription = track.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    loading = {
+                        Icon(
+                            imageVector = Icons.Rounded.Videocam,
+                            contentDescription = track.title,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    },
+                    error = {
+                        Icon(
+                            imageVector = Icons.Rounded.Videocam,
+                            contentDescription = track.title,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                )
+            }
+            !track.artworkUriString.isNullOrBlank() -> {
+                val request = rememberSizedImageRequest(
+                    data = track.artworkUriString,
+                    sizePx = decodeSizePx
+                )
+                SubcomposeAsyncImage(
+                    model = request,
+                    contentDescription = track.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    error = {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = track.title,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                )
+            }
+            track.artworkResId != null && track.artworkResId != R.drawable.img_cover_horizon_1794995219984 -> {
+                val resolvedResId = safeDrawableResId(track.artworkResId, R.drawable.img_cover_midnight_1794995218900)
+                Image(
+                    painter = painterResource(id = resolvedResId),
+                    contentDescription = track.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            else -> {
+                Icon(
+                    imageVector = if (isVideo) Icons.Rounded.Videocam else Icons.Rounded.MusicNote,
+                    contentDescription = track.title,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
         }
 
-        if (track.mediaType == MediaType.VIDEO) {
+        if (isVideo && showVideoBadge) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(3.dp)
+                    .padding(4.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.72f))
+                    .background(Color.Black.copy(alpha = 0.78f))
                     .padding(horizontal = 4.dp, vertical = 1.dp)
             ) {
                 Icon(
@@ -319,6 +422,342 @@ fun TrackArtwork(
                 )
             }
         }
+    }
+}
+
+/**
+ * Square 1:1 boxy card for music tracks, albums, and playlists (16.dp corners).
+ */
+@Composable
+fun BoxyMusicSquareCard(
+    track: MediaTrack,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitleOverride: String? = null
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("boxy_music_card_${track.id}")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(16.dp))
+        ) {
+            TrackArtwork(
+                track = track,
+                cornerRadius = 16.dp,
+                decodeSizePx = 360,
+                showVideoBadge = false,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (isActive) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.76f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .size(30.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = "Now playing",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = track.title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = subtitleOverride ?: cleanArtistLabel(track),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * YouTube-style 16:9 widescreen card for local, exported, and downloaded videos.
+ * Displays real video frame (or saved .jpg thumbnail), bottom-right duration + codec pill,
+ * 36.dp circular source avatar, 2-line bold title, metadata line, and 3-dot overflow menu.
+ */
+@Composable
+fun YouTubeStyleVideoCard(
+    track: MediaTrack,
+    isActive: Boolean,
+    onPlay: () -> Unit,
+    onEditInFilmCraft: () -> Unit,
+    onExtractAudio: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val durationLabel = remember(track.durationMs) { formatDurationLabel(track.durationMs) }
+    val codecBadge = remember(track.mimeType, track.uriString, track.artist) {
+        inferVideoCodecResolutionBadge(track)
+    }
+    val metaLine = remember(track.source, track.sizeBytes, track.dateAdded, codecBadge) {
+        val sourceName = when (track.source) {
+            MediaSource.DOWNLOADED -> "Downloaded"
+            MediaSource.EXPORTED -> "Craft Export"
+            MediaSource.LOCAL -> "Local Device"
+            MediaSource.CACHED -> "Cached"
+            MediaSource.CURATED -> "Featured"
+        }
+        val sizeText = if (track.sizeBytes > 0L) formatFileSizeShort(track.sizeBytes) else null
+        val dateText = if (track.dateAdded > 0L) {
+            runCatching {
+                SimpleDateFormat("MMM d", Locale.US).format(Date(track.dateAdded))
+            }.getOrNull()
+        } else null
+        listOfNotNull(sourceName, codecBadge, sizeText, dateText).joinToString(" • ")
+    }
+    val avatarInitial = remember(track.artist, track.source) {
+        val clean = cleanArtistLabel(track).trim()
+        (clean.firstOrNull { it.isLetterOrDigit() } ?: 'V').uppercaseChar().toString()
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onPlay)
+            .testTag("youtube_video_card_${track.id}")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF141416))
+        ) {
+            TrackArtwork(
+                track = track,
+                cornerRadius = 14.dp,
+                decodeSizePx = 720,
+                showVideoBadge = false,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (isActive) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xCC000000),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = "Playing",
+                            tint = OneCraftBrandAccent,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Playing",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+            // Bottom-right dark pill showing duration (mm:ss) and codec/resolution badge
+            Surface(
+                shape = RoundedCornerShape(7.dp),
+                color = Color(0xCC000000),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+            ) {
+                val pillText = listOfNotNull(
+                    durationLabel.takeIf { it.isNotBlank() && it != "0:00" },
+                    codecBadge
+                ).joinToString(" • ").ifBlank { "VIDEO" }
+                Text(
+                    text = pillText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 6.dp, start = 2.dp, end = 0.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = avatarInitial,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .testTag("video_card_more_${track.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Video options",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Play") },
+                        leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onPlay()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Edit in FilmCraft") },
+                        leadingIcon = { Icon(Icons.Rounded.MovieFilter, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onEditInFilmCraft()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Extract Audio") },
+                        leadingIcon = { Icon(Icons.Rounded.AudioFile, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onExtractAudio()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share") },
+                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onShare()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun inferVideoCodecResolutionBadge(track: MediaTrack): String {
+    val haystack = "${track.artist} ${track.title} ${track.mimeType} ${track.uriString}".uppercase()
+    val res = when {
+        haystack.contains("2160") || haystack.contains("4K") -> "4K"
+        haystack.contains("1440") -> "1440p"
+        haystack.contains("1080") -> "1080p"
+        haystack.contains("720") -> "720p"
+        haystack.contains("480") -> "480p"
+        else -> null
+    }
+    val codec = when {
+        haystack.contains("AV1") || haystack.contains("AV01") -> "AV1"
+        haystack.contains("HEVC") || haystack.contains("H265") || haystack.contains("H.265") -> "HEVC"
+        haystack.contains("VP9") -> "VP9"
+        haystack.contains("MKV") || haystack.contains("MATROSKA") -> "MKV"
+        haystack.contains("WEBM") -> "WEBM"
+        haystack.contains("H264") || haystack.contains("AVC") -> "H.264"
+        else -> "MP4"
+    }
+    return listOfNotNull(res, codec).joinToString(" • ")
+}
+
+private fun formatDurationLabel(durationMs: Long): String {
+    if (durationMs <= 0L) return "0:00"
+    val totalSec = durationMs / 1000L
+    val hours = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
+    val secs = totalSec % 60L
+    return if (hours > 0L) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+    } else {
+        String.format(Locale.US, "%d:%02d", mins, secs)
+    }
+}
+
+private fun formatFileSizeShort(bytes: Long): String {
+    return when {
+        bytes >= 1_073_741_824L -> String.format(Locale.US, "%.1f GB", bytes / 1_073_741_824.0)
+        bytes >= 1_048_576L -> String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
+        bytes >= 1024L -> "${bytes / 1024L} KB"
+        else -> "$bytes B"
     }
 }
 

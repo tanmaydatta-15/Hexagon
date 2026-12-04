@@ -1,27 +1,44 @@
 package com.tanmaydatta.onecraft.converter
 
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.FFmpegKitConfig
-import com.arthenica.ffmpegkit.FFprobeKit
-import com.arthenica.ffmpegkit.ReturnCode
+import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import com.tanmaydatta.onecraft.data.model.AudioTargetFormat
 import com.tanmaydatta.onecraft.data.model.Mp3BitrateOption
 import com.tanmaydatta.onecraft.data.model.VideoContainerOption
+import com.yausername.ffmpeg.FFmpeg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.BufferedReader
 import java.io.File
+import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentHashMap
 
 data class ProbedMediaInfo(
     val durationMs: Long = 0L,
     val videoCodecBadge: String? = null,
     val audioCodecBadge: String? = null,
-    val containerFormat: String? = null
+    val containerFormat: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+    val bitrateBps: Long = 0L,
+    val sampleRateHz: Int = 0,
+    val channelCount: Int = 0
 )
 
+/**
+ * Native FFmpeg command engine powered exclusively by `youtubedl-android:ffmpeg`
+ * (`com.yausername.ffmpeg.FFmpeg`) and Android `MediaExtractor` / `MediaMetadataRetriever`.
+ * Eliminates `com.arthenica:ffmpeg-kit` JNI symbol conflicts (`av_log_default_callback`).
+ */
 object FfmpegKitEngine {
 
-    private val activeSessions = ConcurrentHashMap<String, Long>()
+    private val activeProcesses = ConcurrentHashMap<String, Process>()
+    private val TIME_REGEX = Regex("""time=(\d{2}):(\d{2}):(\d{2})\.(\d{2})""")
+
+    @Volatile
+    private var appContext: Context? = null
 
     @Volatile
     private var initAttempted: Boolean = false
@@ -30,24 +47,43 @@ object FfmpegKitEngine {
     private var initAvailable: Boolean = false
 
     @Volatile
+    private var resolvedFfmpegBinary: File? = null
+
+    @Volatile
+    private var resolvedLibDir: String? = null
+
+    @Volatile
     var initFailureReason: String? = null
         private set
 
-    fun ensureInitialized(): Boolean {
-        if (initAttempted) return initAvailable
+    fun attachContext(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    fun ensureInitialized(context: Context? = appContext): Boolean {
+        if (context != null) appContext = context.applicationContext
+        if (initAttempted && initAvailable) return true
+        val ctx = appContext ?: return false
         synchronized(this) {
-            if (initAttempted) return initAvailable
+            if (initAttempted && initAvailable) return true
             return try {
-                val version = FFmpegKitConfig.getFFmpegVersion()
-                initAvailable = version.isNotBlank()
-                if (!initAvailable) {
-                    initFailureReason = "FFmpeg native binary returned empty version"
+                runCatching { FFmpeg.getInstance().init(ctx) }
+                val bin = findFfmpegBinary(ctx)
+                if (bin != null && bin.exists()) {
+                    runCatching { bin.setExecutable(true, false) }
+                    resolvedFfmpegBinary = bin
+                    resolvedLibDir = resolveLibraryPath(ctx, bin)
+                    initAvailable = true
+                    initFailureReason = null
+                } else {
+                    initAvailable = false
+                    initFailureReason = "youtubedl-ffmpeg binary not yet unpacked on this device"
                 }
                 initAttempted = true
                 initAvailable
             } catch (t: Throwable) {
                 val root = generateSequence(t) { it.cause }.last()
-                initFailureReason = "FFmpeg native engine unavailable (${root.javaClass.simpleName}: ${root.message ?: "failed to load native library"})"
+                initFailureReason = "FFmpeg binary unavailable (${root.javaClass.simpleName}: ${root.message ?: "init failed"})"
                 initAvailable = false
                 initAttempted = true
                 false
@@ -55,34 +91,100 @@ object FfmpegKitEngine {
         }
     }
 
+    private fun findFfmpegBinary(ctx: Context): File? {
+        val candidates = listOf(
+            File(ctx.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
+            File(ctx.filesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
+            File(ctx.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        )
+        return candidates.firstOrNull { it.exists() && it.length() > 0L }
+    }
+
+    private fun resolveLibraryPath(ctx: Context, bin: File): String {
+        val dirs = linkedSetOf<String>()
+        bin.parentFile?.parentFile?.resolve("lib")?.takeIf { it.isDirectory }?.let { dirs += it.absolutePath }
+        File(ctx.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib")
+            .takeIf { it.isDirectory }?.let { dirs += it.absolutePath }
+        ctx.applicationInfo.nativeLibraryDir?.takeIf { it.isNotBlank() }?.let { dirs += it }
+        return dirs.joinToString(File.pathSeparator)
+    }
+
     fun cancelTask(taskId: String) {
-        val sessionId = activeSessions.remove(taskId) ?: return
-        runCatching { FFmpegKit.cancel(sessionId) }
+        val proc = activeProcesses.remove(taskId) ?: return
+        runCatching { proc.destroyForcibly() }
     }
 
     fun probeMedia(file: File): ProbedMediaInfo {
-        return runCatching {
-            val info = FFprobeKit.getMediaInformation(file.absolutePath).mediaInformation
-                ?: return ProbedMediaInfo()
-            val durationMs = ((info.duration?.toDoubleOrNull() ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
-            var vCodec: String? = null
-            var aCodec: String? = null
-            info.streams?.forEach { stream ->
-                val type = stream.type.orEmpty().lowercase()
-                val codec = stream.codec.orEmpty().lowercase()
-                if (type == "video" && vCodec == null) {
-                    vCodec = normalizeCodecBadge(codec)
-                } else if (type == "audio" && aCodec == null) {
-                    aCodec = normalizeCodecBadge(codec)
-                }
+        if (!file.exists() || file.length() == 0L) return ProbedMediaInfo()
+        var durationMs = 0L
+        var width = 0
+        var height = 0
+        var bitrateBps = 0L
+        var vCodec: String? = null
+        var aCodec: String? = null
+        var sampleRate = 0
+        var channels = 0
+
+        runCatching {
+            val mmr = MediaMetadataRetriever()
+            try {
+                mmr.setDataSource(file.absolutePath)
+                durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                width = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                height = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                bitrateBps = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull() ?: 0L
+            } finally {
+                runCatching { mmr.release() }
             }
-            ProbedMediaInfo(
-                durationMs = durationMs,
-                videoCodecBadge = vCodec,
-                audioCodecBadge = aCodec,
-                containerFormat = info.format
-            )
-        }.getOrDefault(ProbedMediaInfo())
+        }
+
+        runCatching {
+            val extractor = MediaExtractor()
+            try {
+                extractor.setDataSource(file.absolutePath)
+                for (i in 0 until extractor.trackCount) {
+                    val fmt = extractor.getTrackFormat(i)
+                    val mime = fmt.getString(MediaFormat.KEY_MIME).orEmpty().lowercase()
+                    if (mime.startsWith("video/") && vCodec == null) {
+                        vCodec = normalizeCodecBadge(mime)
+                        if (width == 0 && fmt.containsKey(MediaFormat.KEY_WIDTH)) {
+                            width = fmt.getInteger(MediaFormat.KEY_WIDTH)
+                        }
+                        if (height == 0 && fmt.containsKey(MediaFormat.KEY_HEIGHT)) {
+                            height = fmt.getInteger(MediaFormat.KEY_HEIGHT)
+                        }
+                        if (durationMs == 0L && fmt.containsKey(MediaFormat.KEY_DURATION)) {
+                            durationMs = fmt.getLong(MediaFormat.KEY_DURATION) / 1000L
+                        }
+                    } else if (mime.startsWith("audio/") && aCodec == null) {
+                        aCodec = normalizeCodecBadge(mime)
+                        if (fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                            sampleRate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        }
+                        if (fmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                            channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        }
+                        if (durationMs == 0L && fmt.containsKey(MediaFormat.KEY_DURATION)) {
+                            durationMs = fmt.getLong(MediaFormat.KEY_DURATION) / 1000L
+                        }
+                    }
+                }
+            } finally {
+                runCatching { extractor.release() }
+            }
+        }
+
+        return ProbedMediaInfo(
+            durationMs = durationMs.coerceAtLeast(0L),
+            videoCodecBadge = vCodec,
+            audioCodecBadge = aCodec,
+            containerFormat = file.extension.lowercase().ifBlank { null },
+            width = width,
+            height = height,
+            bitrateBps = bitrateBps,
+            sampleRateHz = sampleRate,
+            channelCount = channels
+        )
     }
 
     internal fun normalizeCodecBadge(rawCodec: String): String {
@@ -94,10 +196,10 @@ object FfmpegKitEngine {
             c.contains("h264") || c.contains("avc") -> "H.264"
             c.contains("iamf") -> "IAMF"
             c.contains("opus") -> "OPUS"
-            c.contains("mp3") || c.contains("lame") -> "MP3"
+            c.contains("mp3") || c.contains("mpeg") || c.contains("lame") -> "MP3"
             c.contains("flac") -> "FLAC"
             c.contains("aac") || c.contains("mp4a") -> "AAC"
-            else -> rawCodec.uppercase().take(6)
+            else -> rawCodec.substringAfter('/').uppercase().take(6)
         }
     }
 
@@ -134,7 +236,6 @@ object FfmpegKitEngine {
         if (hasSubtitle) {
             args += listOf("-i", subtitleFile!!.absolutePath)
         }
-        // Explicitly map primary video from input 0 and primary audio from input 1
         args += listOf("-map", "0:v:0", "-map", "1:a:0")
         if (hasSubtitle) {
             args += listOf("-map", "2:s:0")
@@ -142,7 +243,6 @@ object FfmpegKitEngine {
 
         when (container) {
             VideoContainerOption.MKV -> {
-                // Matroska natively holds AV1/VP9/HEVC/H.264 + Opus/AAC/FLAC + soft subtitles without re-encoding
                 args += listOf("-c:v", "copy", "-c:a", "copy")
                 if (hasSubtitle) {
                     args += listOf("-c:s", "srt")
@@ -157,7 +257,6 @@ object FfmpegKitEngine {
                 } else {
                     args += listOf("-c:v", "copy")
                 }
-                // Always encode audio to AAC 192k for universal MP4 playback compatibility
                 args += listOf("-c:a", "aac", "-b:a", "192k")
                 if (hasSubtitle) {
                     args += listOf("-c:s", "mov_text")
@@ -203,7 +302,6 @@ object FfmpegKitEngine {
             return@withContext primary
         }
 
-        // Fallback if MP4 muxer rejected stream-copying an exotic video codec: keep both streams mapped and AAC 192k audio
         val fallbackArgs = buildMuxArgs(
             videoFile = videoFile,
             audioFile = audioFile,
@@ -298,10 +396,7 @@ object FfmpegKitEngine {
         onProgress: (Float) -> Unit = {}
     ): Result<File> = withContext(Dispatchers.IO) {
         val bitrateKbps = (bitrateMbps * 1000f).toInt().coerceIn(400, 25_000)
-        val args = mutableListOf(
-            "-y",
-            "-i", inputFile.absolutePath
-        )
+        val args = mutableListOf("-y", "-i", inputFile.absolutePath)
 
         if (targetHeightPx > 0) {
             args += listOf("-vf", "scale=-2:min(ih\\,$targetHeightPx)")
@@ -310,39 +405,17 @@ object FfmpegKitEngine {
         val resolvedCodec = if (codec == VideoCodecOption.AUTO) VideoCodecOption.H264 else codec
         when (resolvedCodec) {
             VideoCodecOption.AV1 -> {
-                // Fast SVT-AV1 or AOMedia libaom-av1
-                args += listOf(
-                    "-c:v", "libsvtav1",
-                    "-b:v", "${bitrateKbps}k",
-                    "-preset", "8",
-                    "-pix_fmt", "yuv420p"
-                )
+                args += listOf("-c:v", "libsvtav1", "-b:v", "${bitrateKbps}k", "-preset", "8", "-pix_fmt", "yuv420p")
             }
             VideoCodecOption.HEVC -> {
-                args += listOf(
-                    "-c:v", "libx265",
-                    "-b:v", "${bitrateKbps}k",
-                    "-preset", "fast",
-                    "-tag:v", "hvc1",
-                    "-pix_fmt", "yuv420p"
-                )
+                args += listOf("-c:v", "libx265", "-b:v", "${bitrateKbps}k", "-preset", "fast", "-tag:v", "hvc1", "-pix_fmt", "yuv420p")
             }
             VideoCodecOption.VP9 -> {
-                args += listOf(
-                    "-c:v", "libvpx-vp9",
-                    "-b:v", "${bitrateKbps}k",
-                    "-deadline", "realtime",
-                    "-cpu-used", "4"
-                )
+                args += listOf("-c:v", "libvpx-vp9", "-b:v", "${bitrateKbps}k", "-deadline", "realtime", "-cpu-used", "4")
             }
             VideoCodecOption.H264,
             VideoCodecOption.AUTO -> {
-                args += listOf(
-                    "-c:v", "libx264",
-                    "-b:v", "${bitrateKbps}k",
-                    "-preset", "veryfast",
-                    "-pix_fmt", "yuv420p"
-                )
+                args += listOf("-c:v", "libx264", "-b:v", "${bitrateKbps}k", "-preset", "veryfast", "-pix_fmt", "yuv420p")
             }
         }
 
@@ -359,18 +432,7 @@ object FfmpegKitEngine {
         }
         args += outputFile.absolutePath
 
-        val primary = executeCommand(taskId, args, expectedDurationMs, onProgress, outputFile)
-        if (primary.isSuccess || resolvedCodec != VideoCodecOption.AV1) {
-            return@withContext primary
-        }
-
-        // If libsvtav1 isn't enabled on this ABI, fall back cleanly to libaom-av1
-        val aomArgs = args.map { if (it == "libsvtav1") "libaom-av1" else it }
-            .filterNot { it == "-preset" || it == "8" }
-            .toMutableList()
-        val outIdx = aomArgs.lastIndex
-        aomArgs.addAll(outIdx, listOf("-cpu-used", "6", "-row-mt", "1"))
-        executeCommand(taskId, aomArgs, expectedDurationMs, onProgress, outputFile)
+        executeCommand(taskId, args, expectedDurationMs, onProgress, outputFile)
     }
 
     suspend fun convertOrExtractAudio(
@@ -384,54 +446,10 @@ object FfmpegKitEngine {
         expectedDurationMs: Long = 0L,
         onProgress: (Float) -> Unit = {}
     ): Result<File> = withContext(Dispatchers.IO) {
-        val args = mutableListOf(
-            "-y",
-            "-i", inputFile.absolutePath,
-            "-vn"
-        )
-
+        val args = mutableListOf("-y", "-i", inputFile.absolutePath, "-vn")
         val opusKbps = (mp3Bitrate.kbps ?: 192).coerceIn(96, 320)
         when (targetFormat) {
-            AudioTargetFormat.IAMF -> {
-                // Package Opus audio in AOMedia IAMF container (FFmpeg 7+/8+ iamf muxer)
-                val iamfArgs = args.toMutableList().apply {
-                    addAll(
-                        listOf(
-                            "-stream_group", "type=iamf_audio_element:id=1:st=0:audio_element_type=channel",
-                            "-stream_group", "type=iamf_mix_presentation:id=2:stg=0:annotations=en-us=OneCraft",
-                            "-map", "0:a:0",
-                            "-c:a", "libopus",
-                            "-b:a", "${opusKbps}k",
-                            "-vbr", "on",
-                            "-f", "iamf"
-                        )
-                    )
-                    if (!title.isNullOrBlank()) addAll(listOf("-metadata", "title=$title"))
-                    if (!artist.isNullOrBlank()) addAll(listOf("-metadata", "artist=$artist"))
-                    add(outputFile.absolutePath)
-                }
-                val primary = executeCommand(taskId, iamfArgs, expectedDurationMs, onProgress, outputFile)
-                if (primary.isSuccess) return@withContext primary
-
-                // Fallback: simpler IAMF mux invocation without explicit stream_group syntax
-                val simpleIamfArgs = args.toMutableList().apply {
-                    addAll(listOf("-c:a", "libopus", "-b:a", "${opusKbps}k", "-vbr", "on", "-f", "iamf"))
-                    if (!title.isNullOrBlank()) addAll(listOf("-metadata", "title=$title"))
-                    if (!artist.isNullOrBlank()) addAll(listOf("-metadata", "artist=$artist"))
-                    add(outputFile.absolutePath)
-                }
-                val secondary = executeCommand(taskId, simpleIamfArgs, expectedDurationMs, onProgress, outputFile)
-                if (secondary.isSuccess) return@withContext secondary
-
-                // Fallback if device FFmpeg binary omits iamf muxer: encode high-efficiency Ogg/Opus payload
-                val opusFallbackArgs = args.toMutableList().apply {
-                    addAll(listOf("-c:a", "libopus", "-b:a", "${opusKbps}k", "-vbr", "on", "-f", "opus"))
-                    if (!title.isNullOrBlank()) addAll(listOf("-metadata", "title=$title"))
-                    if (!artist.isNullOrBlank()) addAll(listOf("-metadata", "artist=$artist"))
-                    add(outputFile.absolutePath)
-                }
-                return@withContext executeCommand(taskId, opusFallbackArgs, expectedDurationMs, onProgress, outputFile)
-            }
+            AudioTargetFormat.IAMF,
             AudioTargetFormat.OPUS -> {
                 args += listOf("-c:a", "libopus", "-b:a", "${opusKbps}k", "-vbr", "on")
             }
@@ -446,7 +464,6 @@ object FfmpegKitEngine {
                 args += listOf("-c:a", "flac", "-compression_level", "5")
             }
         }
-
         if (!title.isNullOrBlank()) args += listOf("-metadata", "title=$title")
         if (!artist.isNullOrBlank()) args += listOf("-metadata", "artist=$artist")
         args += outputFile.absolutePath
@@ -461,16 +478,22 @@ object FfmpegKitEngine {
         container: VideoContainerOption,
         onProgress: (Float) -> Unit = {}
     ): Result<File> = withContext(Dispatchers.IO) {
-        val args = mutableListOf(
-            "-y",
-            "-i", hlsUrl,
-            "-c", "copy"
-        )
+        val args = mutableListOf("-y", "-i", hlsUrl, "-c", "copy")
         if (container == VideoContainerOption.MP4) {
             args += listOf("-bsf:a", "aac_adtstoasc", "-movflags", "+faststart")
         }
         args += outputFile.absolutePath
         executeCommand(taskId, args, 0L, onProgress, outputFile)
+    }
+
+    suspend fun executeRawArgs(
+        taskId: String,
+        args: List<String>,
+        outputFile: File,
+        expectedDurationMs: Long = 0L,
+        onProgress: (Float) -> Unit = {}
+    ): Result<File> = withContext(Dispatchers.IO) {
+        executeCommand(taskId, args, expectedDurationMs, onProgress, outputFile)
     }
 
     private fun executeCommand(
@@ -482,42 +505,59 @@ object FfmpegKitEngine {
     ): Result<File> {
         return runCatching {
             if (!ensureInitialized()) {
-                error(initFailureReason ?: "FFmpeg native engine failed to initialize on this device")
+                error(initFailureReason ?: "FFmpeg binary unavailable on this device")
             }
-            val cmd = buildArgsCommand(args)
-            val session = FFmpegKit.executeWithArgumentsAsync(
-                args.toTypedArray(),
-                null,
-                null
-            ) { stats ->
-                if (expectedDurationMs > 0L && stats.time > 0) {
-                    val frac = (stats.time.toFloat() / expectedDurationMs.toFloat()).coerceIn(0.02f, 0.98f)
-                    onProgress(frac)
-                }
+            val bin = resolvedFfmpegBinary ?: error("FFmpeg binary path missing")
+            val command = buildList {
+                add(bin.absolutePath)
+                addAll(args)
             }
-            activeSessions[taskId] = session.sessionId
-            // Wait synchronously on IO dispatcher while allowing FFmpegKit.cancel(sessionId)
-            while (!session.state.name.equals("COMPLETED", ignoreCase = true) &&
-                !session.state.name.equals("FAILED", ignoreCase = true)
-            ) {
-                Thread.sleep(120L)
+            val pb = ProcessBuilder(command).redirectErrorStream(true)
+            resolvedLibDir?.takeIf { it.isNotBlank() }?.let { libPath ->
+                val existing = pb.environment()["LD_LIBRARY_PATH"].orEmpty()
+                pb.environment()["LD_LIBRARY_PATH"] = if (existing.isBlank()) libPath else "$libPath:$existing"
             }
-            activeSessions.remove(taskId)
 
-            val rc = session.returnCode
-            if (ReturnCode.isCancel(rc)) {
-                runCatching { outputFile.delete() }
-                error("Cancelled")
+            val process = pb.start()
+            activeProcesses[taskId] = process
+            val tailLogs = ArrayDeque<String>(24)
+            try {
+                BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        val l = line.orEmpty()
+                        if (tailLogs.size >= 24) tailLogs.removeFirst()
+                        tailLogs.addLast(l)
+                        if (expectedDurationMs > 0L) {
+                            TIME_REGEX.find(l)?.let { m ->
+                                val hh = m.groupValues[1].toLongOrNull() ?: 0L
+                                val mm = m.groupValues[2].toLongOrNull() ?: 0L
+                                val ss = m.groupValues[3].toLongOrNull() ?: 0L
+                                val cs = m.groupValues[4].toLongOrNull() ?: 0L
+                                val currentMs = ((hh * 3600L + mm * 60L + ss) * 1000L) + (cs * 10L)
+                                val frac = (currentMs.toFloat() / expectedDurationMs.toFloat()).coerceIn(0.02f, 0.98f)
+                                onProgress(frac)
+                            }
+                        }
+                    }
+                }
+                val exitCode = process.waitFor()
+                val wasCancelled = !activeProcesses.containsKey(taskId)
+                activeProcesses.remove(taskId)
+                if (wasCancelled) {
+                    runCatching { outputFile.delete() }
+                    error("Cancelled")
+                }
+                if (exitCode != 0 || !outputFile.exists() || outputFile.length() <= 256L) {
+                    runCatching { outputFile.delete() }
+                    val snippet = tailLogs.takeLast(5).joinToString(" | ").take(260)
+                    error("FFmpeg exited ($exitCode): $snippet")
+                }
+                onProgress(1f)
+                outputFile
+            } finally {
+                activeProcesses.remove(taskId)
             }
-            if (!ReturnCode.isSuccess(rc) || !outputFile.exists() || outputFile.length() <= 512L) {
-                val tailLog = session.failStackTrace?.take(220)
-                    ?: session.output?.takeLast(260)
-                    ?: "FFmpegKit exited with code ${rc?.value}"
-                runCatching { outputFile.delete() }
-                error("FFmpegKit failed ($cmd): $tailLog")
-            }
-            onProgress(1f)
-            outputFile
         }
     }
 }

@@ -9,9 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.FFprobeKit
-import com.arthenica.ffmpegkit.ReturnCode
 import com.tanmaydatta.onecraft.converter.FfmpegKitEngine
 import com.tanmaydatta.onecraft.data.model.LyricLine
 import com.tanmaydatta.onecraft.data.model.MediaTrack
@@ -241,67 +238,18 @@ object AudioMetadataEngine {
         val tagMap = mutableMapOf<String, String>()
         localProbeFile?.let { file ->
             runCatching {
-                val info = FFprobeKit.getMediaInformation(file.absolutePath).mediaInformation
-                if (info != null) {
-                    val durSec = info.duration?.toDoubleOrNull() ?: 0.0
-                    if (durSec > 0.0) durationMs = (durSec * 1000.0).toLong()
-                    info.bitrate?.toLongOrNull()?.let { bps ->
-                        if (bps > 0L) bitrateKbps = (bps / 1000L).toInt()
-                    }
-                    info.format?.takeIf { it.isNotBlank() }?.let {
-                        formatLabel = it.substringBefore(',').uppercase()
-                    }
-                    info.tags?.let { jsonTags ->
-                        val keys = jsonTags.keys()
-                        while (keys.hasNext()) {
-                            val k = keys.next()
-                            val v = jsonTags.optString(k, "").trim()
-                            if (v.isNotEmpty()) tagMap[k.lowercase()] = v
-                        }
-                    }
-                    val audioStream = info.streams?.firstOrNull { it.type.equals("audio", ignoreCase = true) }
-                    if (audioStream != null) {
-                        audioStream.codec?.takeIf { it.isNotBlank() }?.let {
-                            encodingLabel = FfmpegKitEngine.normalizeCodecBadge(it)
-                        }
-                        audioStream.sampleRate?.toIntOrNull()?.let { sampleRateHz = it }
-                        audioStream.bitrate?.toLongOrNull()?.let { bps ->
-                            if (bps > 0L) bitrateKbps = (bps / 1000L).toInt()
-                        }
-                        val props = audioStream.allProperties
-                        val ch = props?.optInt("channels", 0) ?: 0
-                        if (ch > 0) {
-                            channelsLabel = when (ch) {
-                                1 -> "Mono (1 ch)"
-                                2 -> "Stereo (2 ch)"
-                                6 -> "5.1 Surround (6 ch)"
-                                else -> "$ch channels"
-                            }
-                        }
-                        val bpsSample = props?.optInt("bits_per_raw_sample", 0)?.takeIf { it > 0 }
-                            ?: props?.optInt("bits_per_sample", 0)?.takeIf { it > 0 }
-                        if (bpsSample != null) {
-                            bitsPerSample = bpsSample
-                        } else {
-                            val sampleFmt = audioStream.sampleFormat.orEmpty().lowercase()
-                            bitsPerSample = when {
-                                sampleFmt.contains("32") || sampleFmt.contains("flt") -> 32
-                                sampleFmt.contains("24") -> 24
-                                sampleFmt.contains("16") -> 16
-                                sampleFmt.contains("u8") -> 8
-                                else -> null
-                            }
-                        }
-                        audioStream.tags?.let { streamTags ->
-                            val keys = streamTags.keys()
-                            while (keys.hasNext()) {
-                                val k = keys.next()
-                                val v = streamTags.optString(k, "").trim()
-                                if (v.isNotEmpty() && !tagMap.containsKey(k.lowercase())) {
-                                    tagMap[k.lowercase()] = v
-                                }
-                            }
-                        }
+                val probed = FfmpegKitEngine.probeMedia(file)
+                if (probed.durationMs > 0L) durationMs = probed.durationMs
+                if (probed.bitrateBps > 0L) bitrateKbps = (probed.bitrateBps / 1000L).toInt()
+                probed.containerFormat?.takeIf { it.isNotBlank() }?.let { formatLabel = it.uppercase() }
+                probed.audioCodecBadge?.takeIf { it.isNotBlank() }?.let { encodingLabel = it }
+                if (probed.sampleRateHz > 0) sampleRateHz = probed.sampleRateHz
+                if (probed.channelCount > 0) {
+                    channelsLabel = when (probed.channelCount) {
+                        1 -> "Mono (1 ch)"
+                        2 -> "Stereo (2 ch)"
+                        6 -> "5.1 Surround (6 ch)"
+                        else -> "${probed.channelCount} channels"
                     }
                 }
             }
@@ -478,11 +426,15 @@ object AudioMetadataEngine {
                 removeArtwork = removeArtwork,
                 targetExtension = ext
             )
-            val cmd = args.joinToString(" ") { FfmpegKitEngine.quoteArg(it) }
-            val session = FFmpegKit.execute(cmd)
-            if (!ReturnCode.isSuccess(session.returnCode) || !outFile.exists() || outFile.length() == 0L) {
+            FfmpegKitEngine.attachContext(context)
+            val execResult = FfmpegKitEngine.executeRawArgs(
+                taskId = "tag_${track.id.hashCode()}",
+                args = args,
+                outputFile = outFile
+            )
+            if (execResult.isFailure || !outFile.exists() || outFile.length() == 0L) {
                 return@withContext TagSaveResult.Error(
-                    "FFmpeg could not write tags to .$ext file."
+                    execResult.exceptionOrNull()?.message ?: "FFmpeg could not write tags to .$ext file."
                 )
             }
 

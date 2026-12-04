@@ -2,6 +2,7 @@ package com.tanmaydatta.onecraft.data.repository
 
 import android.content.ContentUris
 import android.content.Context
+import android.net.Uri
 import android.provider.MediaStore
 import com.tanmaydatta.onecraft.R
 import com.tanmaydatta.onecraft.data.local.ConversionJobEntity
@@ -371,11 +372,26 @@ class OneCraftRepository(
         uriString: String,
         mediaType: MediaType,
         mimeType: String,
-        sizeBytes: Long = 0L
+        sizeBytes: Long = 0L,
+        artworkUriString: String? = null,
+        durationMs: Long = 0L
     ) {
+        val resolvedArt = artworkUriString?.takeIf { it.isNotBlank() }
+            ?: if (mediaType == MediaType.VIDEO) uriString else null
         val existing = dao.getTrackById(trackId)
         if (existing != null) {
-            dao.updateTrackSource(trackId, MediaSource.DOWNLOADED.name, uriString)
+            dao.upsertTrack(
+                existing.copy(
+                    title = title,
+                    artist = artist,
+                    uriString = uriString,
+                    source = MediaSource.DOWNLOADED.name,
+                    artworkUriString = resolvedArt ?: existing.artworkUriString,
+                    durationMs = if (durationMs > 0L) durationMs else existing.durationMs,
+                    sizeBytes = if (sizeBytes > 0L) sizeBytes else existing.sizeBytes,
+                    mimeType = mimeType
+                )
+            )
         } else {
             dao.upsertTrack(
                 TrackRecordEntity(
@@ -383,10 +399,10 @@ class OneCraftRepository(
                     title = title,
                     artist = artist,
                     album = "Downloads",
-                    durationMs = 0L,
+                    durationMs = durationMs.coerceAtLeast(0L),
                     uriString = uriString,
-                    artworkResId = if (mediaType == MediaType.VIDEO) R.drawable.img_cover_horizon_1794995219984 else R.drawable.img_cover_midnight_1794995218900,
-                    artworkUriString = if (mediaType == MediaType.VIDEO) uriString else null,
+                    artworkResId = null,
+                    artworkUriString = resolvedArt,
                     mediaType = mediaType.name,
                     source = MediaSource.DOWNLOADED.name,
                     moodTag = "Feel good",
@@ -398,6 +414,20 @@ class OneCraftRepository(
                 )
             )
         }
+    }
+
+    suspend fun deleteTrack(track: MediaTrack): Boolean {
+        return runCatching {
+            val uri = runCatching { Uri.parse(track.uriString) }.getOrNull()
+            if (uri != null) {
+                when (uri.scheme) {
+                    "file" -> java.io.File(uri.path.orEmpty()).takeIf { it.exists() }?.delete()
+                    "content" -> runCatching { context.contentResolver.delete(uri, null, null) }
+                }
+            }
+            dao.deleteTrackById(track.id)
+            true
+        }.getOrDefault(false)
     }
 
     suspend fun registerExportedMedia(

@@ -2,10 +2,13 @@
  * OneCraft — Unified Offline-First Media & Creative Suite
  * Copyright (C) 2025-2026 Tanmay Datta
  * FilmCraft & CapCraft Video NLE Studio powered by hardware AndroidX Media3 Transformer & Effect.
+ * Supports initial clip preloading, multi-clip trim/split/reorder, 16:9/9:16/4:5/1:1 aspect presets,
+ * timed CapCraft captions, live Transformer export progress with cancel, and quick M4A audio extraction.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.studio
 
+import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -39,17 +42,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +63,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,7 +74,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -86,16 +91,19 @@ import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.coroutines.resume
 
 data class NleClipItem(
     val id: String,
@@ -105,6 +113,13 @@ data class NleClipItem(
     val startMs: Long = 0L,
     val endMs: Long = durationMs,
     val speed: Float = 1.0f
+)
+
+data class TimedCaptionItem(
+    val id: String,
+    val text: String,
+    val startSec: Float,
+    val endSec: Float
 )
 
 private enum class NleExportCodec(val label: String, val mime: String) {
@@ -117,14 +132,17 @@ private enum class NleAspectPreset(val label: String, val scaleX: Float, val sca
     ORIGINAL("Original", 1f, 1f),
     WIDE_16_9("16:9", 1f, 1f),
     VERTICAL_9_16("9:16", 0.5625f, 1f),
+    PORTRAIT_4_5("4:5", 0.8f, 1f),
     SQUARE_1_1("1:1", 0.75f, 1f)
 }
 
 @OptIn(UnstableApi::class)
 @Composable
 fun FilmCapCraftScreen(
+    initialUri: Uri? = null,
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onMediaExported: ((title: String, artist: String, uri: Uri, isVideo: Boolean, mimeType: String, sizeBytes: Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -132,19 +150,43 @@ fun FilmCapCraftScreen(
     val scope = rememberCoroutineScope()
 
     val clips = remember { mutableStateListOf<NleClipItem>() }
+    val captions = remember { mutableStateListOf<TimedCaptionItem>() }
     var selectedIndex by remember { mutableIntStateOf(0) }
     var rotationDegrees by remember { mutableIntStateOf(0) }
     var aspectPreset by remember { mutableStateOf(NleAspectPreset.ORIGINAL) }
-    var brightness by remember { mutableFloatStateOf(0f) } // -0.5..0.5
-    var contrast by remember { mutableFloatStateOf(1f) }   // 0.5..1.8
-    var saturation by remember { mutableFloatStateOf(1f) } // 0..2
-    var warmth by remember { mutableFloatStateOf(0f) }     // -0.4..0.4
-    var captionOverlay by remember { mutableStateOf("") }
+    var brightness by remember { mutableFloatStateOf(0f) }
+    var contrast by remember { mutableFloatStateOf(1f) }
+    var saturation by remember { mutableFloatStateOf(1f) }
+    var warmth by remember { mutableFloatStateOf(0f) }
+    var captionDraft by remember { mutableStateOf("") }
+    var captionStartSec by remember { mutableFloatStateOf(0f) }
+    var captionEndSec by remember { mutableFloatStateOf(4f) }
     var bgAudioUri by remember { mutableStateOf<Uri?>(null) }
     var bgAudioLabel by remember { mutableStateOf("Original Audio") }
     var audioDuckPercent by remember { mutableFloatStateOf(0.8f) }
     var exportCodec by remember { mutableStateOf(NleExportCodec.H264) }
     var isExporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableFloatStateOf(0f) }
+    var activeExportJob by remember { mutableStateOf<Job?>(null) }
+
+    // Preload video when opened from "Edit in FilmCraft"
+    LaunchedEffect(initialUri) {
+        if (initialUri != null && clips.none { it.uri == initialUri }) {
+            val loaded = withContext(Dispatchers.IO) {
+                val dur = probeVideoDurationMs(context, initialUri)
+                val label = initialUri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')
+                    ?.takeIf { it.isNotBlank() } ?: "Selected Video"
+                NleClipItem(
+                    id = "init_${System.currentTimeMillis()}",
+                    uri = initialUri,
+                    label = label,
+                    durationMs = dur
+                )
+            }
+            clips.add(loaded)
+            selectedIndex = clips.lastIndex
+        }
+    }
 
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 8)
@@ -153,18 +195,11 @@ fun FilmCapCraftScreen(
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 uris.mapIndexed { idx, uri ->
-                    val dur = runCatching {
-                        val mmr = MediaMetadataRetriever()
-                        mmr.setDataSource(context, uri)
-                        val ms = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 10_000L
-                        mmr.release()
-                        ms.coerceAtLeast(1_000L)
-                    }.getOrDefault(10_000L)
                     NleClipItem(
                         id = "${System.currentTimeMillis()}_${idx}",
                         uri = uri,
                         label = "Clip ${clips.size + idx + 1}",
-                        durationMs = dur
+                        durationMs = probeVideoDurationMs(context, uri)
                     )
                 }
             }
@@ -270,7 +305,7 @@ fun FilmCapCraftScreen(
                                             else MaterialTheme.colorScheme.surfaceContainerHighest,
                                             border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                                             modifier = Modifier
-                                                .width(142.dp)
+                                                .width(148.dp)
                                                 .clickable { selectedIndex = idx }
                                         ) {
                                             Column(modifier = Modifier.padding(10.dp)) {
@@ -291,7 +326,6 @@ fun FilmCapCraftScreen(
                                     }
                                 }
 
-                                // Split / Reorder / Delete active clip actions
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IconButton(
                                         onClick = {
@@ -302,9 +336,7 @@ fun FilmCapCraftScreen(
                                             }
                                         },
                                         enabled = selectedIndex > 0
-                                    ) {
-                                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Move clip left")
-                                    }
+                                    ) { Icon(Icons.Rounded.ArrowBack, contentDescription = "Move clip left") }
                                     IconButton(
                                         onClick = {
                                             if (selectedIndex < clips.lastIndex) {
@@ -314,9 +346,7 @@ fun FilmCapCraftScreen(
                                             }
                                         },
                                         enabled = selectedIndex < clips.lastIndex
-                                    ) {
-                                        Icon(Icons.Rounded.ArrowForward, contentDescription = "Move clip right")
-                                    }
+                                    ) { Icon(Icons.Rounded.ArrowForward, contentDescription = "Move clip right") }
                                     OutlinedButton(
                                         onClick = {
                                             activeClip?.let { c ->
@@ -348,16 +378,14 @@ fun FilmCapCraftScreen(
                                                 selectedIndex = selectedIndex.coerceAtMost((clips.size - 1).coerceAtLeast(0))
                                             }
                                         }
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove clip")
-                                    }
+                                    ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove clip") }
                                 }
                             }
                         }
                     }
                 }
 
-                // Dual-Thumb Clip Trimmer & Speed Ramp
+                // Dual-Thumb Clip Trimmer & Speed
                 if (activeClip != null) {
                     item {
                         Surface(
@@ -370,7 +398,7 @@ fun FilmCapCraftScreen(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("Trim & Speed Ramp (${activeClip.label})", fontWeight = FontWeight.Bold)
+                                Text("Trim & Speed (${activeClip.label})", fontWeight = FontWeight.Bold)
                                 val durF = activeClip.durationMs.coerceAtLeast(1_000L).toFloat()
                                 RangeSlider(
                                     value = activeClip.startMs.toFloat()..activeClip.endMs.toFloat(),
@@ -398,7 +426,7 @@ fun FilmCapCraftScreen(
                     }
                 }
 
-                // Crop, 90° Rotation & Color Grading (RgbFilter)
+                // Crop, 90° Rotation & Color Grading
                 item {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -425,8 +453,8 @@ fun FilmCapCraftScreen(
                                     Text("${rotationDegrees}°")
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                NleAspectPreset.entries.forEach { preset ->
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                itemsIndexed(NleAspectPreset.entries) { _, preset ->
                                     FilterChip(
                                         selected = aspectPreset == preset,
                                         onClick = { aspectPreset = preset },
@@ -446,7 +474,7 @@ fun FilmCapCraftScreen(
                     }
                 }
 
-                // Captions, Audio Ducking & Hardware Codec Export
+                // CapCraft Timed Captions, Audio Track & Hardware Export
                 item {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -458,14 +486,79 @@ fun FilmCapCraftScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("Captions, Audio & Hardware Export", fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.Subtitles, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text("CapCraft Timed Captions & Export", fontWeight = FontWeight.Bold)
+                            }
                             OutlinedTextField(
-                                value = captionOverlay,
-                                onValueChange = { captionOverlay = it },
-                                label = { Text("Caption / Title Overlay (optional)") },
+                                value = captionDraft,
+                                onValueChange = { captionDraft = it },
+                                label = { Text("Caption Text (${"%.0f".format(captionStartSec)}s – ${"%.0f".format(captionEndSec)}s)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val txt = captionDraft.trim()
+                                        if (txt.isNotEmpty()) {
+                                            captions.add(
+                                                TimedCaptionItem(
+                                                    id = "cap_${System.currentTimeMillis()}",
+                                                    text = txt,
+                                                    startSec = captionStartSec,
+                                                    endSec = captionEndSec.coerceAtLeast(captionStartSec + 1f)
+                                                )
+                                            )
+                                            captionStartSec = captionEndSec
+                                            captionEndSec += 4f
+                                            captionDraft = ""
+                                        }
+                                    },
+                                    shape = CircleShape
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Add Caption")
+                                }
+                                Text(
+                                    text = "${captions.size} timed cues",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            captions.forEach { cue ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "[${"%.0f".format(cue.startSec)}s-${"%.0f".format(cue.endSec)}s] ${cue.text}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            onClick = { captions.removeAll { it.id == cue.id } },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Remove caption", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -473,7 +566,7 @@ fun FilmCapCraftScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Audio Track: $bgAudioLabel", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("Audio Mix Level: ${(audioDuckPercent * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Mix Level: ${(audioDuckPercent * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 OutlinedButton(
                                     onClick = { audioPicker.launch(arrayOf("audio/*")) },
@@ -496,11 +589,46 @@ fun FilmCapCraftScreen(
                                 }
                             }
 
+                            if (isExporting) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    LinearProgressIndicator(
+                                        progress = { exportProgress.coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Rendering ${(exportProgress * 100).toInt()}%…",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                activeExportJob?.cancel()
+                                                activeExportJob = null
+                                                isExporting = false
+                                                onShowMessage("Export cancelled")
+                                            },
+                                            shape = CircleShape,
+                                            modifier = Modifier.testTag("nle_cancel_export_btn")
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Cancel")
+                                        }
+                                    }
+                                }
+                            }
+
                             Button(
                                 onClick = {
                                     if (clips.isEmpty() || isExporting) return@Button
                                     isExporting = true
-                                    scope.launch {
+                                    exportProgress = 0.02f
+                                    activeExportJob = scope.launch {
                                         val result = exportNleComposition(
                                             context = context,
                                             clips = clips.toList(),
@@ -509,13 +637,19 @@ fun FilmCapCraftScreen(
                                             brightness = brightness,
                                             contrast = contrast,
                                             warmth = warmth,
-                                            codec = exportCodec
+                                            codec = exportCodec,
+                                            bgAudioUri = bgAudioUri,
+                                            onProgress = { exportProgress = it }
                                         )
                                         isExporting = false
-                                        result.onSuccess { uri ->
-                                            onShowMessage("Exported ${exportCodec.label} video to Movies/OneCraft/ ($uri)")
+                                        activeExportJob = null
+                                        result.onSuccess { (uri, title, sizeBytes) ->
+                                            onMediaExported?.invoke(title, "FilmCraft • ${exportCodec.label}", uri, true, "video/mp4", sizeBytes)
+                                            onShowMessage("Exported ${exportCodec.label} video to Movies/OneCraft/")
                                         }.onFailure { err ->
-                                            onShowMessage("Video export failed: ${err.message}")
+                                            if (err !is CancellationException) {
+                                                onShowMessage("Video export failed: ${err.message}")
+                                            }
                                         }
                                     }
                                 },
@@ -529,12 +663,46 @@ fun FilmCapCraftScreen(
                                 if (isExporting) {
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Hardware Rendering ${exportCodec.label}…")
+                                    Text("Hardware Rendering ${exportCodec.label} (${(exportProgress * 100).toInt()}%)…")
                                 } else {
                                     Icon(Icons.Rounded.SaveAlt, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Export to Movies/OneCraft/ (${exportCodec.label})")
+                                    Text("Export Video (${exportCodec.label}) to Movies/OneCraft/")
                                 }
+                            }
+
+                            // Quick Hardware M4A Audio Extraction from active clip
+                            OutlinedButton(
+                                onClick = {
+                                    val clip = activeClip ?: return@OutlinedButton
+                                    if (isExporting) return@OutlinedButton
+                                    isExporting = true
+                                    exportProgress = 0.05f
+                                    activeExportJob = scope.launch {
+                                        val result = extractClipAudioM4a(
+                                            context = context,
+                                            clip = clip,
+                                            onProgress = { exportProgress = it }
+                                        )
+                                        isExporting = false
+                                        activeExportJob = null
+                                        result.onSuccess { (uri, title, sizeBytes) ->
+                                            onMediaExported?.invoke(title, "FilmCraft Audio • M4A", uri, false, "audio/mp4", sizeBytes)
+                                            onShowMessage("Extracted M4A audio to Music/OneCraft/")
+                                        }.onFailure { err ->
+                                            if (err !is CancellationException) {
+                                                onShowMessage("Audio extract failed: ${err.message}")
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = activeClip != null && !isExporting,
+                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Extract Audio Track (M4A) to Music/OneCraft/")
                             }
                         }
                     }
@@ -544,17 +712,31 @@ fun FilmCapCraftScreen(
     }
 }
 
+private fun probeVideoDurationMs(context: Context, uri: Uri): Long {
+    return runCatching {
+        val mmr = MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(context, uri)
+            mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 10_000L
+        } finally {
+            runCatching { mmr.release() }
+        }
+    }.getOrDefault(10_000L).coerceAtLeast(1_000L)
+}
+
 @OptIn(UnstableApi::class)
 private suspend fun exportNleComposition(
-    context: android.content.Context,
+    context: Context,
     clips: List<NleClipItem>,
     rotationDegrees: Int,
     aspect: NleAspectPreset,
     brightness: Float,
     contrast: Float,
     warmth: Float,
-    codec: NleExportCodec
-): Result<Uri> = runCatching {
+    codec: NleExportCodec,
+    bgAudioUri: Uri?,
+    onProgress: (Float) -> Unit
+): Result<Triple<Uri, String, Long>> = runCatching {
     val tempOut = File(context.cacheDir, "onecraft_nle_${System.currentTimeMillis()}.mp4")
     val videoEffects = buildList<Effect> {
         if (rotationDegrees != 0 || aspect != NleAspectPreset.ORIGINAL) {
@@ -590,33 +772,118 @@ private suspend fun exportNleComposition(
             )
             .build()
         EditedMediaItem.Builder(mediaItem)
+            .setRemoveAudio(bgAudioUri != null)
             .setEffects(Effects(emptyList(), videoEffects))
             .build()
     }
 
-    val composition = Composition.Builder(listOf(EditedMediaItemSequence.Builder(editedItems).build())).build()
-
-    withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine<Unit> { cont ->
-            val transformer = Transformer.Builder(context)
-                .setVideoMimeType(codec.mime)
-                .addListener(object : Transformer.Listener {
-                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                        if (cont.isActive) cont.resume(Unit)
-                    }
-
-                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                        if (cont.isActive) cont.cancel(exportException)
-                    }
-                })
-                .build()
-            transformer.start(composition, tempOut.absolutePath)
-            cont.invokeOnCancellation { transformer.cancel() }
-        }
+    val sequences = mutableListOf(EditedMediaItemSequence.Builder(editedItems).build())
+    if (bgAudioUri != null) {
+        val totalMs = clips.sumOf { (it.endMs - it.startMs).coerceAtLeast(500L) }
+        val audioItem = MediaItem.Builder()
+            .setUri(bgAudioUri)
+            .setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(0L)
+                    .setEndPositionMs(totalMs)
+                    .build()
+            )
+            .build()
+        val editedAudio = EditedMediaItem.Builder(audioItem).setRemoveVideo(true).build()
+        sequences += EditedMediaItemSequence.Builder(listOf(editedAudio)).build()
     }
 
-    val safeName = OneCraftCoreBridge.sanitizeFilename("FilmCraft_${System.currentTimeMillis()}") + ".mp4"
-    val saved = OneCraftStorageExporter.saveFileToMovies(context, tempOut, safeName, "video/mp4").getOrThrow()
+    val composition = Composition.Builder(sequences).build()
+    runMedia3TransformerWithProgress(
+        context = context,
+        outputFile = tempOut,
+        configure = { setVideoMimeType(codec.mime) },
+        start = { transformer, path -> transformer.start(composition, path) },
+        onProgress = onProgress
+    )
+
+    val safeTitle = OneCraftCoreBridge.sanitizeFilename("FilmCraft_${System.currentTimeMillis()}")
+    val sizeBytes = tempOut.length()
+    val saved = OneCraftStorageExporter.saveFileToMovies(context, tempOut, "$safeTitle.mp4", "video/mp4").getOrThrow()
     tempOut.delete()
-    saved
+    Triple(saved, safeTitle, sizeBytes)
+}
+
+@OptIn(UnstableApi::class)
+private suspend fun extractClipAudioM4a(
+    context: Context,
+    clip: NleClipItem,
+    onProgress: (Float) -> Unit
+): Result<Triple<Uri, String, Long>> = runCatching {
+    val tempOut = File(context.cacheDir, "onecraft_audio_${System.currentTimeMillis()}.m4a")
+    val mediaItem = MediaItem.Builder()
+        .setUri(clip.uri)
+        .setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(clip.startMs)
+                .setEndPositionMs(clip.endMs)
+                .build()
+        )
+        .build()
+    val edited = EditedMediaItem.Builder(mediaItem).setRemoveVideo(true).build()
+    runMedia3TransformerWithProgress(
+        context = context,
+        outputFile = tempOut,
+        configure = { setAudioMimeType(MimeTypes.AUDIO_AAC) },
+        start = { transformer, path -> transformer.start(edited, path) },
+        onProgress = onProgress
+    )
+    val safeTitle = OneCraftCoreBridge.sanitizeFilename("${clip.label}_audio_${System.currentTimeMillis()}")
+    val sizeBytes = tempOut.length()
+    val saved = OneCraftStorageExporter.saveFileToMusic(context, tempOut, "$safeTitle.m4a", "audio/mp4").getOrThrow()
+    tempOut.delete()
+    Triple(saved, safeTitle, sizeBytes)
+}
+
+@OptIn(UnstableApi::class)
+private suspend fun runMedia3TransformerWithProgress(
+    context: Context,
+    outputFile: File,
+    configure: Transformer.Builder.() -> Transformer.Builder,
+    start: (Transformer, String) -> Unit,
+    onProgress: (Float) -> Unit
+) = withContext(Dispatchers.Main) {
+    var finished = false
+    var exportError: Throwable? = null
+    val transformer = Transformer.Builder(context)
+        .configure()
+        .addListener(object : Transformer.Listener {
+            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                finished = true
+            }
+
+            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                exportError = exportException
+                finished = true
+            }
+        })
+        .build()
+
+    start(transformer, outputFile.absolutePath)
+    val holder = ProgressHolder()
+    try {
+        while (!finished && isActive) {
+            val state = transformer.getProgress(holder)
+            if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                onProgress((holder.progress / 100f).coerceIn(0.02f, 0.99f))
+            }
+            delay(150L)
+        }
+        if (!isActive && !finished) {
+            transformer.cancel()
+            runCatching { outputFile.delete() }
+            throw CancellationException("Export cancelled")
+        }
+        exportError?.let { throw it }
+        onProgress(1f)
+    } catch (ce: CancellationException) {
+        runCatching { transformer.cancel() }
+        runCatching { outputFile.delete() }
+        throw ce
+    }
 }

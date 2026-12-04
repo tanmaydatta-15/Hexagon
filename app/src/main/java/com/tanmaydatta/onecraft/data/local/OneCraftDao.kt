@@ -108,6 +108,9 @@ interface OneCraftDao {
     @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun deletePlaylistTrackRefs(playlistId: Long)
 
+    @Query("DELETE FROM track_records WHERE trackId = :trackId")
+    suspend fun deleteTrackById(trackId: String)
+
     @Transaction
     suspend fun replacePlaylistTracks(playlistId: Long, refs: List<PlaylistTrackCrossRef>) {
         deletePlaylistTrackRefs(playlistId)

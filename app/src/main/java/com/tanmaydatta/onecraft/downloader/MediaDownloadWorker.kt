@@ -177,6 +177,16 @@ class MediaDownloadWorker(
                 ext.uppercase()
             ).distinct().joinToString(" • ")
 
+            val savedThumbUriString: String? = out.thumbnailFile?.takeIf { it.exists() && it.length() > 256L }?.let { srcThumb ->
+                runCatching {
+                    val thumbDir = File(applicationContext.filesDir, "thumbnails").apply { mkdirs() }
+                    val extThumb = srcThumb.extension.lowercase().ifBlank { "jpg" }
+                    val destThumb = File(thumbDir, "thumb_${taskId.take(16)}.$extThumb")
+                    srcThumb.copyTo(destThumb, overwrite = true)
+                    Uri.fromFile(destThumb).toString()
+                }.getOrNull()
+            }
+
             if (autoImport) {
                 val dao = OneCraftDatabase.getInstance(applicationContext).oneCraftDao()
                 val repo = OneCraftRepository(applicationContext, dao)
@@ -188,7 +198,9 @@ class MediaDownloadWorker(
                     uriString = exportedUri.toString(),
                     mediaType = if (out.isVideo) MediaType.VIDEO else MediaType.AUDIO,
                     mimeType = mimeType,
-                    sizeBytes = out.file.length()
+                    sizeBytes = out.file.length(),
+                    artworkUriString = savedThumbUriString,
+                    durationMs = out.durationMs
                 )
             }
 

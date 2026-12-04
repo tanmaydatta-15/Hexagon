@@ -99,7 +99,9 @@ import com.tanmaydatta.onecraft.ui.components.groupedTrackItems
 import com.tanmaydatta.onecraft.ui.components.rememberSizedImageRequest
 import com.tanmaydatta.onecraft.ui.components.safeDrawableResId
 import androidx.compose.ui.graphics.Brush
+import com.tanmaydatta.onecraft.ui.components.BoxyMusicSquareCard
 import com.tanmaydatta.onecraft.ui.components.TrackArtwork
+import com.tanmaydatta.onecraft.ui.components.YouTubeStyleVideoCard
 import com.tanmaydatta.onecraft.ui.theme.oneCraftBackPillColor
 import com.tanmaydatta.onecraft.ui.theme.oneCraftDividerColor
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
@@ -108,11 +110,12 @@ import com.tanmaydatta.onecraft.ui.theme.isLightScheme
 
 private val libraryFilterChips = listOf(
     "Playlists",
+    "Videos",
     "All",
-    "FLAC / Lossless",
-    "MP3 / M4A",
     "Songs",
     "Albums",
+    "FLAC / Lossless",
+    "MP3 / M4A",
     "Artists"
 )
 
@@ -145,6 +148,9 @@ fun LibraryScreen(
     onAddToPlaylist: (MediaTrack) -> Unit,
     onToggleLike: (MediaTrack) -> Unit,
     onConvertOrExtract: (MediaTrack) -> Unit,
+    onEditInFilmCraft: (MediaTrack) -> Unit = {},
+    onShareTrack: (MediaTrack) -> Unit = {},
+    onDeleteTrack: (MediaTrack) -> Unit = {},
     onShowSongInfo: (MediaTrack) -> Unit = {},
     onChangeArtistImage: (String, Uri) -> Unit = { _, _ -> },
     onRequestPrefetchArtists: (List<String>) -> Unit = {},
@@ -361,12 +367,19 @@ fun LibraryScreen(
                 m.contains("mpeg") || m.contains("mp4a") || m.contains("aac") || m.contains("opus")
         }
     }
+    val videoTracks = remember(sortedTracks) {
+        sortedTracks.filter { it.mediaType == MediaType.VIDEO }
+    }
+    val audioTracks = remember(sortedTracks) {
+        sortedTracks.filter { it.mediaType == MediaType.AUDIO }
+    }
     val playlistRows = remember(playlists) { playlists.chunked(2) }
-    val albums = remember(sortedTracks) {
-        sortedTracks.groupBy {
+    val albums = remember(audioTracks) {
+        audioTracks.groupBy {
             it.album.takeIf { a -> a.isNotBlank() && !a.equals("<unknown>", true) } ?: "OneCraft"
         }.entries.toList()
     }
+    val albumRows = remember(albums) { albums.chunked(2) }
 
     val libraryChipsRow: @Composable () -> Unit = {
         LazyRow(
@@ -685,27 +698,147 @@ fun LibraryScreen(
                     }
                 }
 
-                "All", "Songs" -> {
+                "Videos" -> {
+                    if (videoTracks.isEmpty()) {
+                        item(key = "videos_empty", contentType = "empty_notice") {
+                            EmptyLibraryNotice(
+                                message = "No local or downloaded videos found yet. Download a video or tap Scan MediaStore.",
+                                onAction = onRescanMedia
+                            )
+                        }
+                    } else {
+                        items(
+                            items = videoTracks,
+                            key = { "lib_yt_video_${it.id}" },
+                            contentType = { "yt_video_card" }
+                        ) { video ->
+                            YouTubeStyleVideoCard(
+                                track = video,
+                                isActive = video.id == currentTrackId,
+                                onPlay = { onPlayTrack(video, videoTracks) },
+                                onEditInFilmCraft = { onEditInFilmCraft(video) },
+                                onExtractAudio = { onConvertOrExtract(video) },
+                                onShare = { onShareTrack(video) },
+                                onDelete = { onDeleteTrack(video) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+
+                "All" -> {
                     if (sortedTracks.isEmpty()) {
-                        item(key = "songs_empty", contentType = "empty_notice") {
+                        item(key = "all_empty", contentType = "empty_notice") {
                             EmptyLibraryNotice(
                                 message = "No media discovered yet. Tap Scan MediaStore or download from URL.",
                                 onAction = onRescanMedia
                             )
                         }
                     } else {
-                        groupedTrackItems(
-                            tracks = sortedTracks,
-                            queueContext = sortedTracks,
-                            currentTrackId = currentTrackId,
-                            keyPrefix = "lib_songs",
-                            onPlayTrack = onPlayTrack,
-                            onPlayNext = onPlayNext,
-                            onAddToPlaylist = onAddToPlaylist,
-                            onToggleLike = onToggleLike,
-                            onConvertOrExtract = onConvertOrExtract,
-                            onShowSongInfo = onShowSongInfo
-                        )
+                        if (videoTracks.isNotEmpty()) {
+                            item(key = "all_videos_header", contentType = "section_header") {
+                                Text(
+                                    text = "Videos (${videoTracks.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                                )
+                            }
+                            items(
+                                items = videoTracks,
+                                key = { "lib_all_video_${it.id}" },
+                                contentType = { "yt_video_card" }
+                            ) { video ->
+                                YouTubeStyleVideoCard(
+                                    track = video,
+                                    isActive = video.id == currentTrackId,
+                                    onPlay = { onPlayTrack(video, videoTracks) },
+                                    onEditInFilmCraft = { onEditInFilmCraft(video) },
+                                    onExtractAudio = { onConvertOrExtract(video) },
+                                    onShare = { onShareTrack(video) },
+                                    onDelete = { onDeleteTrack(video) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                        if (audioTracks.isNotEmpty()) {
+                            item(key = "all_music_header", contentType = "section_header") {
+                                Text(
+                                    text = "Music (${audioTracks.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                                )
+                            }
+                            val musicRows = audioTracks.chunked(2)
+                            itemsIndexed(
+                                items = musicRows,
+                                key = { idx, row -> "lib_all_music_row_${idx}_${row.first().id}" },
+                                contentType = { _, _ -> "music_grid_row" }
+                            ) { _, pair ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    pair.forEach { track ->
+                                        BoxyMusicSquareCard(
+                                            track = track,
+                                            isActive = track.id == currentTrackId,
+                                            onClick = { onPlayTrack(track, audioTracks) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "Songs" -> {
+                    if (audioTracks.isEmpty()) {
+                        item(key = "songs_empty", contentType = "empty_notice") {
+                            EmptyLibraryNotice(
+                                message = "No audio tracks discovered yet. Tap Scan MediaStore or download from URL.",
+                                onAction = onRescanMedia
+                            )
+                        }
+                    } else {
+                        val songRows = audioTracks.chunked(2)
+                        itemsIndexed(
+                            items = songRows,
+                            key = { idx, row -> "lib_song_row_${idx}_${row.first().id}" },
+                            contentType = { _, _ -> "music_grid_row" }
+                        ) { _, pair ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                pair.forEach { track ->
+                                    BoxyMusicSquareCard(
+                                        track = track,
+                                        isActive = track.id == currentTrackId,
+                                        onClick = { onPlayTrack(track, audioTracks) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -713,7 +846,7 @@ fun LibraryScreen(
                     if (losslessTracks.isEmpty()) {
                         item(key = "lossless_empty", contentType = "empty_notice") {
                             EmptyLibraryNotice(
-                                message = "No FLAC or WAV lossless tracks yet. Convert audio to FLAC in Explore.",
+                                message = "No FLAC or WAV lossless tracks yet. Convert audio to FLAC in Craft.",
                                 actionLabel = "Scan Media",
                                 onAction = onRescanMedia
                             )
@@ -760,67 +893,62 @@ fun LibraryScreen(
                 }
 
                 "Albums" -> {
-                    itemsIndexed(
-                        items = albums,
-                        key = { _, entry -> "album_${entry.key}" },
-                        contentType = { _, _ -> "album_row" }
-                    ) { index, (albumName, albumTracks) ->
-                        val rep = albumTracks.first()
-                        val shape = remember(index, albums.size) { groupedCardShape(index, albums.size) }
-                        val bottomSpacing = if (index < albums.lastIndex) 2.dp else 0.dp
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 16.dp, bottom = bottomSpacing)
-                                .clip(shape)
-                                .clickable { onPlayTrack(rep, albumTracks) },
-                            shape = shape,
-                            color = MaterialTheme.colorScheme.glassSurfaceColor(0.76f),
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor())
-                        ) {
+                    if (albumRows.isEmpty()) {
+                        item(key = "albums_empty", contentType = "empty_notice") {
+                            EmptyLibraryNotice(
+                                message = "No albums found yet. Scan device media or download tracks.",
+                                onAction = onRescanMedia
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = albumRows,
+                            key = { idx, row -> "album_row_${idx}_${row.first().key}" },
+                            contentType = { _, _ -> "album_grid_row" }
+                        ) { _, pair ->
                             Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                val safeAlbumArt = safeDrawableResId(rep.artworkResId, R.drawable.img_cover_velvet_1794995218473)
-                                if (!rep.artworkUriString.isNullOrBlank()) {
-                                    val req = rememberSizedImageRequest(rep.artworkUriString, 160)
-                                    AsyncImage(
-                                        model = req,
-                                        contentDescription = albumName,
-                                        contentScale = ContentScale.Crop,
-                                        error = painterResource(id = safeAlbumArt),
+                                pair.forEach { (albumName, albumTracks) ->
+                                    val rep = albumTracks.first()
+                                    Column(
                                         modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                    )
-                                } else {
-                                    Image(
-                                        painter = painterResource(id = safeAlbumArt),
-                                        contentDescription = albumName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                    )
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable { onPlayTrack(rep, albumTracks) }
+                                            .testTag("album_square_${albumName.lowercase().replace(" ", "_")}")
+                                    ) {
+                                        TrackArtwork(
+                                            track = rep,
+                                            cornerRadius = 16.dp,
+                                            decodeSizePx = 360,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f)
+                                        )
+                                        Spacer(modifier = Modifier.height(7.dp))
+                                        Text(
+                                            text = albumName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${cleanArtistLabel(rep)} • ${albumTracks.size} tracks",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = albumName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${cleanArtistLabel(rep)} • ${albumTracks.size} tracks",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }

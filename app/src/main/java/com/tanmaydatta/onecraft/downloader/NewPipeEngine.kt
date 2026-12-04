@@ -69,7 +69,8 @@ data class NewPipeExtractedStream(
     val audioExtension: String?,
     val audioCodecBadge: String?,
     val muxedFallbackUrl: String?,
-    val subtitleUrl: String?
+    val subtitleUrl: String?,
+    val thumbnailUrl: String? = null
 )
 
 class NewPipeEngine(
@@ -151,6 +152,11 @@ class NewPipeEngine(
                     ?.content
             } else null
 
+            val bestThumbUrl = info.thumbnails.orEmpty()
+                .maxByOrNull { it.width }
+                ?.url
+                ?.takeIf { it.isNotBlank() }
+
             if (audioOnly) {
                 val chosenAudio = bestAudio ?: error("No audio stream extracted by NewPipeExtractor")
                 return@runCatching NewPipeExtractedStream(
@@ -165,7 +171,8 @@ class NewPipeEngine(
                     audioExtension = inferAudioExt(chosenAudio),
                     audioCodecBadge = inferAudioCodecBadge(chosenAudio),
                     muxedFallbackUrl = null,
-                    subtitleUrl = subtitleUrl
+                    subtitleUrl = subtitleUrl,
+                    thumbnailUrl = bestThumbUrl
                 )
             }
 
@@ -196,7 +203,8 @@ class NewPipeEngine(
                     audioExtension = inferAudioExt(bestAudio),
                     audioCodecBadge = inferAudioCodecBadge(bestAudio),
                     muxedFallbackUrl = bestMuxed?.content,
-                    subtitleUrl = subtitleUrl
+                    subtitleUrl = subtitleUrl,
+                    thumbnailUrl = bestThumbUrl
                 )
             } else if (bestMuxed != null) {
                 NewPipeExtractedStream(
@@ -211,7 +219,8 @@ class NewPipeEngine(
                     audioExtension = null,
                     audioCodecBadge = "AAC",
                     muxedFallbackUrl = bestMuxed.content,
-                    subtitleUrl = subtitleUrl
+                    subtitleUrl = subtitleUrl,
+                    thumbnailUrl = bestThumbUrl
                 )
             } else {
                 error("No playable video stream extracted by NewPipeExtractor")

@@ -81,6 +81,16 @@ class MediaConverterEngine(
     private val context: Context,
     private val repository: OneCraftRepository
 ) {
+    private val activeTransformers = java.util.concurrent.ConcurrentHashMap<String, Transformer>()
+
+    fun cancelActiveJob(jobId: String) {
+        FfmpegKitEngine.cancelTask(jobId)
+        activeTransformers.remove(jobId)?.let { transformer ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                runCatching { transformer.cancel() }
+            }
+        }
+    }
     suspend fun inspectVideoMetrics(uri: Uri): VideoFileMetrics = withContext(Dispatchers.IO) {
         val name = queryDisplayName(uri) ?: "Selected Video"
         val size = queryFileSize(uri)
@@ -401,9 +411,9 @@ class MediaConverterEngine(
         val detail = when (targetFormat) {
             AudioTargetFormat.M4A -> "M4A (AAC) via hardware Media3 Transformer"
             AudioTargetFormat.MP3 -> "MP3 (${mp3Bitrate.label}) via libmp3lame"
-            AudioTargetFormat.IAMF -> "IAMF (${mp3Bitrate.kbps ?: 192} kbps Opus) via AOMedia/FFmpegKit"
+            AudioTargetFormat.IAMF -> "IAMF (${mp3Bitrate.kbps ?: 192} kbps Opus) via AOMedia/FFmpeg"
             AudioTargetFormat.OPUS -> "Opus (${mp3Bitrate.kbps ?: 192} kbps) via libopus"
-            else -> "${targetFormat.label} via FFmpegKit (${targetFormat.ffmpegCodec})"
+            else -> "${targetFormat.label} via FFmpeg (${targetFormat.ffmpegCodec})"
         }
         val baseJob = ConversionJobUi(
             id = jobId,
@@ -470,7 +480,7 @@ class MediaConverterEngine(
                         }.getOrThrow()
                     }
                 } else {
-                    // Native FFmpegKit unavailable on this ABI/device — fall back cleanly to Media3 Transformer AAC (.m4a)
+                    // Native FFmpeg unavailable on this ABI/device — fall back cleanly to Media3 Transformer AAC (.m4a)
                     effectiveFormat = AudioTargetFormat.M4A
                     tempOut = File(context.cacheDir, "aud_out_${System.currentTimeMillis()}.m4a")
                     repository.upsertConversionJob(

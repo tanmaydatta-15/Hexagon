@@ -1,8 +1,8 @@
 /*
  * OneCraft — Unified Offline-First Media & Creative Suite
  * Copyright (C) 2025-2026 Tanmay Datta
- * ProCraft Digital Painting Canvas (multi-layer stack, brush engine, undo/redo, PNG/AVIF export)
- * & ToonCraft 2D Frame-by-Frame Animation Studio (onion skinning, 6-30 FPS playback, MP4/GIF export).
+ * ProCraft Digital Painting Canvas (multi-layer stack, HSV color picker, undo/redo, PNG/AVIF/SAF export)
+ * & ToonCraft 2D Frame-by-Frame Animation Studio (onion skinning, 6-30 FPS playback, MP4 export via bundled FFmpeg).
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.studio
@@ -12,7 +12,8 @@ import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +22,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +40,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Layers
@@ -49,10 +51,12 @@ import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -70,6 +74,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -80,11 +85,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.ReturnCode
+import com.tanmaydatta.onecraft.converter.FfmpegKitEngine
 import com.tanmaydatta.onecraft.converter.NextGenImageCodec
 import com.tanmaydatta.onecraft.ui.components.OneCraftSegmentedPill
 import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
@@ -138,11 +141,16 @@ fun ProToonCraftScreen(
 
     var mode by remember { mutableStateOf(PaintStudioMode.PROCRAFT) }
     var brushColor by remember { mutableStateOf(Color(0xFF111111)) }
+    var showHsvPicker by remember { mutableStateOf(false) }
+    var hue by remember { mutableFloatStateOf(352f) }
+    var saturation by remember { mutableFloatStateOf(0.92f) }
+    var valueLightness by remember { mutableFloatStateOf(0.72f) }
     var brushSize by remember { mutableFloatStateOf(10f) }
     var brushOpacity by remember { mutableFloatStateOf(1f) }
     var isEraser by remember { mutableStateOf(false) }
+    var isExportingAnim by remember { mutableStateOf(false) }
 
-    // ProCraft multi-layer state
+    // ProCraft multi-layer state (index 0 = top layer)
     val layers = remember {
         mutableStateListOf(
             CanvasLayer(1, "Ink Linework"),
@@ -162,6 +170,26 @@ fun ProToonCraftScreen(
     var inProgressPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var canvasSize by remember { mutableStateOf(IntSize(1024, 1024)) }
 
+    // SAF Save-As PNG launcher
+    val savePngSafLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("image/png")
+    ) { destUri ->
+        if (destUri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val frameStrokes = frames.getOrElse(activeFrameIdx) { frames.first() }.toList()
+                    val bmp = renderCanvasFrame(canvasSize, frameStrokes, layers.toList())
+                    context.contentResolver.openOutputStream(destUri)?.use { out ->
+                        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    } ?: error("Unable to open output stream")
+                    bmp.recycle()
+                }
+            }
+            onShowMessage(if (res.isSuccess) "Saved PNG via Files" else "SAF save failed: ${res.exceptionOrNull()?.message}")
+        }
+    }
+
     // Live ToonCraft animation playback loop
     LaunchedEffect(isPlayingAnim, fps, frames.size) {
         while (isPlayingAnim && frames.size > 1) {
@@ -171,6 +199,8 @@ fun ProToonCraftScreen(
     }
 
     val currentFrameStrokes = frames.getOrElse(activeFrameIdx) { frames.first() }
+    val activeLayerIdx = layers.indexOfFirst { it.id == activeLayerId }.coerceAtLeast(0)
+    val activeLayer = layers.getOrNull(activeLayerIdx)
 
     Surface(
         modifier = modifier
@@ -186,7 +216,7 @@ fun ProToonCraftScreen(
         ) {
             OneCraftSubScreenHeader(
                 title = if (mode == PaintStudioMode.PROCRAFT) "ProCraft Canvas" else "ToonCraft 2D",
-                subtitle = if (mode == PaintStudioMode.PROCRAFT) "Multi-layer Painting • PNG / AVIF" else "Frame Studio • Onion Skinning • MP4 / GIF",
+                subtitle = if (mode == PaintStudioMode.PROCRAFT) "Multi-layer Painting • HSV • PNG / AVIF" else "Frame Studio • Onion Skinning • MP4 Export",
                 onBack = onBack,
                 backTestTag = "pro_toon_back_btn"
             )
@@ -244,7 +274,6 @@ fun ProToonCraftScreen(
                     .testTag("procraft_canvas")
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Onion skinning in ToonCraft mode (previous = crimson ghost, next = cyan ghost)
                     if (mode == PaintStudioMode.TOONCRAFT && onionSkinEnabled && !isPlayingAnim) {
                         frames.getOrNull(activeFrameIdx - 1)?.forEach { s ->
                             drawBrushStroke(s.copy(color = Color(0xFFB80F24), alpha = 0.22f))
@@ -254,7 +283,6 @@ fun ProToonCraftScreen(
                         }
                     }
 
-                    // Draw strokes ordered by layer stack (or all strokes in ToonCraft)
                     if (mode == PaintStudioMode.PROCRAFT) {
                         layers.reversed().filter { it.visible }.forEach { layer ->
                             currentFrameStrokes.filter { it.layerId == layer.id }.forEach { s ->
@@ -279,7 +307,7 @@ fun ProToonCraftScreen(
                 }
             }
 
-            // Brush Palette, Undo/Redo, Layers or Frame Timeline
+            // Brush Palette, HSV Picker, Undo/Redo, Layers or Frame Timeline
             Surface(
                 shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -289,14 +317,39 @@ fun ProToonCraftScreen(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Swatches + Undo/Redo + Eraser
+                    // Swatches + HSV Toggle + Undo/Redo + Eraser
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            paintSwatches.forEach { c ->
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.sweepGradient(
+                                                listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+                                            )
+                                        )
+                                        .border(
+                                            width = if (showHsvPicker) 2.5.dp else 1.dp,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            isEraser = false
+                                            showHsvPicker = !showHsvPicker
+                                        }
+                                )
+                            }
+                            items(paintSwatches.size) { i ->
+                                val c = paintSwatches[i]
                                 Box(
                                     modifier = Modifier
                                         .size(26.dp)
@@ -314,7 +367,7 @@ fun ProToonCraftScreen(
                                 )
                             }
                         }
-                        Row {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             FilterChip(selected = isEraser, onClick = { isEraser = !isEraser }, label = { Text("Erase") })
                             IconButton(
                                 onClick = {
@@ -335,6 +388,59 @@ fun ProToonCraftScreen(
                         }
                     }
 
+                    // Expandable HSV Color Mixer
+                    if (showHsvPicker) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(brushColor)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Hue ${hue.toInt()}°", style = MaterialTheme.typography.labelSmall)
+                                Slider(
+                                    value = hue,
+                                    onValueChange = {
+                                        hue = it
+                                        isEraser = false
+                                        brushColor = Color.hsv(hue, saturation, valueLightness)
+                                    },
+                                    valueRange = 0f..359f
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Sat ${(saturation * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                                Slider(
+                                    value = saturation,
+                                    onValueChange = {
+                                        saturation = it
+                                        isEraser = false
+                                        brushColor = Color.hsv(hue, saturation, valueLightness)
+                                    },
+                                    valueRange = 0f..1f
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Val ${(valueLightness * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                                Slider(
+                                    value = valueLightness,
+                                    onValueChange = {
+                                        valueLightness = it
+                                        isEraser = false
+                                        brushColor = Color.hsv(hue, saturation, valueLightness)
+                                    },
+                                    valueRange = 0.05f..1f
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -345,14 +451,17 @@ fun ProToonCraftScreen(
                             Slider(value = brushSize, onValueChange = { brushSize = it }, valueRange = 2f..36f)
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Opacity ${(brushOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                            Text("Brush Opacity ${(brushOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
                             Slider(value = brushOpacity, onValueChange = { brushOpacity = it }, valueRange = 0.1f..1f)
                         }
                     }
 
                     if (mode == PaintStudioMode.PROCRAFT) {
-                        // Layer Stack Bar
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Layer Stack Bar with Reorder, Delete & Visibility
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             itemsIndexed(layers) { idx, layer ->
                                 FilterChip(
                                     selected = activeLayerId == layer.id,
@@ -385,12 +494,64 @@ fun ProToonCraftScreen(
                             }
                         }
 
+                        // Active Layer Opacity, Reorder Up/Down & Delete
+                        if (activeLayer != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "${activeLayer.name} ${(activeLayer.opacity * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                Slider(
+                                    value = activeLayer.opacity,
+                                    onValueChange = { op ->
+                                        if (activeLayerIdx in layers.indices) {
+                                            layers[activeLayerIdx] = activeLayer.copy(opacity = op)
+                                        }
+                                    },
+                                    valueRange = 0.1f..1f,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (activeLayerIdx > 0) {
+                                            val item = layers.removeAt(activeLayerIdx)
+                                            layers.add(activeLayerIdx - 1, item)
+                                        }
+                                    },
+                                    enabled = activeLayerIdx > 0
+                                ) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move layer up", modifier = Modifier.size(18.dp)) }
+                                IconButton(
+                                    onClick = {
+                                        if (activeLayerIdx < layers.lastIndex) {
+                                            val item = layers.removeAt(activeLayerIdx)
+                                            layers.add(activeLayerIdx + 1, item)
+                                        }
+                                    },
+                                    enabled = activeLayerIdx < layers.lastIndex
+                                ) { Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move layer down", modifier = Modifier.size(18.dp)) }
+                                IconButton(
+                                    onClick = {
+                                        if (layers.size > 1 && activeLayerIdx in layers.indices) {
+                                            val removed = layers.removeAt(activeLayerIdx)
+                                            currentFrameStrokes.removeAll { it.layerId == removed.id }
+                                            activeLayerId = layers.first().id
+                                        }
+                                    },
+                                    enabled = layers.size > 1
+                                ) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete layer", modifier = Modifier.size(18.dp)) }
+                            }
+                        }
+
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
                                     scope.launch {
                                         val res = withContext(Dispatchers.IO) {
-                                            val bmp = renderCanvasFrame(canvasSize, currentFrameStrokes, layers)
+                                            val bmp = renderCanvasFrame(canvasSize, currentFrameStrokes.toList(), layers.toList())
                                             val bytes = ByteArrayOutputStream().use {
                                                 bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
                                                 it.toByteArray()
@@ -409,16 +570,16 @@ fun ProToonCraftScreen(
                                 shape = CircleShape,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Export PNG")
+                                Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("PNG")
                             }
                             Button(
                                 onClick = {
                                     scope.launch {
                                         val res = withContext(Dispatchers.IO) {
                                             runCatching {
-                                                val bmp = renderCanvasFrame(canvasSize, currentFrameStrokes, layers)
+                                                val bmp = renderCanvasFrame(canvasSize, currentFrameStrokes.toList(), layers.toList())
                                                 val bytes = NextGenImageCodec.encodeAvif(bmp, 90)
                                                 bmp.recycle()
                                                 OneCraftStorageExporter.saveBytesToPictures(
@@ -434,10 +595,15 @@ fun ProToonCraftScreen(
                                 },
                                 shape = CircleShape,
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Export AVIF") }
+                            ) { Text("AVIF") }
+                            OutlinedButton(
+                                onClick = { savePngSafLauncher.launch("ProCraft_${System.currentTimeMillis()}.png") },
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Save As") }
                         }
                     } else {
-                        // ToonCraft Frame Timeline + Onion Skin + FPS + MP4/GIF Export
+                        // ToonCraft Frame Timeline + Onion Skin + FPS + MP4 Export via bundled FFmpeg
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -499,41 +665,71 @@ fun ProToonCraftScreen(
 
                         Button(
                             onClick = {
+                                if (isExportingAnim) return@Button
+                                isExportingAnim = true
                                 scope.launch {
+                                    val frameSnapshots = frames.map { it.toList() }
                                     val res = withContext(Dispatchers.IO) {
                                         runCatching {
                                             val tmpDir = File(context.cacheDir, "toon_${System.currentTimeMillis()}").apply { mkdirs() }
-                                            frames.forEachIndexed { idx, strokes ->
-                                                val bmp = renderCanvasFrame(canvasSize, strokes, null)
-                                                File(tmpDir, "frame_%04d.png".format(idx + 1)).outputStream().use {
-                                                    bmp.compress(Bitmap.CompressFormat.PNG, 95, it)
+                                            try {
+                                                frameSnapshots.forEachIndexed { idx, strokes ->
+                                                    val bmp = renderCanvasFrame(canvasSize, strokes, null)
+                                                    File(tmpDir, "frame_%04d.png".format(idx + 1)).outputStream().use {
+                                                        bmp.compress(Bitmap.CompressFormat.PNG, 95, it)
+                                                    }
+                                                    bmp.recycle()
                                                 }
-                                                bmp.recycle()
+                                                val outMp4 = File(tmpDir, "tooncraft_export.mp4")
+                                                FfmpegKitEngine.attachContext(context)
+                                                val args = listOf(
+                                                    "-y",
+                                                    "-framerate", fps.toString(),
+                                                    "-i", "${tmpDir.absolutePath}/frame_%04d.png",
+                                                    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                                                    "-c:v", "libx264",
+                                                    "-pix_fmt", "yuv420p",
+                                                    "-movflags", "+faststart",
+                                                    outMp4.absolutePath
+                                                )
+                                                val expectedMs = ((frameSnapshots.size * 1000L) / fps.coerceAtLeast(1)).coerceAtLeast(1000L)
+                                                FfmpegKitEngine.executeRawArgs(
+                                                    taskId = "toon_${System.currentTimeMillis()}",
+                                                    args = args,
+                                                    outputFile = outMp4,
+                                                    expectedDurationMs = expectedMs
+                                                ).getOrThrow()
+                                                OneCraftStorageExporter.saveFileToMovies(
+                                                    context,
+                                                    outMp4,
+                                                    "ToonCraft_${System.currentTimeMillis()}.mp4"
+                                                ).getOrThrow()
+                                            } finally {
+                                                tmpDir.deleteRecursively()
                                             }
-                                            val outMp4 = File(tmpDir, "tooncraft_export.mp4")
-                                            val cmd = "-y -framerate $fps -i \"${tmpDir.absolutePath}/frame_%04d.png\" -c:v libx264 -pix_fmt yuv420p \"${outMp4.absolutePath}\""
-                                            val session = FFmpegKit.execute(cmd)
-                                            if (!ReturnCode.isSuccess(session.returnCode) || !outMp4.exists()) {
-                                                error("FFmpeg animation encode failed")
-                                            }
-                                            val saved = OneCraftStorageExporter.saveFileToMovies(
-                                                context,
-                                                outMp4,
-                                                "ToonCraft_${System.currentTimeMillis()}.mp4"
-                                            ).getOrThrow()
-                                            tmpDir.deleteRecursively()
-                                            saved
                                         }
                                     }
-                                    onShowMessage(if (res.isSuccess) "Exported ${frames.size}-frame MP4 to Movies/OneCraft/" else "Animation export failed")
+                                    isExportingAnim = false
+                                    res.onSuccess {
+                                        onShowMessage("Exported ${frameSnapshots.size}-frame MP4 to Movies/OneCraft/")
+                                    }.onFailure { err ->
+                                        onShowMessage("Animation export failed: ${err.message}")
+                                    }
                                 }
                             },
+                            enabled = !isExportingAnim,
                             shape = CircleShape,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Export ${frames.size} Frames as MP4 (${fps} fps)")
+                            if (isExportingAnim) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Encoding MP4…")
+                            } else {
+                                Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Export ${frames.size} Frames as MP4 (${fps} fps)")
+                            }
                         }
                     }
                 }

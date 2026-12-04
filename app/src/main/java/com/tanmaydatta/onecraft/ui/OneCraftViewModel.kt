@@ -1,10 +1,12 @@
 package com.tanmaydatta.onecraft.ui
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanmaydatta.onecraft.OneCraftApplication
 import com.tanmaydatta.onecraft.converter.MediaConverterEngine
 import com.tanmaydatta.onecraft.converter.PhotoTargetFormat
 import com.tanmaydatta.onecraft.converter.VideoCodecOption
@@ -141,7 +143,7 @@ data class OneCraftAppUiState(
     val editingPlaylist: PlaylistUi? = null,
     val activeTopSheet: OneCraftTopSheetType? = null,
     val statusBannerMessage: String? = null,
-    val ytDlpVersionLabel: String = "NewPipe + yt-dlp • FFmpegKit full-gpl",
+    val ytDlpVersionLabel: String = "NewPipe + yt-dlp • Media3 + FFmpeg",
     val isUpdatingYtDlp: Boolean = false,
     val sleepTimerRemainingMs: Long = 0L,
     val sleepTimerEndOfTrack: Boolean = false,
@@ -246,6 +248,8 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     val settings: StateFlow<OneCraftSettings> = preferences.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), OneCraftSettings())
+
+    val isEngineReady: StateFlow<Boolean> = OneCraftApplication.isEngineReady
 
     val trendingArtists: List<ArtistChartItem> = MediaCatalogSeed.trendingArtists
 
@@ -400,6 +404,29 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(activeStudioTool = null, studioInitialUri = null) }
     }
 
+    fun registerStudioExport(
+        title: String,
+        artist: String,
+        uri: Uri,
+        isVideo: Boolean,
+        mimeType: String,
+        sizeBytes: Long
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.registerExportedMedia(
+                    trackId = "studio_${if (isVideo) "vid" else "aud"}_${System.currentTimeMillis()}",
+                    title = title,
+                    artist = artist,
+                    uriString = uri.toString(),
+                    mediaType = if (isVideo) MediaType.VIDEO else MediaType.AUDIO,
+                    mimeType = mimeType,
+                    sizeBytes = sizeBytes
+                )
+            }
+        }
+    }
+
     fun openFormatSelection(rawUrl: String) {
         val cleaned = rawUrl.trim()
         if (cleaned.isBlank()) {
@@ -528,11 +555,19 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { preferences.setDownloadArchiveEnabled(enabled) }
     }
 
+    fun setDownloadConcurrentFragments(count: Int) {
+        viewModelScope.launch { preferences.setDownloadConcurrentFragments(count.coerceIn(1, 16)) }
+    }
+
     fun cycleDownloadConcurrentFragments() {
         val options = listOf(1, 4, 8, 16)
         val idx = options.indexOf(settings.value.downloadConcurrentFragments)
         val next = options[(if (idx >= 0) idx + 1 else 2) % options.size]
         viewModelScope.launch { preferences.setDownloadConcurrentFragments(next) }
+    }
+
+    fun setDownloadRateLimitKbps(kbps: Int) {
+        viewModelScope.launch { preferences.setDownloadRateLimitKbps(kbps.coerceAtLeast(0)) }
     }
 
     fun cycleDownloadRateLimitKbps() {
@@ -970,6 +1005,10 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     }
 
     // --- Playback, Audio & Lyrics Settings ---
+    fun setAudioQuality(q: AudioQualityPref) {
+        viewModelScope.launch { preferences.setAudioQuality(q) }
+    }
+
     fun cycleAudioQuality() {
         val next = nextEnum(settings.value.audioQuality, AudioQualityPref.entries)
         viewModelScope.launch { preferences.setAudioQuality(next) }
@@ -977,6 +1016,12 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     fun setOutputPrecision32Bit(v: Boolean) {
         viewModelScope.launch { preferences.setOutputPrecision32Bit(v) }
+    }
+
+    fun setDefaultSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        viewModelScope.launch { preferences.setDefaultSpeed(clamped) }
+        playbackController.setPlaybackSpeed(clamped)
     }
 
     fun cycleDefaultSpeed() {
@@ -1034,9 +1079,17 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { preferences.setWordByWordLyrics(v) }
     }
 
+    fun setLyricsPriority(p: LyricsPriorityPref) {
+        viewModelScope.launch { preferences.setLyricsPriority(p) }
+    }
+
     fun cycleLyricsPriority() {
         val next = nextEnum(settings.value.lyricsPriority, LyricsPriorityPref.entries)
         viewModelScope.launch { preferences.setLyricsPriority(next) }
+    }
+
+    fun setChartRegion(r: ChartRegionPref) {
+        viewModelScope.launch { preferences.setChartRegion(r) }
     }
 
     fun cycleChartRegion() {
@@ -1057,9 +1110,17 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     }
 
     // --- Seal Downloader Settings ---
+    fun setDownloadMode(mode: DownloadModePref) {
+        viewModelScope.launch { preferences.setDownloadMode(mode) }
+    }
+
     fun cycleDownloadMode() {
         val next = nextEnum(settings.value.downloadMode, DownloadModePref.entries)
         viewModelScope.launch { preferences.setDownloadMode(next) }
+    }
+
+    fun setDefaultDownloadPreset(preset: DownloadFormatPreset) {
+        viewModelScope.launch { preferences.setDefaultDownloadPreset(preset) }
     }
 
     fun cycleDefaultDownloadPreset() {
@@ -1067,9 +1128,17 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { preferences.setDefaultDownloadPreset(next) }
     }
 
+    fun setDownloadVideoContainer(container: VideoContainerPref) {
+        viewModelScope.launch { preferences.setDownloadVideoContainer(container) }
+    }
+
     fun cycleDownloadVideoContainer() {
         val next = nextEnum(settings.value.downloadVideoContainer, VideoContainerPref.entries)
         viewModelScope.launch { preferences.setDownloadVideoContainer(next) }
+    }
+
+    fun setPreferredDownloadCodec(codec: VideoCodecPreference) {
+        viewModelScope.launch { preferences.setPreferredDownloadCodec(codec) }
     }
 
     fun cyclePreferredDownloadCodec() {
@@ -1077,14 +1146,26 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { preferences.setPreferredDownloadCodec(next) }
     }
 
+    fun setDownloadVideoResolution(resolution: VideoResolutionPref) {
+        viewModelScope.launch { preferences.setDownloadVideoResolution(resolution) }
+    }
+
     fun cycleDownloadVideoResolution() {
         val next = nextEnum(settings.value.downloadVideoResolution, VideoResolutionPref.entries)
         viewModelScope.launch { preferences.setDownloadVideoResolution(next) }
     }
 
+    fun setDownloadAudioFormat(format: AudioFormatPref) {
+        viewModelScope.launch { preferences.setDownloadAudioFormat(format) }
+    }
+
     fun cycleDownloadAudioFormat() {
         val next = nextEnum(settings.value.downloadAudioFormat, AudioFormatPref.entries)
         viewModelScope.launch { preferences.setDownloadAudioFormat(next) }
+    }
+
+    fun setMp3Bitrate(bitrate: Mp3BitrateOption) {
+        viewModelScope.launch { preferences.setMp3Bitrate(bitrate) }
     }
 
     fun cycleMp3Bitrate() {
@@ -1094,6 +1175,10 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     fun setWifiOnlyDownloads(v: Boolean) {
         viewModelScope.launch { preferences.setWifiOnlyDownloads(v) }
+    }
+
+    fun setConcurrentDownloads(count: Int) {
+        viewModelScope.launch { preferences.setConcurrentDownloads(count.coerceIn(1, 4)) }
     }
 
     fun cycleConcurrentDownloads() {
@@ -1117,6 +1202,10 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { preferences.setRestrictFilenames(v) }
     }
 
+    fun setFilenameTemplate(template: FilenameTemplatePref) {
+        viewModelScope.launch { preferences.setFilenameTemplate(template) }
+    }
+
     fun cycleFilenameTemplate() {
         val next = nextEnum(settings.value.filenameTemplate, FilenameTemplatePref.entries)
         viewModelScope.launch { preferences.setFilenameTemplate(next) }
@@ -1126,6 +1215,10 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { preferences.setUseCookiesAuth(v) }
     }
 
+    fun setDownloadUserAgent(ua: UserAgentPref) {
+        viewModelScope.launch { preferences.setDownloadUserAgent(ua) }
+    }
+
     fun cycleDownloadUserAgent() {
         val next = nextEnum(settings.value.downloadUserAgent, UserAgentPref.entries)
         viewModelScope.launch { preferences.setDownloadUserAgent(next) }
@@ -1133,6 +1226,44 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     fun setAutoImportDownloads(v: Boolean) {
         viewModelScope.launch { preferences.setAutoImportDownloads(v) }
+    }
+
+    fun deleteTrack(track: MediaTrack) {
+        viewModelScope.launch {
+            repository.deleteTrack(track)
+            if (playbackState.value.currentTrack?.id == track.id) {
+                playbackController.pause()
+                playbackController.clearQueue(keepCurrent = false)
+            }
+            showStatus("Removed \"${track.title}\" from library")
+        }
+    }
+
+    fun shareTrack(track: MediaTrack) {
+        val app = getApplication<Application>()
+        runCatching {
+            val uri = Uri.parse(track.uriString)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = track.mimeType.ifBlank {
+                    if (track.mediaType == MediaType.VIDEO) "video/*" else "audio/*"
+                }
+                if (uri.scheme == "content") {
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } else {
+                    putExtra(Intent.EXTRA_TEXT, "${track.title} — ${track.artist}\n${track.uriString}")
+                    type = "text/plain"
+                }
+                putExtra(Intent.EXTRA_SUBJECT, track.title)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            app.startActivity(
+                Intent.createChooser(shareIntent, "Share ${track.title}")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure { err ->
+            showStatus("Unable to share media: ${err.message ?: "unsupported URI"}")
+        }
     }
 
     fun saveDownloadConfigurePrefs(
@@ -1164,9 +1295,17 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     }
 
     // --- Video Converter Settings ---
+    fun setDefaultVideoPreset(preset: VideoCompressionPreset) {
+        viewModelScope.launch { preferences.setDefaultVideoPreset(preset) }
+    }
+
     fun cycleDefaultVideoPreset() {
         val next = nextEnum(settings.value.defaultVideoPreset, VideoCompressionPreset.entries)
         viewModelScope.launch { preferences.setDefaultVideoPreset(next) }
+    }
+
+    fun setDefaultVideoCodec(codec: VideoCodecOption) {
+        viewModelScope.launch { preferences.setDefaultVideoCodec(codec) }
     }
 
     fun cycleDefaultVideoCodec() {
@@ -1174,9 +1313,17 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { preferences.setDefaultVideoCodec(next) }
     }
 
+    fun setDefaultVideoContainer(container: VideoContainerOption) {
+        viewModelScope.launch { preferences.setDefaultVideoContainer(container) }
+    }
+
     fun cycleDefaultVideoContainer() {
         val next = nextEnum(settings.value.defaultVideoContainer, VideoContainerOption.entries)
         viewModelScope.launch { preferences.setDefaultVideoContainer(next) }
+    }
+
+    fun setDefaultVideoBitrateMbps(mbps: Float) {
+        viewModelScope.launch { preferences.setDefaultVideoBitrateMbps(mbps) }
     }
 
     fun cycleDefaultVideoBitrate() {
@@ -1199,9 +1346,17 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     }
 
     // --- Minimo Photo Settings ---
+    fun setDefaultPhotoFormat(format: PhotoTargetFormat) {
+        viewModelScope.launch { preferences.setDefaultPhotoFormat(format) }
+    }
+
     fun cycleDefaultPhotoFormat() {
         val next = nextEnum(settings.value.defaultPhotoFormat, PhotoTargetFormat.entries)
         viewModelScope.launch { preferences.setDefaultPhotoFormat(next) }
+    }
+
+    fun setDefaultPhotoQuality(quality: Int) {
+        viewModelScope.launch { preferences.setDefaultPhotoQuality(quality.coerceIn(40, 100)) }
     }
 
     fun cycleDefaultPhotoQuality() {
@@ -1209,6 +1364,10 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         val idx = qualities.indexOf(settings.value.defaultPhotoQuality)
         val next = qualities[(if (idx >= 0) idx + 1 else 2) % qualities.size]
         viewModelScope.launch { preferences.setDefaultPhotoQuality(next) }
+    }
+
+    fun setDefaultPhotoScalePercent(scale: Int) {
+        viewModelScope.launch { preferences.setDefaultPhotoScalePercent(scale.coerceIn(25, 100)) }
     }
 
     fun cycleDefaultPhotoScale() {
@@ -1220,6 +1379,10 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
 
     fun setStripPhotoExif(v: Boolean) {
         viewModelScope.launch { preferences.setStripPhotoExif(v) }
+    }
+
+    fun setPhotoOutputPrefix(prefix: PhotoPrefixPref) {
+        viewModelScope.launch { preferences.setPhotoOutputPrefix(prefix) }
     }
 
     fun cyclePhotoOutputPrefix() {
@@ -1344,6 +1507,10 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                 virtualizerStrength = 0
             )
         }
+    }
+
+    fun setCacheLimit(limit: CacheLimitPref) {
+        viewModelScope.launch { preferences.setCacheLimit(limit) }
     }
 
     fun cycleCacheLimit() {
@@ -1594,7 +1761,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         if (startedCount > 0) {
             _uiState.update { it.copy(downloadSheetUrl = null) }
             showStatus(
-                if (startedCount == 1) "Started background download (NewPipe • yt-dlp • FFmpegKit)"
+                if (startedCount == 1) "Started background download (NewPipe • yt-dlp • Media3)"
                 else "Queued $startedCount background downloads"
             )
         } else {

@@ -85,8 +85,8 @@ android {
       pickFirsts += listOf(
         "**/libc++_shared.so",
         "**/libffmpeg.so",
-        "**/libffmpegkit.so",
-        "**/libffmpegkit_abidetect.so",
+        "**/libpython.so",
+        "**/libaria2c.so",
         "**/libavcodec.so",
         "**/libavformat.so",
         "**/libavutil.so",
@@ -171,14 +171,15 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
+  implementation(libs.coil.video)
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.session)
   implementation(libs.androidx.media3.ui)
   implementation(libs.androidx.media3.transformer)
   implementation(libs.androidx.media3.effect)
   implementation(libs.androidx.media3.common)
-  // Keep FFmpegKit full-gpl declared before other native AARs so its 16KB-aligned libc++_shared.so & libav*.so take priority
-  implementation(libs.ffmpeg.kit.full.gpl)
+  // Removed conflicting ffmpeg-kit-full-gpl (av_log_default_callback crash); routed via Media3 Transformer & youtubedl-ffmpeg
+  // implementation(libs.ffmpeg.kit.full.gpl)
   implementation(libs.avif.coder)
   implementation(libs.jxl.coder)
   implementation(libs.nextlib.media3ext)
@@ -186,10 +187,12 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.youtubedl.library)
-  // Duplicate FFmpeg removed — FFmpegKit full-gpl handles all muxing & transcoding
-  // implementation(libs.youtubedl.ffmpeg)
+  implementation(libs.youtubedl.ffmpeg)
+  implementation(libs.youtubedl.aria2c)
   implementation(libs.newpipe.extractor)
   implementation(libs.okhttp)
+  implementation(libs.pdfbox.android)
+  implementation(libs.androidx.exifinterface)
   coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

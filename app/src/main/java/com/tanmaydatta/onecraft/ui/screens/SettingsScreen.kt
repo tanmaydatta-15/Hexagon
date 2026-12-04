@@ -123,8 +123,26 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanmaydatta.onecraft.data.local.AudioFormatPref
+import com.tanmaydatta.onecraft.data.local.AudioQualityPref
+import com.tanmaydatta.onecraft.data.local.CacheLimitPref
+import com.tanmaydatta.onecraft.data.local.ChartRegionPref
 import com.tanmaydatta.onecraft.data.local.CrossfadePref
+import com.tanmaydatta.onecraft.data.local.DownloadModePref
+import com.tanmaydatta.onecraft.data.local.FilenameTemplatePref
+import com.tanmaydatta.onecraft.data.local.LyricsPriorityPref
 import com.tanmaydatta.onecraft.data.local.OneCraftSettings
+import com.tanmaydatta.onecraft.data.local.PhotoPrefixPref
+import com.tanmaydatta.onecraft.data.local.UserAgentPref
+import com.tanmaydatta.onecraft.data.local.VideoCodecPreference
+import com.tanmaydatta.onecraft.data.local.VideoContainerPref
+import com.tanmaydatta.onecraft.data.local.VideoResolutionPref
+import com.tanmaydatta.onecraft.data.model.DownloadFormatPreset
+import com.tanmaydatta.onecraft.data.model.Mp3BitrateOption
+import com.tanmaydatta.onecraft.converter.PhotoTargetFormat
+import com.tanmaydatta.onecraft.converter.VideoCodecOption
+import com.tanmaydatta.onecraft.converter.VideoCompressionPreset
+import com.tanmaydatta.onecraft.data.model.VideoContainerOption
 import com.tanmaydatta.onecraft.ui.OneCraftViewModel
 import com.tanmaydatta.onecraft.ui.components.OneCraftSegmentedPill
 import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
@@ -133,6 +151,34 @@ import com.tanmaydatta.onecraft.ui.components.OneCraftThickSlider
 import com.tanmaydatta.onecraft.ui.components.formatBytes
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
 import kotlin.math.roundToInt
+
+private enum class SettingsPickerKind {
+    LYRICS_PRIORITY,
+    AUDIO_QUALITY,
+    DEFAULT_SPEED,
+    CHART_REGION,
+    CONCURRENT_DOWNLOADS,
+    DOWNLOAD_USER_AGENT,
+    DOWNLOAD_MODE,
+    DOWNLOAD_PRESET,
+    DOWNLOAD_VIDEO_CONTAINER,
+    DOWNLOAD_VIDEO_CODEC,
+    DOWNLOAD_VIDEO_RESOLUTION,
+    DOWNLOAD_AUDIO_FORMAT,
+    MP3_BITRATE,
+    FILENAME_TEMPLATE,
+    CONCURRENT_FRAGMENTS,
+    RATE_LIMIT_KBPS,
+    STUDIO_VIDEO_PRESET,
+    STUDIO_VIDEO_CODEC,
+    STUDIO_VIDEO_CONTAINER,
+    STUDIO_VIDEO_BITRATE,
+    STUDIO_PHOTO_FORMAT,
+    STUDIO_PHOTO_QUALITY,
+    STUDIO_PHOTO_SCALE,
+    STUDIO_PHOTO_PREFIX,
+    CACHE_LIMIT
+}
 
 private enum class SettingsSubPage(val title: String) {
     MAIN("Settings"),
@@ -173,6 +219,7 @@ fun SettingsScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var showExcludedFoldersDialog by remember { mutableStateOf(false) }
     var showSetupPinDialog by remember { mutableStateOf(false) }
+    var activePicker by remember { mutableStateOf<SettingsPickerKind?>(null) }
 
     LaunchedEffect(activePage) {
         if (activePage == SettingsSubPage.STORAGE) {
@@ -664,7 +711,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.MusicNote,
                                     title = "Lyrics provider priority",
                                     subtitle = settings.lyricsPriority.label,
-                                    onClick = viewModel::cycleLyricsPriority,
+                                    onClick = { activePicker = SettingsPickerKind.LYRICS_PRIORITY },
                                     testTag = "setting_lyrics_priority"
                                 )
                             }
@@ -881,7 +928,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.HighQuality,
                                     title = "Audio playback quality",
                                     subtitle = settings.audioQuality.label,
-                                    onClick = viewModel::cycleAudioQuality,
+                                    onClick = { activePicker = SettingsPickerKind.AUDIO_QUALITY },
                                     testTag = "setting_audio_quality"
                                 )
                                 SettingsClickRow(
@@ -890,7 +937,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Speed,
                                     title = "Default playback speed",
                                     subtitle = "${settings.defaultSpeed}x",
-                                    onClick = viewModel::cycleDefaultSpeed,
+                                    onClick = { activePicker = SettingsPickerKind.DEFAULT_SPEED },
                                     testTag = "setting_playback_speed"
                                 )
                                 SettingsSwitchRow(
@@ -949,7 +996,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Public,
                                     title = "Charts region",
                                     subtitle = settings.chartRegion.label,
-                                    onClick = viewModel::cycleChartRegion,
+                                    onClick = { activePicker = SettingsPickerKind.CHART_REGION },
                                     testTag = "setting_chart_region"
                                 )
                                 SettingsSwitchRow(
@@ -1000,7 +1047,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Layers,
                                     title = "Concurrent downloads",
                                     subtitle = "${settings.concurrentDownloads} parallel jobs",
-                                    onClick = viewModel::cycleConcurrentDownloads,
+                                    onClick = { activePicker = SettingsPickerKind.CONCURRENT_DOWNLOADS },
                                     testTag = "setting_dl_concurrent"
                                 )
                                 SettingsSwitchRow(
@@ -1019,7 +1066,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Public,
                                     title = "Network User-Agent",
                                     subtitle = settings.downloadUserAgent.label,
-                                    onClick = viewModel::cycleDownloadUserAgent,
+                                    onClick = { activePicker = SettingsPickerKind.DOWNLOAD_USER_AGENT },
                                     testTag = "setting_dl_ua"
                                 )
                             }
@@ -1033,7 +1080,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Download,
                                     title = "Default download mode",
                                     subtitle = settings.downloadMode.label,
-                                    onClick = viewModel::cycleDownloadMode,
+                                    onClick = { activePicker = SettingsPickerKind.DOWNLOAD_MODE },
                                     testTag = "setting_dl_mode"
                                 )
                                 SettingsClickRow(
@@ -1042,7 +1089,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Tune,
                                     title = "Default format preset",
                                     subtitle = settings.defaultDownloadPreset.label,
-                                    onClick = viewModel::cycleDefaultDownloadPreset,
+                                    onClick = { activePicker = SettingsPickerKind.DOWNLOAD_PRESET },
                                     testTag = "setting_download_preset"
                                 )
                                 SettingsClickRow(
@@ -1051,7 +1098,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.VideoFile,
                                     title = "Preferred video container",
                                     subtitle = settings.downloadVideoContainer.label,
-                                    onClick = viewModel::cycleDownloadVideoContainer,
+                                    onClick = { activePicker = SettingsPickerKind.DOWNLOAD_VIDEO_CONTAINER },
                                     testTag = "setting_dl_container"
                                 )
                                 SettingsClickRow(
@@ -1060,7 +1107,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Memory,
                                     title = "Preferred video codec",
                                     subtitle = settings.preferredDownloadCodec.label,
-                                    onClick = viewModel::cyclePreferredDownloadCodec,
+                                    onClick = { activePicker = SettingsPickerKind.DOWNLOAD_VIDEO_CODEC },
                                     testTag = "setting_download_codec"
                                 )
                                 SettingsClickRow(
@@ -1069,7 +1116,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.VideoSettings,
                                     title = "Max video resolution",
                                     subtitle = settings.downloadVideoResolution.label,
-                                    onClick = viewModel::cycleDownloadVideoResolution,
+                                    onClick = { activePicker = SettingsPickerKind.DOWNLOAD_VIDEO_RESOLUTION },
                                     testTag = "setting_dl_resolution"
                                 )
                                 SettingsClickRow(
@@ -1078,7 +1125,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.AudioFile,
                                     title = "Preferred audio format",
                                     subtitle = settings.downloadAudioFormat.label,
-                                    onClick = viewModel::cycleDownloadAudioFormat,
+                                    onClick = { activePicker = SettingsPickerKind.DOWNLOAD_AUDIO_FORMAT },
                                     testTag = "setting_dl_audio_format"
                                 )
                                 SettingsClickRow(
@@ -1087,7 +1134,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.HighQuality,
                                     title = "MP3 encoding bitrate",
                                     subtitle = settings.mp3Bitrate.label,
-                                    onClick = viewModel::cycleMp3Bitrate,
+                                    onClick = { activePicker = SettingsPickerKind.MP3_BITRATE },
                                     testTag = "setting_mp3_bitrate"
                                 )
                             }
@@ -1141,7 +1188,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.DriveFileRenameOutline,
                                     title = "Output filename template",
                                     subtitle = settings.filenameTemplate.label,
-                                    onClick = viewModel::cycleFilenameTemplate,
+                                    onClick = { activePicker = SettingsPickerKind.FILENAME_TEMPLATE },
                                     testTag = "setting_dl_template"
                                 )
                                 SettingsSwitchRow(
@@ -1198,7 +1245,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Layers,
                                     title = "Concurrent fragments",
                                     subtitle = "${settings.downloadConcurrentFragments}x parallel DASH/HLS fragments",
-                                    onClick = viewModel::cycleDownloadConcurrentFragments,
+                                    onClick = { activePicker = SettingsPickerKind.CONCURRENT_FRAGMENTS },
                                     testTag = "setting_dl_fragments"
                                 )
                                 SettingsClickRow(
@@ -1207,7 +1254,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Speed,
                                     title = "Bandwidth rate limit",
                                     subtitle = if (settings.downloadRateLimitKbps <= 0) "Unlimited" else "${settings.downloadRateLimitKbps} KB/s",
-                                    onClick = viewModel::cycleDownloadRateLimitKbps,
+                                    onClick = { activePicker = SettingsPickerKind.RATE_LIMIT_KBPS },
                                     testTag = "setting_dl_rate_limit"
                                 )
                                 SettingsSwitchRow(
@@ -1247,7 +1294,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.VideoSettings,
                                     title = "Default video resolution",
                                     subtitle = settings.defaultVideoPreset.label,
-                                    onClick = viewModel::cycleDefaultVideoPreset,
+                                    onClick = { activePicker = SettingsPickerKind.STUDIO_VIDEO_PRESET },
                                     testTag = "setting_video_preset"
                                 )
                                 SettingsClickRow(
@@ -1256,7 +1303,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Videocam,
                                     title = "Default video codec",
                                     subtitle = settings.defaultVideoCodec.label,
-                                    onClick = viewModel::cycleDefaultVideoCodec,
+                                    onClick = { activePicker = SettingsPickerKind.STUDIO_VIDEO_CODEC },
                                     testTag = "setting_video_codec"
                                 )
                                 SettingsClickRow(
@@ -1265,7 +1312,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.VideoFile,
                                     title = "Default output container",
                                     subtitle = settings.defaultVideoContainer.label,
-                                    onClick = viewModel::cycleDefaultVideoContainer,
+                                    onClick = { activePicker = SettingsPickerKind.STUDIO_VIDEO_CONTAINER },
                                     testTag = "setting_video_container"
                                 )
                                 SettingsClickRow(
@@ -1274,7 +1321,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Speed,
                                     title = "Default target bitrate",
                                     subtitle = "${settings.defaultVideoBitrateMbps} Mbps",
-                                    onClick = viewModel::cycleDefaultVideoBitrate,
+                                    onClick = { activePicker = SettingsPickerKind.STUDIO_VIDEO_BITRATE },
                                     testTag = "setting_video_bitrate"
                                 )
                                 SettingsSwitchRow(
@@ -1282,7 +1329,7 @@ fun SettingsScreen(
                                     total = 6,
                                     icon = Icons.Rounded.VolumeOff,
                                     title = "Strip audio track by default",
-                                    subtitle = "Mute output via Media3 / FFmpegKit",
+                                    subtitle = "Mute output via Media3 Transformer",
                                     checked = settings.stripVideoAudioByDefault,
                                     onCheckedChange = viewModel::setStripVideoAudioByDefault,
                                     testTag = "setting_video_strip_audio"
@@ -1308,7 +1355,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Image,
                                     title = "Default photo output format",
                                     subtitle = settings.defaultPhotoFormat.label,
-                                    onClick = viewModel::cycleDefaultPhotoFormat,
+                                    onClick = { activePicker = SettingsPickerKind.STUDIO_PHOTO_FORMAT },
                                     testTag = "setting_photo_format"
                                 )
                                 SettingsClickRow(
@@ -1317,7 +1364,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.HighQuality,
                                     title = "Default compression quality",
                                     subtitle = "${settings.defaultPhotoQuality}%",
-                                    onClick = viewModel::cycleDefaultPhotoQuality,
+                                    onClick = { activePicker = SettingsPickerKind.STUDIO_PHOTO_QUALITY },
                                     testTag = "setting_photo_quality"
                                 )
                                 SettingsClickRow(
@@ -1326,7 +1373,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.PhotoSizeSelectLarge,
                                     title = "Default resolution scale",
                                     subtitle = "${settings.defaultPhotoScalePercent}%",
-                                    onClick = viewModel::cycleDefaultPhotoScale,
+                                    onClick = { activePicker = SettingsPickerKind.STUDIO_PHOTO_SCALE },
                                     testTag = "setting_photo_scale"
                                 )
                                 SettingsSwitchRow(
@@ -1345,7 +1392,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.DriveFileRenameOutline,
                                     title = "Batch filename prefix",
                                     subtitle = settings.photoOutputPrefix.label,
-                                    onClick = viewModel::cyclePhotoOutputPrefix,
+                                    onClick = { activePicker = SettingsPickerKind.STUDIO_PHOTO_PREFIX },
                                     testTag = "setting_photo_prefix"
                                 )
                                 SettingsSwitchRow(
@@ -1517,7 +1564,7 @@ fun SettingsScreen(
                                     icon = Icons.Rounded.Storage,
                                     title = "Max offline cache size",
                                     subtitle = settings.cacheLimit.label,
-                                    onClick = viewModel::cycleCacheLimit,
+                                    onClick = { activePicker = SettingsPickerKind.CACHE_LIMIT },
                                     testTag = "setting_cache_limit"
                                 )
                                 SettingsClickRow(
@@ -1843,5 +1890,257 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+
+    when (activePicker) {
+        SettingsPickerKind.LYRICS_PRIORITY -> OneCraftSingleChoiceSheet(
+            title = "Lyrics provider priority",
+            subtitle = "Choose which local or online lyrics source is checked first",
+            options = LyricsPriorityPref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.lyricsPriority,
+            onSelect = viewModel::setLyricsPriority,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_lyrics_priority"
+        )
+        SettingsPickerKind.AUDIO_QUALITY -> OneCraftSingleChoiceSheet(
+            title = "Audio playback quality",
+            subtitle = "Select preferred streaming and decoding quality tier",
+            options = AudioQualityPref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.audioQuality,
+            onSelect = viewModel::setAudioQuality,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_audio_quality"
+        )
+        SettingsPickerKind.DEFAULT_SPEED -> OneCraftSingleChoiceSheet(
+            title = "Default playback speed",
+            subtitle = "Applied automatically when starting a track or video",
+            options = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f).map {
+                SingleChoiceOption(it, "${it}x", if (it == 1.0f) "Normal speed" else null)
+            },
+            selectedValue = settings.defaultSpeed,
+            onSelect = viewModel::setDefaultSpeed,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_default_speed"
+        )
+        SettingsPickerKind.CHART_REGION -> OneCraftSingleChoiceSheet(
+            title = "Charts region",
+            subtitle = "Customize trending discovery charts in Explore",
+            options = ChartRegionPref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.chartRegion,
+            onSelect = viewModel::setChartRegion,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_chart_region"
+        )
+        SettingsPickerKind.CONCURRENT_DOWNLOADS -> OneCraftSingleChoiceSheet(
+            title = "Concurrent downloads",
+            subtitle = "Maximum number of parallel download jobs running at once",
+            options = listOf(1, 2, 3, 4).map {
+                SingleChoiceOption(
+                    value = it,
+                    label = "$it parallel ${if (it == 1) "job" else "jobs"}",
+                    description = when (it) {
+                        1 -> "Lowest battery & bandwidth usage"
+                        2 -> "Balanced for Wi-Fi and mobile data"
+                        3 -> "Fast multi-item queue throughput"
+                        else -> "Maximum parallelism for fast Wi-Fi"
+                    }
+                )
+            },
+            selectedValue = settings.concurrentDownloads,
+            onSelect = viewModel::setConcurrentDownloads,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_concurrent_dl"
+        )
+        SettingsPickerKind.DOWNLOAD_USER_AGENT -> OneCraftSingleChoiceSheet(
+            title = "Network User-Agent",
+            subtitle = "HTTP client identity sent during stream resolution",
+            options = UserAgentPref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.downloadUserAgent,
+            onSelect = viewModel::setDownloadUserAgent,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_user_agent"
+        )
+        SettingsPickerKind.DOWNLOAD_MODE -> OneCraftSingleChoiceSheet(
+            title = "Default download mode",
+            subtitle = "Choose default media type when pasting links",
+            options = DownloadModePref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.downloadMode,
+            onSelect = viewModel::setDownloadMode,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_dl_mode"
+        )
+        SettingsPickerKind.DOWNLOAD_PRESET -> OneCraftSingleChoiceSheet(
+            title = "Default format preset",
+            subtitle = "One-tap preset selected in the download sheet",
+            options = DownloadFormatPreset.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.defaultDownloadPreset,
+            onSelect = viewModel::setDefaultDownloadPreset,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_dl_preset"
+        )
+        SettingsPickerKind.DOWNLOAD_VIDEO_CONTAINER -> OneCraftSingleChoiceSheet(
+            title = "Preferred video container",
+            subtitle = "Select MP4 for universal compatibility or MKV for lossless HEVC + Opus",
+            options = VideoContainerPref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.downloadVideoContainer,
+            onSelect = viewModel::setDownloadVideoContainer,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_dl_container"
+        )
+        SettingsPickerKind.DOWNLOAD_VIDEO_CODEC -> OneCraftSingleChoiceSheet(
+            title = "Preferred video codec",
+            subtitle = "Auto picks the best hardware-accelerated codec on your device",
+            options = VideoCodecPreference.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.preferredDownloadCodec,
+            onSelect = viewModel::setPreferredDownloadCodec,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_dl_codec"
+        )
+        SettingsPickerKind.DOWNLOAD_VIDEO_RESOLUTION -> OneCraftSingleChoiceSheet(
+            title = "Max video resolution",
+            subtitle = "Cap downloaded video height to save storage and bandwidth",
+            options = VideoResolutionPref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.downloadVideoResolution,
+            onSelect = viewModel::setDownloadVideoResolution,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_dl_resolution"
+        )
+        SettingsPickerKind.DOWNLOAD_AUDIO_FORMAT -> OneCraftSingleChoiceSheet(
+            title = "Preferred audio format",
+            subtitle = "Output container for audio-only downloads",
+            options = AudioFormatPref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.downloadAudioFormat,
+            onSelect = viewModel::setDownloadAudioFormat,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_dl_audio_format"
+        )
+        SettingsPickerKind.MP3_BITRATE -> OneCraftSingleChoiceSheet(
+            title = "MP3 encoding bitrate",
+            subtitle = "Used when converting downloads to MP3",
+            options = Mp3BitrateOption.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.mp3Bitrate,
+            onSelect = viewModel::setMp3Bitrate,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_mp3_bitrate"
+        )
+        SettingsPickerKind.FILENAME_TEMPLATE -> OneCraftSingleChoiceSheet(
+            title = "Output filename template",
+            subtitle = "How saved media files are named in Movies/Music/OneCraft",
+            options = FilenameTemplatePref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.filenameTemplate,
+            onSelect = viewModel::setFilenameTemplate,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_filename_template"
+        )
+        SettingsPickerKind.CONCURRENT_FRAGMENTS -> OneCraftSingleChoiceSheet(
+            title = "Concurrent fragments",
+            subtitle = "Parallel HTTP segment threads per DASH/HLS stream",
+            options = listOf(1, 2, 4, 8, 12, 16).map {
+                SingleChoiceOption(it, "${it}x parallel fragments")
+            },
+            selectedValue = settings.downloadConcurrentFragments,
+            onSelect = viewModel::setDownloadConcurrentFragments,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_dl_fragments"
+        )
+        SettingsPickerKind.RATE_LIMIT_KBPS -> OneCraftSingleChoiceSheet(
+            title = "Bandwidth rate limit",
+            subtitle = "Throttle download throughput per worker",
+            options = listOf(0, 512, 1024, 2048, 5120, 10240).map {
+                SingleChoiceOption(it, if (it == 0) "Unlimited" else "$it KB/s")
+            },
+            selectedValue = settings.downloadRateLimitKbps,
+            onSelect = viewModel::setDownloadRateLimitKbps,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_dl_rate_limit"
+        )
+        SettingsPickerKind.STUDIO_VIDEO_PRESET -> OneCraftSingleChoiceSheet(
+            title = "Default video resolution",
+            subtitle = "Default resolution target for FilmCraft & Video Compressor",
+            options = VideoCompressionPreset.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.defaultVideoPreset,
+            onSelect = viewModel::setDefaultVideoPreset,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_studio_video_preset"
+        )
+        SettingsPickerKind.STUDIO_VIDEO_CODEC -> OneCraftSingleChoiceSheet(
+            title = "Default video codec",
+            subtitle = "Hardware MediaCodec encoder preference",
+            options = VideoCodecOption.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.defaultVideoCodec,
+            onSelect = viewModel::setDefaultVideoCodec,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_studio_video_codec"
+        )
+        SettingsPickerKind.STUDIO_VIDEO_CONTAINER -> OneCraftSingleChoiceSheet(
+            title = "Default output container",
+            subtitle = "Default muxer container for video exports",
+            options = VideoContainerOption.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.defaultVideoContainer,
+            onSelect = viewModel::setDefaultVideoContainer,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_studio_video_container"
+        )
+        SettingsPickerKind.STUDIO_VIDEO_BITRATE -> OneCraftSingleChoiceSheet(
+            title = "Default target bitrate",
+            subtitle = "Higher bitrates preserve sharper motion at larger file sizes",
+            options = listOf(1.5f, 3.0f, 5.0f, 8.0f, 12.0f).map {
+                SingleChoiceOption(it, "$it Mbps")
+            },
+            selectedValue = settings.defaultVideoBitrateMbps,
+            onSelect = viewModel::setDefaultVideoBitrateMbps,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_studio_video_bitrate"
+        )
+        SettingsPickerKind.STUDIO_PHOTO_FORMAT -> OneCraftSingleChoiceSheet(
+            title = "Default photo output format",
+            subtitle = "Format used by LightCraft & Batch Photo Converter",
+            options = PhotoTargetFormat.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.defaultPhotoFormat,
+            onSelect = viewModel::setDefaultPhotoFormat,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_studio_photo_format"
+        )
+        SettingsPickerKind.STUDIO_PHOTO_QUALITY -> OneCraftSingleChoiceSheet(
+            title = "Default compression quality",
+            subtitle = "JPEG/WebP visual quality percentage",
+            options = listOf(60, 75, 80, 85, 90, 95, 100).map {
+                SingleChoiceOption(it, "$it%")
+            },
+            selectedValue = settings.defaultPhotoQuality,
+            onSelect = viewModel::setDefaultPhotoQuality,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_studio_photo_quality"
+        )
+        SettingsPickerKind.STUDIO_PHOTO_SCALE -> OneCraftSingleChoiceSheet(
+            title = "Default resolution scale",
+            subtitle = "Resize percentage applied during batch export",
+            options = listOf(25, 50, 75, 100).map {
+                SingleChoiceOption(it, "$it%", if (it == 100) "Original dimensions" else null)
+            },
+            selectedValue = settings.defaultPhotoScalePercent,
+            onSelect = viewModel::setDefaultPhotoScalePercent,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_studio_photo_scale"
+        )
+        SettingsPickerKind.STUDIO_PHOTO_PREFIX -> OneCraftSingleChoiceSheet(
+            title = "Batch filename prefix",
+            subtitle = "Prefix prepended to exported photos",
+            options = PhotoPrefixPref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.photoOutputPrefix,
+            onSelect = viewModel::setPhotoOutputPrefix,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_studio_photo_prefix"
+        )
+        SettingsPickerKind.CACHE_LIMIT -> OneCraftSingleChoiceSheet(
+            title = "Max offline cache size",
+            subtitle = "Disk quota for cached artwork, lyrics, and stream buffers",
+            options = CacheLimitPref.entries.map { SingleChoiceOption(it, it.label) },
+            selectedValue = settings.cacheLimit,
+            onSelect = viewModel::setCacheLimit,
+            onDismiss = { activePicker = null },
+            testTagPrefix = "picker_cache_limit"
+        )
+        null -> Unit
     }
 }
