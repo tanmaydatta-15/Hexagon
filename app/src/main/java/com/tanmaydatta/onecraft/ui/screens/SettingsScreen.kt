@@ -2056,7 +2056,7 @@ fun SettingsScreen(
         )
         SettingsPickerKind.STUDIO_VIDEO_PRESET -> OneCraftSingleChoiceSheet(
             title = "Default video resolution",
-            subtitle = "Default resolution target for FilmCraft & Video Compressor",
+            subtitle = "Default resolution target for Video Compressor",
             options = VideoCompressionPreset.entries.map { SingleChoiceOption(it, it.label) },
             selectedValue = settings.defaultVideoPreset,
             onSelect = viewModel::setDefaultVideoPreset,
@@ -2094,7 +2094,7 @@ fun SettingsScreen(
         )
         SettingsPickerKind.STUDIO_PHOTO_FORMAT -> OneCraftSingleChoiceSheet(
             title = "Default photo output format",
-            subtitle = "Format used by LightCraft & Batch Photo Converter",
+            subtitle = "Format used by Batch Photo Converter",
             options = PhotoTargetFormat.entries.map { SingleChoiceOption(it, it.label) },
             selectedValue = settings.defaultPhotoFormat,
             onSelect = viewModel::setDefaultPhotoFormat,

@@ -94,3 +94,64 @@ data class SmartMetadataCacheEntity(
     val fetchedAtMs: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "document_records")
+data class DocumentRecordEntity(
+    @PrimaryKey val uriString: String,
+    val displayName: String,
+    val extension: String,
+    val category: String, // PDF, WORD, EXCEL, PPT, TXT, OTHER
+    val mimeType: String = "application/octet-stream",
+    val sizeBytes: Long = 0L,
+    val modifiedAtMs: Long = System.currentTimeMillis(),
+    val parentFolder: String = "OneCraft",
+    val isFavorite: Boolean = false,
+    val isTrashed: Boolean = false,
+    val trashedAtMs: Long = 0L,
+    val lastOpenedAtMs: Long = 0L
+)
+
+@Entity(tableName = "note_notebooks")
+data class NoteNotebookEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val colorHex: Long = 0xFF7C3AED,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "note_sections")
+data class NoteSectionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val notebookId: Long,
+    val title: String,
+    val colorHex: Long = 0xFF2563EB,
+    val isLocked: Boolean = false,
+    val pinHash: String = "",
+    val sortOrder: Int = 0,
+    val createdAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "note_pages")
+data class NotePageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val sectionId: Long,
+    val title: String,
+    val contentMarkdown: String = "",
+    val tagsCsv: String = "", // e.g., "TODO,IMPORTANT,QUESTION,DEFINITION"
+    val inkStrokesJson: String = "",
+    val voiceMemoPathsJson: String = "",
+    val imageUrisJson: String = "",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "note_stickies")
+data class NoteStickyEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val body: String,
+    val colorHex: Long = 0xFFFFF3C4,
+    val updatedAtMs: Long = System.currentTimeMillis()
+)
+
+

@@ -1215,7 +1215,7 @@ fun PhotoConverterSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Batch resize, compress & convert between JPEG, PNG, WebP, AVIF, and JXL",
+                text = "Batch resize, compress & convert between JPEG, PNG, and WebP",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1245,20 +1245,20 @@ fun PhotoConverterSheet(
             ) {
                 FilterChip(
                     selected = quality.roundToInt() == 75 && scalePercent.roundToInt() == 75,
-                    onClick = { quality = 75f; scalePercent = 75f; format = PhotoTargetFormat.AVIF },
-                    label = { Text("Social AVIF 75%") },
+                    onClick = { quality = 75f; scalePercent = 75f; format = PhotoTargetFormat.WEBP },
+                    label = { Text("Social WebP 75%") },
                     shape = CircleShape
                 )
                 FilterChip(
                     selected = quality.roundToInt() == 85 && scalePercent.roundToInt() == 100,
-                    onClick = { quality = 85f; scalePercent = 100f; format = PhotoTargetFormat.WEBP },
-                    label = { Text("Balanced 85%") },
+                    onClick = { quality = 85f; scalePercent = 100f; format = PhotoTargetFormat.JPEG },
+                    label = { Text("Balanced JPEG 85%") },
                     shape = CircleShape
                 )
                 FilterChip(
                     selected = quality.roundToInt() == 95 && scalePercent.roundToInt() == 100,
-                    onClick = { quality = 95f; scalePercent = 100f; format = PhotoTargetFormat.JXL },
-                    label = { Text("Archival JXL 95%") },
+                    onClick = { quality = 95f; scalePercent = 100f; format = PhotoTargetFormat.PNG },
+                    label = { Text("Lossless PNG") },
                     shape = CircleShape
                 )
             }

@@ -21,19 +21,13 @@ android {
     buildConfigField("long", "BUILD_TIMESTAMP_MS", "${System.currentTimeMillis()}L")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    ndk {
+      abiFilters += listOf("arm64-v8a")
+    }
   }
 
   androidResources {
     localeFilters += listOf("en")
-  }
-
-  splits {
-    abi {
-      isEnable = true
-      reset()
-      include("arm64-v8a", "armeabi-v7a")
-      isUniversalApk = false
-    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -86,7 +80,6 @@ android {
         "**/libc++_shared.so",
         "**/libffmpeg.so",
         "**/libpython.so",
-        "**/libaria2c.so",
         "**/libavcodec.so",
         "**/libavformat.so",
         "**/libavutil.so",
@@ -178,21 +171,18 @@ dependencies {
   implementation(libs.androidx.media3.transformer)
   implementation(libs.androidx.media3.effect)
   implementation(libs.androidx.media3.common)
-  // Removed conflicting ffmpeg-kit-full-gpl (av_log_default_callback crash); routed via Media3 Transformer & youtubedl-ffmpeg
-  // implementation(libs.ffmpeg.kit.full.gpl)
-  implementation(libs.avif.coder)
-  implementation(libs.jxl.coder)
+  // Removed conflicting ffmpeg-kit-full-gpl, aria2c, avif-coder, jxl-coder, and exifinterface to shrink APK size
   implementation(libs.nextlib.media3ext)
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.youtubedl.library)
   implementation(libs.youtubedl.ffmpeg)
-  implementation(libs.youtubedl.aria2c)
   implementation(libs.newpipe.extractor)
   implementation(libs.okhttp)
   implementation(libs.pdfbox.android)
-  implementation(libs.androidx.exifinterface)
+  implementation(libs.mlkit.document.scanner)
+  implementation(libs.mlkit.text.recognition)
   coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

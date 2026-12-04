@@ -40,13 +40,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -101,9 +101,10 @@ import com.tanmaydatta.onecraft.ui.glass.LocalOneCraftHaptics
 import com.tanmaydatta.onecraft.ui.glass.glassPressScale
 import com.tanmaydatta.onecraft.ui.glass.oneCraftGlassSurface
 import com.tanmaydatta.onecraft.ui.screens.AboutScreen
+import com.tanmaydatta.onecraft.ui.screens.AllFilesScreen
 import com.tanmaydatta.onecraft.ui.screens.AppLockGateScreen
 import com.tanmaydatta.onecraft.ui.screens.AutoUpdateScreen
-import com.tanmaydatta.onecraft.ui.screens.CraftTabScreen
+import com.tanmaydatta.onecraft.ui.screens.DocsHubScreen
 import com.tanmaydatta.onecraft.ui.screens.EqualizerScreen
 import com.tanmaydatta.onecraft.ui.screens.ExploreScreen
 import com.tanmaydatta.onecraft.ui.screens.FoldersScreen
@@ -131,12 +132,11 @@ import com.tanmaydatta.onecraft.ui.sheets.VideoCompressorSheet
 import com.tanmaydatta.onecraft.ui.sheets.WhatsNewSheet
 import com.tanmaydatta.onecraft.ui.sheets.YtDlpUpdateDialog
 import com.tanmaydatta.onecraft.ui.studio.CraftStudioTool
-import com.tanmaydatta.onecraft.ui.studio.FilmCapCraftScreen
+import com.tanmaydatta.onecraft.ui.studio.DeckCraftScreen
 import com.tanmaydatta.onecraft.ui.studio.GridCraftScreen
-import com.tanmaydatta.onecraft.ui.studio.LightCraftPhotoScreen
+import com.tanmaydatta.onecraft.ui.studio.NoteCraftScreen
 import com.tanmaydatta.onecraft.ui.studio.PdfCraftScreen
-import com.tanmaydatta.onecraft.ui.studio.ProToonCraftScreen
-import com.tanmaydatta.onecraft.ui.studio.VoiceForgeScreen
+import com.tanmaydatta.onecraft.ui.studio.ScanCraftScreen
 import com.tanmaydatta.onecraft.ui.studio.WordCraftScreen
 import com.tanmaydatta.onecraft.ui.theme.LocalLiquidGlass
 import com.tanmaydatta.onecraft.ui.theme.LocalReduceDynamicBlur
@@ -153,7 +153,7 @@ enum class OneCraftTab(
     val testTag: String
 ) {
     HOME(R.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_home"),
-    CRAFT(R.string.nav_craft, Icons.Rounded.AutoFixHigh, Icons.Outlined.AutoFixHigh, "nav_tab_craft"),
+    DOCS(R.string.nav_docs, Icons.Rounded.Description, Icons.Outlined.Description, "nav_tab_docs"),
     EXPLORE(R.string.nav_explore, Icons.Rounded.Explore, Icons.Outlined.Explore, "nav_tab_explore"),
     LIBRARY(R.string.nav_library, Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic, "nav_tab_library"),
     SEARCH(R.string.nav_search, Icons.Rounded.Search, Icons.Outlined.Search, "nav_tab_search")
@@ -181,6 +181,12 @@ fun OneCraftApp(
     val smartMetadataMap by viewModel.smartMetadataMap.collectAsStateWithLifecycle()
     val searchWikipediaResult by viewModel.searchWikipediaResult.collectAsStateWithLifecycle()
     val isSearchingWikipedia by viewModel.isSearchingWikipedia.collectAsStateWithLifecycle()
+    val activeDocuments by viewModel.activeDocuments.collectAsStateWithLifecycle()
+    val trashedDocuments by viewModel.trashedDocuments.collectAsStateWithLifecycle()
+    val noteNotebooks by viewModel.noteNotebooks.collectAsStateWithLifecycle()
+    val noteSections by viewModel.noteSections.collectAsStateWithLifecycle()
+    val notePages by viewModel.notePages.collectAsStateWithLifecycle()
+    val noteStickies by viewModel.noteStickies.collectAsStateWithLifecycle()
 
     val activeDownloadsCount = remember(downloads) {
         downloads.count { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED }
@@ -376,15 +382,8 @@ fun OneCraftApp(
                                             if (track.mediaType == MediaType.VIDEO) {
                                                 viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
                                             } else {
-                                                currentTab = OneCraftTab.CRAFT
                                                 viewModel.openAudioExtractor()
                                             }
-                                        },
-                                        onEditInFilmCraft = { track ->
-                                            viewModel.openCraftStudio(
-                                                CraftStudioTool.FILM_CAP_CRAFT,
-                                                Uri.parse(track.uriString)
-                                            )
                                         },
                                         onShareTrack = viewModel::shareTrack,
                                         onDeleteTrack = viewModel::deleteTrack,
@@ -394,13 +393,17 @@ fun OneCraftApp(
                                         modifier = contentModifier
                                     )
 
-                                    OneCraftTab.CRAFT -> CraftTabScreen(
-                                        onOpenCraftStudio = { tool -> viewModel.openCraftStudio(tool) },
-                                        onOpenVideoCompressor = { viewModel.openVideoConverter() },
-                                        onOpenCodecDiagnostics = { viewModel.openDeviceInfo(true) },
-                                        onOpenCustomizeDock = { viewModel.openDockCustomizer(true) },
+                                    OneCraftTab.DOCS -> DocsHubScreen(
+                                        activeDocuments = activeDocuments,
+                                        trashedDocuments = trashedDocuments,
+                                        notePageCount = notePages.size,
+                                        onRefreshScan = { viewModel.scanLocalDocuments(showFeedback = true) },
                                         onOpenSettings = { viewModel.openSettings(true) },
-                                        onLogoClick = { viewModel.openAbout(true) },
+                                        onOpenTool = { tool, uri -> viewModel.openCraftStudio(tool, uri) },
+                                        onOpenTemplate = viewModel::openWordTemplate,
+                                        onOpenFileBrowser = { cat, folder -> viewModel.openFileBrowser(cat, folder) },
+                                        onOpenDocumentRecord = viewModel::openDocumentRecord,
+                                        onDocumentSaved = viewModel::registerSavedDocument,
                                         modifier = contentModifier
                                     )
 
@@ -457,15 +460,8 @@ fun OneCraftApp(
                                             if (track.mediaType == MediaType.VIDEO) {
                                                 viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
                                             } else {
-                                                currentTab = OneCraftTab.CRAFT
                                                 viewModel.openAudioExtractor()
                                             }
-                                        },
-                                        onEditInFilmCraft = { track ->
-                                            viewModel.openCraftStudio(
-                                                CraftStudioTool.FILM_CAP_CRAFT,
-                                                Uri.parse(track.uriString)
-                                            )
                                         },
                                         onShareTrack = viewModel::shareTrack,
                                         onDeleteTrack = viewModel::deleteTrack,
@@ -493,7 +489,6 @@ fun OneCraftApp(
                                             if (track.mediaType == MediaType.VIDEO) {
                                                 viewModel.openAudioExtractor(Uri.parse(track.uriString), track.title)
                                             } else {
-                                                currentTab = OneCraftTab.CRAFT
                                                 viewModel.openAudioExtractor()
                                             }
                                         },
@@ -506,8 +501,8 @@ fun OneCraftApp(
                             }
                         }
 
-                        // Expandable + Quick-Action Studio Dock on Home, Craft & Explore screens
-                        if (currentTab == OneCraftTab.HOME || currentTab == OneCraftTab.CRAFT || currentTab == OneCraftTab.EXPLORE) {
+                        // Expandable + Quick-Action Studio Dock on Home, Docs & Explore screens
+                        if (currentTab == OneCraftTab.HOME || currentTab == OneCraftTab.DOCS || currentTab == OneCraftTab.EXPLORE) {
                             val bottomClearance = when {
                                 !useNavigationRail && hasActiveTrack -> 158.dp
                                 !useNavigationRail -> 92.dp
@@ -519,12 +514,12 @@ fun OneCraftApp(
                                 onTriggerTool = { tool ->
                                     when (tool) {
                                         StudioToolId.DOWNLOAD_URL -> viewModel.openDownloadSheet()
-                                        StudioToolId.EDIT_VIDEO -> viewModel.openCraftStudio(CraftStudioTool.FILM_CAP_CRAFT)
-                                        StudioToolId.PHOTO_STUDIO -> viewModel.openCraftStudio(CraftStudioTool.LIGHT_CRAFT)
-                                        StudioToolId.PROCRAFT_CANVAS -> viewModel.openCraftStudio(CraftStudioTool.PRO_TOON_CRAFT)
+                                        StudioToolId.QUICK_SCAN -> viewModel.openCraftStudio(CraftStudioTool.SCAN_CRAFT)
                                         StudioToolId.NEW_DOCUMENT_PDF -> viewModel.openCraftStudio(CraftStudioTool.PDF_CRAFT)
-                                        StudioToolId.VOICE_MEMO -> viewModel.openCraftStudio(CraftStudioTool.VOICE_FORGE)
+                                        StudioToolId.WORDCRAFT_DOCS -> viewModel.openCraftStudio(CraftStudioTool.WORD_CRAFT)
+                                        StudioToolId.NOTECRAFT_NOTES -> viewModel.openCraftStudio(CraftStudioTool.NOTE_CRAFT)
                                         StudioToolId.GRIDCRAFT_SHEET -> viewModel.openCraftStudio(CraftStudioTool.GRID_CRAFT)
+                                        StudioToolId.DECKCRAFT_SLIDES -> viewModel.openCraftStudio(CraftStudioTool.DECK_CRAFT)
                                         StudioToolId.EXTRACT_AUDIO -> viewModel.openAudioExtractor()
                                         StudioToolId.EQUALIZER -> viewModel.openEqualizer(true)
                                         StudioToolId.CODEC_RADAR -> viewModel.openDeviceInfo(true)
@@ -606,50 +601,80 @@ fun OneCraftApp(
                 )
             }
 
-            // Full-Screen Craft Studio Workbench Overlay (ArtCraft 8 Workflows)
+            // Full-Screen Local Document Browser (All Files / Directories / Favorites / Recycle Bin)
+            AnimatedVisibility(
+                visible = uiState.fileBrowserCategory != null && !uiState.isInPipMode,
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+            ) {
+                uiState.fileBrowserCategory?.let { cat ->
+                    AllFilesScreen(
+                        category = cat,
+                        initialFolderFilter = uiState.fileBrowserFolder,
+                        activeDocuments = activeDocuments,
+                        trashedDocuments = trashedDocuments,
+                        onBack = { viewModel.openFileBrowser(null) },
+                        onRefreshScan = { viewModel.scanLocalDocuments(showFeedback = true) },
+                        onOpenDocument = viewModel::openDocumentRecord,
+                        onToggleFavorite = viewModel::toggleDocumentFavorite,
+                        onMoveToTrash = viewModel::moveDocumentsToTrash,
+                        onRestoreFromTrash = viewModel::restoreDocumentsFromTrash,
+                        onDeletePermanently = viewModel::deleteDocumentsPermanently
+                    )
+                }
+            }
+
+            // Full-Screen Document, Office, Scanner & NoteCraft Studio Workbench Overlay
             AnimatedVisibility(
                 visible = uiState.activeStudioTool != null && !uiState.isInPipMode,
                 enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                 exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
             ) {
                 when (uiState.activeStudioTool) {
-                    CraftStudioTool.FILM_CAP_CRAFT -> FilmCapCraftScreen(
-                        initialUri = uiState.studioInitialUri,
-                        onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus,
-                        onMediaExported = { title, artist, uri, isVideo, mime, size ->
-                            viewModel.registerStudioExport(title, artist, uri, isVideo, mime, size)
-                        }
-                    )
-                    CraftStudioTool.LIGHT_CRAFT -> LightCraftPhotoScreen(
-                        onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus
-                    )
-                    CraftStudioTool.PRO_TOON_CRAFT -> ProToonCraftScreen(
-                        onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus
-                    )
                     CraftStudioTool.PDF_CRAFT -> PdfCraftScreen(
                         initialUri = uiState.studioInitialUri,
                         onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus
+                        onDocumentSaved = viewModel::registerSavedDocument,
+                        onOpenConvertedTool = { tool, uri -> viewModel.openCraftStudio(tool, uri) }
                     )
                     CraftStudioTool.WORD_CRAFT -> WordCraftScreen(
                         initialUri = uiState.studioInitialUri,
+                        initialTemplate = uiState.activeWordTemplate,
                         onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus
+                        onShowMessage = viewModel::showStatus,
+                        onDocumentSaved = viewModel::registerSavedDocument
                     )
                     CraftStudioTool.GRID_CRAFT -> GridCraftScreen(
                         initialUri = uiState.studioInitialUri,
                         onBack = viewModel::closeCraftStudio,
-                        onShowMessage = viewModel::showStatus
-                    )
-                    CraftStudioTool.VOICE_FORGE -> VoiceForgeScreen(
-                        onBack = viewModel::closeCraftStudio,
                         onShowMessage = viewModel::showStatus,
-                        onAudioExported = { title, artist, uri, mime, size ->
-                            viewModel.registerStudioExport(title, artist, uri, false, mime, size)
-                        }
+                        onDocumentSaved = viewModel::registerSavedDocument
+                    )
+                    CraftStudioTool.DECK_CRAFT -> DeckCraftScreen(
+                        initialUri = uiState.studioInitialUri,
+                        onBack = viewModel::closeCraftStudio,
+                        onDocumentSaved = viewModel::registerSavedDocument
+                    )
+                    CraftStudioTool.SCAN_CRAFT -> ScanCraftScreen(
+                        onBack = viewModel::closeCraftStudio,
+                        onDocumentSaved = viewModel::registerSavedDocument,
+                        onOpenToolWithUri = { tool, uri -> viewModel.openCraftStudio(tool, uri) }
+                    )
+                    CraftStudioTool.NOTE_CRAFT -> NoteCraftScreen(
+                        notebooks = noteNotebooks,
+                        sections = noteSections,
+                        pages = notePages,
+                        stickies = noteStickies,
+                        onEnsureDefaults = viewModel::ensureDefaultNoteWorkspace,
+                        onCreateNotebook = viewModel::createNoteNotebook,
+                        onCreateSection = viewModel::createNoteSection,
+                        onSetSectionLock = viewModel::setNoteSectionLock,
+                        onSavePage = viewModel::saveNotePage,
+                        onDeletePage = viewModel::deleteNotePage,
+                        onSaveSticky = viewModel::saveStickyNote,
+                        onDeleteSticky = viewModel::deleteStickyNote,
+                        onDocumentSaved = viewModel::registerSavedDocument,
+                        onBack = viewModel::closeCraftStudio
                     )
                     null -> Unit
                 }
@@ -1026,10 +1051,6 @@ private fun ExpandedPlayerOverlayHost(
             onAudioMode = { video ->
                 viewModel.setPlayerExpanded(false)
                 viewModel.openAudioExtractor(Uri.parse(video.uriString), video.title)
-            },
-            onEditInFilmCraft = { video ->
-                viewModel.setPlayerExpanded(false)
-                viewModel.openCraftStudio(CraftStudioTool.FILM_CAP_CRAFT, Uri.parse(video.uriString))
             },
             onDeleteTrack = viewModel::deleteTrack,
             smartMetadataMap = smartMetadataMap,

@@ -8,8 +8,8 @@ import coil.decode.VideoFrameDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.tanmaydatta.onecraft.converter.FfmpegKitEngine
+import com.tanmaydatta.onecraft.ui.components.EmbeddedMediaCoverFetcher
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CoroutineScope
@@ -22,9 +22,10 @@ import kotlinx.coroutines.launch
 
 /**
  * OneCraft global Application entry point.
- * - Provides global Coil ImageLoader with VideoFrameDecoder.Factory() so every local and
- *   downloaded video automatically renders real video frames instead of generic placeholders.
- * - Warms up YoutubeDL, FFmpeg, Aria2c, and PDFBox on Dispatchers.IO and exposes isEngineReady.
+ * - Provides global Coil ImageLoader with EmbeddedMediaCoverFetcher prioritized before
+ *   VideoFrameDecoder.Factory() so downloaded MP4/MKV/M4A/Opus files display embedded cover art
+ *   directly without leaving loose .jpg files in Gallery, falling back seamlessly to real video frames.
+ * - Warms up YoutubeDL, FFmpeg, and PDFBox on Dispatchers.IO and exposes isEngineReady.
  */
 class OneCraftApplication : Application(), ImageLoaderFactory {
 
@@ -36,9 +37,6 @@ class OneCraftApplication : Application(), ImageLoaderFactory {
 
         private val _isFfmpegReady = MutableStateFlow(false)
         val isFfmpegReady: StateFlow<Boolean> = _isFfmpegReady.asStateFlow()
-
-        private val _isAria2cReady = MutableStateFlow(false)
-        val isAria2cReady: StateFlow<Boolean> = _isAria2cReady.asStateFlow()
 
         @Volatile
         lateinit var appContext: android.content.Context
@@ -70,15 +68,7 @@ class OneCraftApplication : Application(), ImageLoaderFactory {
                 Log.w(TAG, "youtubedl-ffmpeg init failed: ${it.message}")
             }.getOrDefault(false)
 
-            val ariaOk = runCatching {
-                Aria2c.getInstance().init(applicationContext)
-                true
-            }.onFailure {
-                Log.w(TAG, "youtubedl-aria2c init failed: ${it.message}")
-            }.getOrDefault(false)
-
             _isFfmpegReady.value = ffmpegOk
-            _isAria2cReady.value = ariaOk
             _isEngineReady.value = ytdlOk
             if (ffmpegOk) {
                 FfmpegKitEngine.ensureInitialized()
@@ -89,6 +79,7 @@ class OneCraftApplication : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
             .components {
+                add(EmbeddedMediaCoverFetcher.Factory())
                 add(VideoFrameDecoder.Factory())
             }
             .memoryCache {

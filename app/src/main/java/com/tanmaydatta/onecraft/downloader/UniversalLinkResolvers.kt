@@ -375,24 +375,30 @@ object UniversalLinkResolvers {
             }
 
             val sortedAudio = audioList
-                .sortedWith(compareByDescending<StreamFormatOption> { it.bitrateKbps }.thenByDescending { it.ext == "opus" || it.ext == "webm" })
+                .sortedWith(
+                    compareByDescending<StreamFormatOption> { it.ext == "m4a" || it.codecLabel == "AAC" }
+                        .thenByDescending { it.bitrateKbps }
+                )
                 .distinctBy { "${it.ext}_${it.bitrateKbps}_${it.language}" }
                 .take(12)
             val sortedVideo = videoOnlyList
                 .sortedWith(
                     compareByDescending<StreamFormatOption> {
                         it.resolutionLabel.substringBefore("p").toIntOrNull() ?: 0
-                    }.thenByDescending { it.fps }.thenByDescending { it.bitrateKbps }
+                    }.thenByDescending { it.ext == "mp4" }
+                        .thenByDescending { it.fps }
+                        .thenByDescending { it.bitrateKbps }
                 )
                 .distinctBy { "${it.resolutionLabel}_${it.codecLabel}_${it.ext}" }
                 .take(16)
 
-            // Use OneCraftCoreBridge Rust/Kotlin format planner for best recommendation
-            val bestVideo = sortedVideo.firstOrNull()
-            val bestAudio = sortedAudio.firstOrNull()
+            // Prefer highest-resolution MP4 video + highest-bitrate M4A/AAC audio for Best Quality Merge
+            val bestVideo = sortedVideo.firstOrNull { it.ext == "mp4" } ?: sortedVideo.firstOrNull()
+            val bestAudio = sortedAudio.firstOrNull { it.ext == "m4a" || it.codecLabel == "AAC" }
+                ?: sortedAudio.firstOrNull()
             val suggestedSummary = buildString {
                 if (bestVideo != null && bestAudio != null) {
-                    append("${bestVideo.resolutionLabel} ${bestVideo.codecLabel} + ${bestAudio.codecLabel} (${bestAudio.resolutionLabel})")
+                    append("${bestVideo.resolutionLabel} ${bestVideo.ext.uppercase()} (${bestVideo.codecLabel}) + ${bestAudio.ext.uppercase()} ${bestAudio.codecLabel} (${bestAudio.resolutionLabel})")
                 } else if (combinedList.isNotEmpty()) {
                     val c = combinedList.last()
                     append("${c.resolutionLabel} ${c.codecLabel} (${c.ext.uppercase()})")

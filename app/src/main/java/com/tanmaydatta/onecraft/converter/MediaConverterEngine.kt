@@ -50,9 +50,7 @@ import kotlin.math.roundToInt
 enum class PhotoTargetFormat(val label: String, val mimeType: String, val ext: String) {
     JPEG("JPEG", "image/jpeg", "jpg"),
     PNG("PNG", "image/png", "png"),
-    WEBP("WebP", "image/webp", "webp"),
-    AVIF("AVIF", "image/avif", "avif"),
-    JXL("JXL", "image/jxl", "jxl")
+    WEBP("WebP", "image/webp", "webp")
 }
 
 enum class VideoCompressionPreset(val label: String, val heightPx: Int, val bitrateBps: Int) {
@@ -135,7 +133,7 @@ class MediaConverterEngine(
             runCatching {
                 val inputBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Unable to open image stream")
-                val original = NextGenImageCodec.decodeImage(inputBytes)
+                val original = BitmapFactory.decodeByteArray(inputBytes, 0, inputBytes.size)
                     ?: error("Unsupported image format")
 
                 val targetW = ((original.width * scalePercent) / 100f).roundToInt().coerceAtLeast(64)
@@ -147,26 +145,19 @@ class MediaConverterEngine(
                 }
 
                 val clampedQuality = quality.coerceIn(10, 100)
-                val compressedBytes: ByteArray = when (format) {
-                    PhotoTargetFormat.AVIF -> NextGenImageCodec.encodeAvif(scaled, clampedQuality)
-                    PhotoTargetFormat.JXL -> NextGenImageCodec.encodeJxl(scaled, clampedQuality)
-                    PhotoTargetFormat.JPEG, PhotoTargetFormat.PNG, PhotoTargetFormat.WEBP -> {
-                        val outStream = ByteArrayOutputStream()
-                        val compressFormat = when (format) {
-                            PhotoTargetFormat.JPEG -> Bitmap.CompressFormat.JPEG
-                            PhotoTargetFormat.PNG -> Bitmap.CompressFormat.PNG
-                            PhotoTargetFormat.WEBP -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                Bitmap.CompressFormat.WEBP_LOSSY
-                            } else {
-                                @Suppress("DEPRECATION")
-                                Bitmap.CompressFormat.WEBP
-                            }
-                            else -> Bitmap.CompressFormat.JPEG
-                        }
-                        scaled.compress(compressFormat, clampedQuality, outStream)
-                        outStream.toByteArray()
+                val outStream = ByteArrayOutputStream()
+                val compressFormat = when (format) {
+                    PhotoTargetFormat.JPEG -> Bitmap.CompressFormat.JPEG
+                    PhotoTargetFormat.PNG -> Bitmap.CompressFormat.PNG
+                    PhotoTargetFormat.WEBP -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Bitmap.CompressFormat.WEBP_LOSSY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        Bitmap.CompressFormat.WEBP
                     }
                 }
+                scaled.compress(compressFormat, clampedQuality, outStream)
+                val compressedBytes: ByteArray = outStream.toByteArray()
                 if (scaled !== original) scaled.recycle()
                 original.recycle()
 

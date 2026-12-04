@@ -12,9 +12,14 @@ import androidx.room.RoomDatabase
         PlaylistEntity::class,
         PlaylistTrackCrossRef::class,
         ConversionJobEntity::class,
-        SmartMetadataCacheEntity::class
+        SmartMetadataCacheEntity::class,
+        DocumentRecordEntity::class,
+        NoteNotebookEntity::class,
+        NoteSectionEntity::class,
+        NotePageEntity::class,
+        NoteStickyEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class OneCraftDatabase : RoomDatabase() {

@@ -247,17 +247,25 @@ fun FormatSelectionSheet(
 
                         val targetUrl = fmt?.sourceUrl ?: spotifyInfo?.searchFallbackUrl ?: rawUrl.trim()
                         val audioOnly = selectedVideoId == null && selectedAudioIds.isNotEmpty() && !useSuggestedMerge
+                        val firstAudioOpt = fmt?.audioFormats?.firstOrNull { it.formatId in selectedAudioIds }
                         val flags = buildString {
                             if (useSuggestedMerge && fmt?.suggestedVideoId != null && fmt.suggestedAudioId != null) {
                                 append("-f ${fmt.suggestedVideoId}+${fmt.suggestedAudioId} ")
+                                append("--merge-output-format mp4 ")
                             } else if (selectedVideoId != null && selectedAudioIds.isNotEmpty()) {
                                 append("-f $selectedVideoId+${selectedAudioIds.joinToString("+")} ")
                                 if (selectedAudioIds.size > 1) append("--audio-multistreams ")
+                                append("--merge-output-format mp4 ")
                             } else if (selectedVideoId != null) {
                                 append("-f $selectedVideoId ")
+                                append("--merge-output-format mp4 ")
                             } else if (selectedAudioIds.isNotEmpty()) {
                                 append("-f ${selectedAudioIds.joinToString("+")} ")
+                                val targetAudioExt = if (firstAudioOpt?.ext == "m4a" || firstAudioOpt?.codecLabel == "AAC") "m4a" else "opus"
+                                append("--extract-audio --audio-format $targetAudioExt ")
                             }
+                            append("--embed-thumbnail --convert-thumbnails jpg --embed-metadata ")
+                            append("--parse-metadata \"channel:%(meta_artist)s\" ")
                             if (selectedSubLangs.isNotEmpty()) {
                                 append("--write-subs --sub-langs ${selectedSubLangs.joinToString(",")} ")
                                 if (embedSubtitles) append("--embed-subs ")
@@ -734,15 +742,20 @@ fun FormatSelectionSheet(
                     }
 
                     if (fmt.audioFormats.isNotEmpty()) {
+                        val effectiveAudioIds = if (useSuggestedMerge) {
+                            listOfNotNull(fmt.suggestedAudioId)
+                        } else {
+                            selectedAudioIds
+                        }
                         Text(
-                            text = "Audio (${selectedAudioIds.size} selected — tap multiple for dual-audio merge)",
+                            text = "Audio (${effectiveAudioIds.size} selected — tap multiple for dual-audio merge)",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         FormatGridTwoColumn(
                             options = fmt.audioFormats,
-                            isSelected = { !useSuggestedMerge && it.formatId in selectedAudioIds },
+                            isSelected = { it.formatId in effectiveAudioIds },
                             onToggle = { opt ->
                                 useSuggestedMerge = false
                                 selectedAudioIds = if (opt.formatId in selectedAudioIds) {
@@ -755,6 +768,7 @@ fun FormatSelectionSheet(
                     }
 
                     if (fmt.videoOnlyFormats.isNotEmpty()) {
+                        val effectiveVideoId = if (useSuggestedMerge) fmt.suggestedVideoId else selectedVideoId
                         Text(
                             text = "Video (no audio)",
                             style = MaterialTheme.typography.labelLarge,
@@ -763,7 +777,7 @@ fun FormatSelectionSheet(
                         )
                         FormatGridTwoColumn(
                             options = fmt.videoOnlyFormats,
-                            isSelected = { !useSuggestedMerge && selectedVideoId == it.formatId },
+                            isSelected = { effectiveVideoId == it.formatId },
                             onToggle = { opt ->
                                 useSuggestedMerge = false
                                 selectedVideoId = if (selectedVideoId == opt.formatId) null else opt.formatId

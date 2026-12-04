@@ -21,13 +21,12 @@ enum class CraftStudioTool(
     val subtitle: String,
     val routeKey: String
 ) {
-    FILM_CAP_CRAFT("FilmCraft & CapCraft", "Multi-track Video NLE • AV1 / HEVC / H.264", "studio_film_cap"),
-    LIGHT_CRAFT("LightCraft Photo", "8-Slider Non-Destructive • AVIF / JXL / WebP", "studio_light"),
-    PRO_TOON_CRAFT("ProCraft & ToonCraft", "Layer Paint Canvas & Onion-Skin Animation", "studio_pro_toon"),
-    PDF_CRAFT("PdfCraft Reader", "Native PDF Viewer, Pen, Signer & Merge/Split", "studio_pdf"),
-    WORD_CRAFT("WordCraft Writer", "Markdown & Rich Writer • Export .md / .pdf", "studio_word"),
-    GRID_CRAFT("GridCraft Sheet", "CSV / XLSX Spreadsheet & Formula Engine", "studio_grid"),
-    VOICE_FORGE("Audio Forge Voice", "Live Waveform Recorder & Clip Trimmer", "studio_voice")
+    PDF_CRAFT("PdfCraft Studio", "PDF Reader, OCR, Annotator, Signer & Page Manager", "studio_pdf"),
+    WORD_CRAFT("WordCraft Docs", "Offline DOCX & Markdown Writer • PDF Export", "studio_word"),
+    GRID_CRAFT("GridCraft Sheets", "XLSX & CSV Spreadsheet • Formulas & Charts", "studio_grid"),
+    DECK_CRAFT("DeckCraft Slides", "PPTX Viewer, Slide Builder & Presenter Mode", "studio_deck"),
+    SCAN_CRAFT("ScanCraft Scanner", "ML Kit Document Scanner, ID Card & OCR", "studio_scan"),
+    NOTE_CRAFT("NoteCraft OneNote", "Notebooks, Ink Canvas, Voice Memos & Math Solver", "studio_note")
 }
 
 object OneCraftStorageExporter {

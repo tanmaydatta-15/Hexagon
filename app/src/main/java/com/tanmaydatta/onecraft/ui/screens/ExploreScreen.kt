@@ -145,72 +145,63 @@ fun ExploreScreen(
     val craftWorkbenchCards = remember {
         listOf(
             ExploreGradientCardModel(
-                id = "film_cap",
-                title = "FilmCraft & CapCraft",
-                subtitle = "NLE Trim • Captions • LUTs",
-                icon = Icons.Rounded.MovieFilter,
-                startColor = Color(0xFF6366F1),
-                endColor = Color(0xFF312E81),
-                testTag = "craft_card_film_cap"
-            ),
-            ExploreGradientCardModel(
-                id = "lightcraft",
-                title = "LightCraft Photo",
-                subtitle = "8 Sliders • EXIF • AVIF/JXL",
-                icon = Icons.Rounded.Image,
-                startColor = Color(0xFFA1101D),
-                endColor = Color(0xFF5A060E),
-                testTag = "craft_card_lightcraft"
-            ),
-            ExploreGradientCardModel(
-                id = "pro_toon",
-                title = "ProCraft & ToonCraft",
-                subtitle = "Layers • Onion Skin • MP4",
-                icon = Icons.Rounded.Brush,
-                startColor = Color(0xFFEC4899),
-                endColor = Color(0xFF831843),
-                testTag = "craft_card_pro_toon"
-            ),
-            ExploreGradientCardModel(
                 id = "pdfcraft",
-                title = "PdfCraft Reader",
-                subtitle = "Annotate • Sign • Invert",
+                title = "PdfCraft Studio",
+                subtitle = "OCR • Annotate • Sign • Merge",
                 icon = Icons.Rounded.PictureAsPdf,
                 startColor = Color(0xFFE11D48),
                 endColor = Color(0xFF881337),
                 testTag = "craft_card_pdfcraft"
             ),
             ExploreGradientCardModel(
+                id = "scancraft",
+                title = "ScanCraft Scanner",
+                subtitle = "Quick Scan • ID Cards • OCR",
+                icon = Icons.Rounded.Image,
+                startColor = Color(0xFF7C3AED),
+                endColor = Color(0xFF4C1D95),
+                testTag = "craft_card_scancraft"
+            ),
+            ExploreGradientCardModel(
                 id = "wordcraft",
                 title = "WordCraft Docs",
-                subtitle = "Markdown • LRC • PDF Export",
+                subtitle = "DOCX • Markdown • PDF Export",
                 icon = Icons.Rounded.Description,
-                startColor = Color(0xFF0EA5E9),
-                endColor = Color(0xFF0C4A6E),
+                startColor = Color(0xFF2563EB),
+                endColor = Color(0xFF1E3A8A),
                 testTag = "craft_card_wordcraft"
             ),
             ExploreGradientCardModel(
                 id = "gridcraft",
                 title = "GridCraft Sheets",
-                subtitle = "CSV/XLSX • SUM/IF • Charts",
+                subtitle = "XLSX/CSV • Formulas • Charts",
                 icon = Icons.Rounded.GridOn,
                 startColor = Color(0xFF10B981),
                 endColor = Color(0xFF065F46),
                 testTag = "craft_card_gridcraft"
             ),
             ExploreGradientCardModel(
-                id = "voice_forge",
-                title = "Voice & Audio Forge",
-                subtitle = "Live Waveform • Opus/FLAC",
+                id = "deckcraft",
+                title = "DeckCraft Slides",
+                subtitle = "PPTX • Presenter • Laser Ink",
+                icon = Icons.Rounded.Brush,
+                startColor = Color(0xFFEA580C),
+                endColor = Color(0xFF7C2D12),
+                testTag = "craft_card_deckcraft"
+            ),
+            ExploreGradientCardModel(
+                id = "notecraft",
+                title = "NoteCraft OneNote",
+                subtitle = "Notebooks • Ink • Math Solver",
                 icon = Icons.Rounded.Mic,
-                startColor = Color(0xFF14B8A6),
-                endColor = Color(0xFF115E59),
-                testTag = "craft_card_voice_forge"
+                startColor = Color(0xFF9333EA),
+                endColor = Color(0xFF581C87),
+                testTag = "craft_card_notecraft"
             ),
             ExploreGradientCardModel(
                 id = "download",
                 title = "URL Fast Fetch",
-                subtitle = "Seal Formats • Spotify • IG",
+                subtitle = "MP4+M4A Merge • Cover Embed",
                 icon = Icons.Rounded.Download,
                 startColor = Color(0xFFF59E0B),
                 endColor = Color(0xFFB45309),
@@ -224,7 +215,7 @@ fun ExploreScreen(
             ExploreGradientCardModel(
                 id = "photo",
                 title = "Batch Photo Convert",
-                subtitle = "AVIF • JXL • WebP",
+                subtitle = "JPEG • PNG • WebP",
                 icon = Icons.Rounded.Compare,
                 startColor = Color(0xFFFF3B5C),
                 endColor = Color(0xFF9F1239),
@@ -368,10 +359,10 @@ fun ExploreScreen(
             }
         }
 
-        // Craft Studio Workbench Section Label
+        // Document Craft Workbench Section Label
         item(key = "explore_craft_label", contentType = "section_header") {
             Text(
-                text = "CRAFT STUDIO WORKBENCH",
+                text = "DOCUMENT CRAFT & OFFICE SUITE",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -379,7 +370,7 @@ fun ExploreScreen(
             )
         }
 
-        // 2-Column ArtCraft Creative & Document Workbench Cards
+        // 2-Column Document Craft Workbench Cards
         item(key = "explore_craft_grid", contentType = "craft_grid") {
             Column(
                 modifier = Modifier
@@ -401,13 +392,12 @@ fun ExploreScreen(
                                 endColor = card.endColor,
                                 onClick = {
                                     when (card.id) {
-                                        "film_cap" -> onOpenCraftStudio(CraftStudioTool.FILM_CAP_CRAFT)
-                                        "lightcraft" -> onOpenCraftStudio(CraftStudioTool.LIGHT_CRAFT)
-                                        "pro_toon" -> onOpenCraftStudio(CraftStudioTool.PRO_TOON_CRAFT)
                                         "pdfcraft" -> onOpenCraftStudio(CraftStudioTool.PDF_CRAFT)
+                                        "scancraft" -> onOpenCraftStudio(CraftStudioTool.SCAN_CRAFT)
                                         "wordcraft" -> onOpenCraftStudio(CraftStudioTool.WORD_CRAFT)
                                         "gridcraft" -> onOpenCraftStudio(CraftStudioTool.GRID_CRAFT)
-                                        "voice_forge" -> onOpenCraftStudio(CraftStudioTool.VOICE_FORGE)
+                                        "deckcraft" -> onOpenCraftStudio(CraftStudioTool.DECK_CRAFT)
+                                        "notecraft" -> onOpenCraftStudio(CraftStudioTool.NOTE_CRAFT)
                                         "download" -> onOpenDownloader()
                                     }
                                 },
@@ -415,6 +405,9 @@ fun ExploreScreen(
                                     .weight(1f)
                                     .testTag(card.testTag)
                             )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }

@@ -76,6 +76,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanmaydatta.onecraft.docs.DocumentRepository
+import com.tanmaydatta.onecraft.docs.OfficeDocumentEngine
 import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
 import com.tanmaydatta.onecraft.ui.theme.TabularMonoTextStyle
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
@@ -334,6 +336,7 @@ fun GridCraftScreen(
     initialUri: Uri? = null,
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onDocumentSaved: (Uri, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
@@ -354,6 +357,7 @@ fun GridCraftScreen(
     var selectedCol by remember { mutableIntStateOf(1) }
     var formulaText by remember { mutableStateOf(rows[4][1]) }
     var searchQuery by remember { mutableStateOf("") }
+    var sortDescending by remember { mutableStateOf(false) }
     var showChart by remember { mutableStateOf(false) }
     var chartType by remember { mutableStateOf(GridChartType.BAR) }
     var chartColOverride by remember { mutableStateOf<Int?>(null) }
@@ -365,16 +369,10 @@ fun GridCraftScreen(
                 runCatching {
                     val mime = context.contentResolver.getType(uri).orEmpty()
                     val name = uri.lastPathSegment.orEmpty().lowercase(Locale.US)
-                    if (name.endsWith(".xlsx") || mime.contains("spreadsheetml")) {
-                        parseSimpleXlsx(context, uri)
-                    } else {
-                        val delimiter = if (name.endsWith(".tsv") || mime.contains("tab-separated")) '\t' else ','
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { br ->
-                            br.readLines().filter { it.isNotBlank() }.map { line ->
-                                line.split(delimiter).map { it.trim().trim('"') }.toMutableList()
-                            }
-                        } ?: emptyList()
-                    }
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: return@runCatching emptyList<MutableList<String>>()
+                    val isXlsx = name.endsWith(".xlsx") || mime.contains("spreadsheetml")
+                    OfficeDocumentEngine.readSpreadsheetBytes(bytes, isXlsx).map { it.toMutableList() }
                 }.getOrDefault(emptyList())
             }
             if (parsed.isNotEmpty()) {
@@ -499,11 +497,17 @@ fun GridCraftScreen(
                         onClick = {
                             if (rows.size > 2) {
                                 val header = rows.first()
-                                val sortedBody = rows.drop(1).sortedBy { it.getOrNull(selectedCol).orEmpty().lowercase(Locale.US) }
+                                val body = rows.drop(1)
+                                val sortedBody = if (sortDescending) {
+                                    body.sortedByDescending { it.getOrNull(selectedCol).orEmpty().lowercase(Locale.US) }
+                                } else {
+                                    body.sortedBy { it.getOrNull(selectedCol).orEmpty().lowercase(Locale.US) }
+                                }
+                                sortDescending = !sortDescending
                                 rows.clear()
                                 rows.add(header)
                                 rows.addAll(sortedBody)
-                                onShowMessage("Sorted by column ${GridCraftEngine.colLabel(selectedCol)}")
+                                onShowMessage("Sorted col ${GridCraftEngine.colLabel(selectedCol)} ${if (sortDescending) "A→Z" else "Z→A"}")
                             }
                         },
                         shape = CircleShape
@@ -763,25 +767,53 @@ fun GridCraftScreen(
                 }
             }
 
-            Button(
-                onClick = {
-                    val csv = rows.joinToString("\n") { r ->
-                        r.joinToString(",") { cell ->
-                            "\"${GridCraftEngine.formatValue(cell, numericMap).replace("\"", "\"\"")}\""
-                        }
-                    }
-                    pendingCsvBytes = csv.toByteArray(Charsets.UTF_8)
-                    saveCsvLauncher.launch("GridCraft_${System.currentTimeMillis() % 10000}.csv")
-                },
-                shape = CircleShape,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .testTag("gridcraft_export_csv_btn")
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Export Spreadsheet (.csv)")
+                Button(
+                    onClick = {
+                        scope.launch {
+                            val fileName = "GridCraft_${System.currentTimeMillis() % 10000}.xlsx"
+                            val res = withContext(Dispatchers.IO) {
+                                val bytes = OfficeDocumentEngine.writeXlsxBytes(rows.map { it.toList() })
+                                OneCraftStorageExporter.saveBytesToDocuments(
+                                    context, fileName, DocumentRepository.mimeForExtension("xlsx"), bytes
+                                )
+                            }
+                            res.onSuccess { uri ->
+                                onDocumentSaved(uri, fileName)
+                                onShowMessage("Saved $fileName to Documents/OneCraft")
+                            }.onFailure {
+                                onShowMessage("XLSX export failed: ${it.message}")
+                            }
+                        }
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).testTag("gridcraft_export_xlsx_btn")
+                ) {
+                    Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Export .xlsx")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val csv = rows.joinToString("\n") { r ->
+                            r.joinToString(",") { cell ->
+                                "\"${GridCraftEngine.formatValue(cell, numericMap).replace("\"", "\"\"")}\""
+                            }
+                        }
+                        pendingCsvBytes = csv.toByteArray(Charsets.UTF_8)
+                        saveCsvLauncher.launch("GridCraft_${System.currentTimeMillis() % 10000}.csv")
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).testTag("gridcraft_export_csv_btn")
+                ) {
+                    Text("Export .csv")
+                }
             }
         }
     }

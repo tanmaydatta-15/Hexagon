@@ -141,7 +141,6 @@ fun rememberVideoFrameImageRequest(
     return remember(context, videoData, widthPx, heightPx) {
         ImageRequest.Builder(context)
             .data(videoData)
-            .decoderFactory(VideoFrameDecoder.Factory())
             .videoFramePercent(0.15)
             .size(widthPx, heightPx)
             .precision(Precision.INEXACT)
@@ -713,13 +712,13 @@ fun YouTubeStyleVideoCard(
     track: MediaTrack,
     isActive: Boolean,
     onPlay: () -> Unit,
-    onEditInFilmCraft: () -> Unit,
     onExtractAudio: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     smartMetadata: SmartMetadataCacheEntity? = null,
-    onFetchEmbedPoster: (() -> Unit)? = null
+    onFetchEmbedPoster: (() -> Unit)? = null,
+    darkSurface: Boolean = false
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val durationLabel = remember(track.durationMs) { formatDurationLabel(track.durationMs) }
@@ -730,15 +729,24 @@ fun YouTubeStyleVideoCard(
         smartMetadata?.localPosterPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
             ?: smartMetadata?.posterUrl?.takeIf { it.isNotBlank() }
     }
-    val metaLine = remember(track.source, track.sizeBytes, track.dateAdded, codecBadge, smartMetadata?.matchedTitle) {
-        val sourceName = smartMetadata?.matchedTitle?.takeIf { it.isNotBlank() && smartMetadata.source != "YOUTUBE" }
-            ?: when (track.source) {
-                MediaSource.DOWNLOADED -> "Downloaded"
-                MediaSource.EXPORTED -> "Craft Export"
-                MediaSource.LOCAL -> "Local Device"
-                MediaSource.CACHED -> "Cached"
-                MediaSource.CURATED -> "Featured"
-            }
+    val titleColor = if (darkSurface) Color(0xFFF1F1F1) else MaterialTheme.colorScheme.onBackground
+    val secondaryTextColor = if (darkSurface) Color(0xFFAAAAAA) else MaterialTheme.colorScheme.onSurfaceVariant
+    val metaLine = remember(track.source, track.artist, track.sizeBytes, track.dateAdded, codecBadge, smartMetadata?.matchedTitle) {
+        val rawChannel = track.artist.substringBefore(" • ").trim()
+        val hasRealChannel = rawChannel.isNotBlank() &&
+            !rawChannel.equals("Local Media", true) &&
+            !rawChannel.equals("Unknown", true) &&
+            !rawChannel.equals("<unknown>", true) &&
+            !rawChannel.startsWith("Exported Video", true)
+        val sourceName = when {
+            hasRealChannel -> rawChannel
+            !smartMetadata?.matchedTitle.isNullOrBlank() && smartMetadata?.source != "YOUTUBE" -> smartMetadata!!.matchedTitle
+            track.source == MediaSource.DOWNLOADED -> "Downloaded"
+            track.source == MediaSource.EXPORTED -> "OneCraft Export"
+            track.source == MediaSource.LOCAL -> "Local Device"
+            track.source == MediaSource.CACHED -> "Cached"
+            else -> "Featured"
+        }
         val sizeText = if (track.sizeBytes > 0L) formatFileSizeShort(track.sizeBytes) else null
         val dateText = if (track.dateAdded > 0L) {
             runCatching {
@@ -838,7 +846,7 @@ fun YouTubeStyleVideoCard(
                     text = track.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -846,7 +854,7 @@ fun YouTubeStyleVideoCard(
                 Text(
                     text = metaLine,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = secondaryTextColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -861,7 +869,7 @@ fun YouTubeStyleVideoCard(
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = "Video options",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = secondaryTextColor,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -887,14 +895,6 @@ fun YouTubeStyleVideoCard(
                             }
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text("Edit in FilmCraft") },
-                        leadingIcon = { Icon(Icons.Rounded.MovieFilter, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onEditInFilmCraft()
-                        }
-                    )
                     DropdownMenuItem(
                         text = { Text("Extract Audio") },
                         leadingIcon = { Icon(Icons.Rounded.AudioFile, contentDescription = null) },

@@ -37,11 +37,11 @@ enum class SpringMotionPref(
 
 val DEFAULT_PINNED_STUDIO_TOOLS: List<String> = listOf(
     "download",
-    "video",
-    "photo",
-    "procraft",
+    "scan_doc",
     "document",
-    "voice"
+    "word",
+    "note",
+    "gridcraft"
 )
 
 enum class AudioQualityPref(val label: String) {

@@ -490,7 +490,7 @@ object DeviceCapabilityInspector {
                 category = FiletypeCategory.VIDEO,
                 decodeSupport = movDecode,
                 encodeSupport = movEncode,
-                engineNote = "Media3 Mp4Extractor + FilmCraft hardware trim/export",
+                engineNote = "Media3 Mp4Extractor + hardware video playback/export",
                 relatedCodecs = listOf("HEVC", "H.264", "AAC")
             ),
             FiletypeCapability(
@@ -520,7 +520,7 @@ object DeviceCapabilityInspector {
                 category = FiletypeCategory.AUDIO,
                 decodeSupport = flacDecode,
                 encodeSupport = if (flacEncode == CodecSupportLevel.UNAVAILABLE && ffmpegAvailable) CodecSupportLevel.SOFTWARE_ONLY else flacEncode,
-                engineNote = "Bit-perfect lossless decode + Audio Forge transcode",
+                engineNote = "Bit-perfect lossless decode + FFmpeg transcode",
                 relatedCodecs = listOf("FLAC")
             ),
             FiletypeCapability(
@@ -539,8 +539,8 @@ object DeviceCapabilityInspector {
                 mimeType = "image/avif",
                 category = FiletypeCategory.IMAGE,
                 decodeSupport = avifDecode,
-                encodeSupport = if (ffmpegAvailable) CodecSupportLevel.SOFTWARE_ONLY else CodecSupportLevel.UNAVAILABLE,
-                engineNote = "Photo Studio NextGenImageCodec + AV1 still decode",
+                encodeSupport = CodecSupportLevel.UNAVAILABLE,
+                engineNote = "Android platform AV1 still decode",
                 relatedCodecs = listOf("AV1")
             ),
             FiletypeCapability(
@@ -552,16 +552,6 @@ object DeviceCapabilityInspector {
                 encodeSupport = webpEncode,
                 engineNote = "Native Android Bitmap.CompressFormat.WEBP_LOSSY/LOSSLESS",
                 relatedCodecs = listOf("VP8")
-            ),
-            FiletypeCapability(
-                extension = ".JXL",
-                containerName = "JPEG XL Next-Gen",
-                mimeType = "image/jxl",
-                category = FiletypeCategory.IMAGE,
-                decodeSupport = CodecSupportLevel.SOFTWARE_ONLY,
-                encodeSupport = CodecSupportLevel.SOFTWARE_ONLY,
-                engineNote = "OneCraft Photo Studio NextGenImageCodec bridge",
-                relatedCodecs = listOf("JXL")
             )
         )
     }

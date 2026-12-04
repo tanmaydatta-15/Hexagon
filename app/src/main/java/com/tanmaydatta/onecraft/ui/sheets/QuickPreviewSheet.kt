@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,8 +80,9 @@ enum class QuickPreviewKind(val label: String) {
     VIDEO("Video"),
     IMAGE("Image"),
     PDF("PDF Document"),
-    TEXT_MARKDOWN("Markdown / Text"),
-    SPREADSHEET("Spreadsheet / CSV")
+    TEXT_MARKDOWN("Word / Markdown / Text"),
+    SPREADSHEET("Spreadsheet / CSV"),
+    PRESENTATION("Presentation / PPTX")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,11 +116,12 @@ fun QuickPreviewSheet(
             resolvedMime.startsWith("video/") || name.endsWith(".mp4") || name.endsWith(".mkv") ||
                 name.endsWith(".webm") || name.endsWith(".mov") -> QuickPreviewKind.VIDEO
             resolvedMime.startsWith("image/") || name.endsWith(".jpg") || name.endsWith(".jpeg") ||
-                name.endsWith(".png") || name.endsWith(".webp") || name.endsWith(".avif") ||
-                name.endsWith(".jxl") -> QuickPreviewKind.IMAGE
+                name.endsWith(".png") || name.endsWith(".webp") -> QuickPreviewKind.IMAGE
             resolvedMime == "application/pdf" || name.endsWith(".pdf") -> QuickPreviewKind.PDF
-            name.endsWith(".csv") || name.endsWith(".tsv") || name.endsWith(".xlsx") ||
-                resolvedMime.contains("csv") || resolvedMime.contains("spreadsheet") -> QuickPreviewKind.SPREADSHEET
+            name.endsWith(".pptx") || name.endsWith(".ppt") ||
+                resolvedMime.contains("presentation") || resolvedMime.contains("powerpoint") -> QuickPreviewKind.PRESENTATION
+            name.endsWith(".csv") || name.endsWith(".tsv") || name.endsWith(".xlsx") || name.endsWith(".xls") ||
+                resolvedMime.contains("csv") || resolvedMime.contains("spreadsheet") || resolvedMime.contains("excel") -> QuickPreviewKind.SPREADSHEET
             else -> QuickPreviewKind.TEXT_MARKDOWN
         }
     }
@@ -208,6 +211,7 @@ fun QuickPreviewSheet(
                             QuickPreviewKind.PDF -> Icons.Rounded.PictureAsPdf
                             QuickPreviewKind.TEXT_MARKDOWN -> Icons.Rounded.Description
                             QuickPreviewKind.SPREADSHEET -> Icons.Rounded.GridOn
+                            QuickPreviewKind.PRESENTATION -> Icons.Rounded.Slideshow
                         },
                         contentDescription = null,
                         tint = Color(0xFFA1101D),
@@ -298,6 +302,27 @@ fun QuickPreviewSheet(
                             )
                         }
                     }
+                    QuickPreviewKind.PRESENTATION -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Slideshow,
+                                contentDescription = null,
+                                tint = Color(0xFFEA580C),
+                                modifier = Modifier.size(42.dp)
+                            )
+                            Text(
+                                text = "Ready to view, present, or export to PDF in DeckCraft",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     QuickPreviewKind.AUDIO, QuickPreviewKind.VIDEO -> {
                         Column(
                             modifier = Modifier
@@ -314,9 +339,9 @@ fun QuickPreviewSheet(
                             )
                             Text(
                                 text = if (previewKind == QuickPreviewKind.VIDEO) {
-                                    "Ready for Media3 playback or FilmCraft NLE editing"
+                                    "Ready for Media3 ExoPlayer video playback"
                                 } else {
-                                    "Ready for instant Media3 playback or Voice & Audio Forge"
+                                    "Ready for instant Media3 ExoPlayer audio playback"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -343,10 +368,11 @@ fun QuickPreviewSheet(
                         when (previewKind) {
                             QuickPreviewKind.AUDIO -> onPlayExternalMedia(uri, displayName, false)
                             QuickPreviewKind.VIDEO -> onPlayExternalMedia(uri, displayName, true)
-                            QuickPreviewKind.IMAGE -> onOpenInCraftStudio(CraftStudioTool.LIGHT_CRAFT, uri)
+                            QuickPreviewKind.IMAGE -> onOpenInCraftStudio(CraftStudioTool.SCAN_CRAFT, uri)
                             QuickPreviewKind.PDF -> onOpenInCraftStudio(CraftStudioTool.PDF_CRAFT, uri)
                             QuickPreviewKind.TEXT_MARKDOWN -> onOpenInCraftStudio(CraftStudioTool.WORD_CRAFT, uri)
                             QuickPreviewKind.SPREADSHEET -> onOpenInCraftStudio(CraftStudioTool.GRID_CRAFT, uri)
+                            QuickPreviewKind.PRESENTATION -> onOpenInCraftStudio(CraftStudioTool.DECK_CRAFT, uri)
                         }
                         onDismiss()
                     },
@@ -373,26 +399,14 @@ fun QuickPreviewSheet(
                         text = when (previewKind) {
                             QuickPreviewKind.AUDIO -> "Play Now"
                             QuickPreviewKind.VIDEO -> "Watch Video"
-                            QuickPreviewKind.IMAGE -> "Edit in LightCraft"
+                            QuickPreviewKind.IMAGE -> "Scan / Image to PDF"
                             QuickPreviewKind.PDF -> "Open in PdfCraft"
                             QuickPreviewKind.TEXT_MARKDOWN -> "Edit in WordCraft"
                             QuickPreviewKind.SPREADSHEET -> "Open in GridCraft"
+                            QuickPreviewKind.PRESENTATION -> "Open in DeckCraft"
                         },
                         fontWeight = FontWeight.Bold
                     )
-                }
-            }
-
-            if (previewKind == QuickPreviewKind.VIDEO) {
-                OutlinedButton(
-                    onClick = {
-                        onOpenInCraftStudio(CraftStudioTool.FILM_CAP_CRAFT, uri)
-                        onDismiss()
-                    },
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Open in FilmCraft & CapCraft Video NLE")
                 }
             }
         }

@@ -18,7 +18,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanmaydatta.onecraft.converter.NextGenImageCodec
 import com.tanmaydatta.onecraft.data.local.ThemeModePref
 import com.tanmaydatta.onecraft.ui.OneCraftApp
 import com.tanmaydatta.onecraft.ui.OneCraftViewModel
@@ -31,7 +30,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        NextGenImageCodec.installCoilDecoders(applicationContext)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {

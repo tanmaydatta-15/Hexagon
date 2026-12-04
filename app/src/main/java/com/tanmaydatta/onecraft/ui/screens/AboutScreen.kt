@@ -78,17 +78,18 @@ private const val GITHUB_REPO_URL = "https://github.com/tanmaydatta-15/OneCraft-
 private enum class AboutModalType(val title: String, val body: String) {
     CHANGELOG(
         title = "OneCraft v3.0.0 Changelog",
-        body = "• Full ArtCraft Creative & Document Workbench: FilmCraft & CapCraft Video NLE, LightCraft Photo Studio (8 sliders + AVIF/JXL/WebP), ProCraft & ToonCraft Animation Canvas, PdfCraft Reader & Signer, WordCraft Markdown/LRC Editor, GridCraft Spreadsheet & Voice Forge\n" +
+        body = "• Full Offline Document Craft Hub: PdfCraft Studio (ML Kit OCR, 4-tab toolbox, page manager, AES encryption, TTS read aloud), WordCraft DOCX/Markdown editor, GridCraft XLSX/CSV spreadsheets + charts, DeckCraft PPTX presenter, ScanCraft ML Kit scanner & NoteCraft offline OneNote\n" +
             "• Rust Native Core (crates/onecraft-core) + JNI Bridge for high-speed search, lyrics parsing, DSP & format planning\n" +
-            "• Seal-Grade Granular Format Selector with subtitle picker, clip range, 100% account-free Spotify track resolver (30s preview + 1:1 HD cover), Instagram Multi-Item Carousel picker & yt-dlp Nightly/Stable Auto-Updater\n" +
-            "• Biometric + PIN App Lock, Home Screen Widgets, floating ACTION_VIEW Quick Preview & high-contrast Liquid Glass menus\n" +
+            "• yt-dlp & NewPipeExtractor Downloader with MP4+M4A Best Quality Merge, embedded cover art, channel naming & yt-dlp auto-updater\n" +
+            "• Biometric + PIN App Lock, Home Screen Widgets, floating ACTION_VIEW Quick Preview & high-contrast OLED Video Player\n" +
             "• 100% offline/local-first, zero accounts, zero telemetry, GPL-3.0 open-source"
     ),
     STACK(
         title = "OneCraft Core Stack",
         body = "• Rust Native Core (onecraft-core) + Kotlin JNI Bridge with zero-crash fallback\n" +
-            "• AndroidX Media3 1.9.0 ExoPlayer + media3-decoder-av1 (dav1d) + MediaSessionService\n" +
-            "• NewPipeExtractor v0.27.1 + yt-dlp-android universal extractor + FFmpegKit full-gpl\n" +
+            "• AndroidX Media3 1.9.0 ExoPlayer + NextLib FFmpeg + MediaSessionService\n" +
+            "• NewPipeExtractor v0.27.1 + yt-dlp-android universal extractor + bundled FFmpeg\n" +
+            "• PDFBox-Android + Unbundled ML Kit Document Scanner & On-Device OCR + OOXML Office Engine\n" +
             "• WorkManager foreground dataSync download queue + MediaStore / Room indexing\n" +
             "• Artefact Liquid Glass & Material 3 Expressive with System / Light / Dark & Pure AMOLED themes"
     ),

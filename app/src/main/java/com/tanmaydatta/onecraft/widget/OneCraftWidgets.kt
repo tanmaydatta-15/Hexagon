@@ -20,9 +20,9 @@ object OneCraftWidgetActions {
     const val EXTRA_DEEP_LINK_TOOL = "com.tanmaydatta.onecraft.extra.DEEP_LINK_TOOL"
     const val TOOL_NOW_PLAYING = "now_playing"
     const val TOOL_DOWNLOAD = "download"
-    const val TOOL_PHOTO = "photo"
+    const val TOOL_SCAN = "scan_doc"
     const val TOOL_PDF = "pdf"
-    const val TOOL_VOICE = "voice"
+    const val TOOL_NOTE = "note"
 }
 
 class OneCraftNowPlayingWidgetProvider : AppWidgetProvider() {
@@ -110,7 +110,7 @@ class OneCraftStudioWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(
                 R.id.widget_btn_photo,
-                buildToolPendingIntent(context, 2002, OneCraftWidgetActions.TOOL_PHOTO)
+                buildToolPendingIntent(context, 2002, OneCraftWidgetActions.TOOL_SCAN)
             )
             views.setOnClickPendingIntent(
                 R.id.widget_btn_pdf,
@@ -118,7 +118,7 @@ class OneCraftStudioWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(
                 R.id.widget_btn_voice,
-                buildToolPendingIntent(context, 2004, OneCraftWidgetActions.TOOL_VOICE)
+                buildToolPendingIntent(context, 2004, OneCraftWidgetActions.TOOL_NOTE)
             )
             appWidgetManager.updateAppWidget(widgetId, views)
         }

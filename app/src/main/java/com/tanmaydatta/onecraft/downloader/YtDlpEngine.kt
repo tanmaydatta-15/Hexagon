@@ -547,8 +547,12 @@ class YtDlpEngine(private val context: Context) {
                     if (!hasOutputTemplate) {
                         request.addOption("-o", "${workDir.absolutePath}/%(title).80s.f%(format_id)s.%(ext)s")
                     }
+                    request.addOption("--print-to-file", "after_move:%(channel,uploader)s\t%(title)s")
+                    request.addOption("${workDir.absolutePath}/onecraft_meta.txt")
                 } else {
                     request.addOption("-o", "${workDir.absolutePath}/%(title).80s.f%(format_id)s.%(ext)s")
+                    request.addOption("--print-to-file", "%(channel,uploader)s\t%(title)s")
+                    request.addOption("${workDir.absolutePath}/onecraft_meta.txt")
                     request.addOption("--no-mtime")
                     request.addOption("--no-playlist")
                     request.addOption("--no-part")
@@ -578,11 +582,11 @@ class YtDlpEngine(private val context: Context) {
                     }
                     if (embedMetadata) {
                         request.addOption("--embed-metadata")
+                        request.addOption("--parse-metadata", "channel:%(meta_artist)s")
                     }
                     if (saveThumbnail) {
-                        request.addOption("--write-thumbnail")
-                        request.addOption("--convert-thumbnails", "jpg")
                         request.addOption("--embed-thumbnail")
+                        request.addOption("--convert-thumbnails", "jpg")
                     }
                     if (preset.isVideo) {
                         val mergeFormat = if (videoContainer == VideoContainerOption.MKV) "mkv" else "mp4"
@@ -735,10 +739,17 @@ class YtDlpEngine(private val context: Context) {
                 }
             }
 
+            val metaLines = runCatching {
+                File(workDir, "onecraft_meta.txt").takeIf { it.exists() }?.readLines()?.firstOrNull { it.isNotBlank() }
+            }.getOrNull()
+            val metaParts = metaLines?.split('\t')
+            val capturedChannel = metaParts?.getOrNull(0)?.trim()?.takeIf { it.isNotBlank() && !it.equals("NA", true) }
+            val capturedTitle = metaParts?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() && !it.equals("NA", true) }
+
             val ext = videoFile.extension.lowercase().ifBlank {
                 if (preset.isVideo) videoContainer.ext else "m4a"
             }
-            val inferredTitle = videoFile.nameWithoutExtension
+            val inferredTitle = capturedTitle ?: videoFile.nameWithoutExtension
                 .replace(Regex("\\.f[A-Za-z0-9_-]+$"), "")
                 .replace('_', ' ')
                 .trim()
@@ -748,7 +759,7 @@ class YtDlpEngine(private val context: Context) {
             YtDlpOutput(
                 file = videoFile,
                 title = inferredTitle,
-                artist = inferSiteLabel(url),
+                artist = capturedChannel ?: inferSiteLabel(url),
                 extension = ext,
                 isVideo = if (hasCustomCommands) isOutVideo else preset.isVideo,
                 audioFile = audioFile,

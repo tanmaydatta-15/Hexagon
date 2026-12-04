@@ -57,6 +57,16 @@ object SmartTitleCleaner {
     // Standalone release year e.g. "Avengers Endgame 2019 ..." -> strip year and anything after it
     private val TRAILING_YEAR_REGEX = Regex("""\b(?:19\d{2}|20[0-3]\d)\b.*$""")
 
+    private val LOCAL_EXPORT_SKIP_PREFIXES = listOf(
+        "record_", "scan_", "doc_", "note_", "sheet_", "deck_", "vid_", "img_", "pxl_", "aud_", "voice_", "screen_", "screenshot_"
+    )
+
+    fun shouldSkipWikipediaLookup(rawTitle: String): Boolean {
+        val trimmed = rawTitle.trim().lowercase()
+        if (trimmed.length < 3) return true
+        return LOCAL_EXPORT_SKIP_PREFIXES.any { trimmed.startsWith(it) }
+    }
+
     fun clean(rawTitle: String, fallbackArtist: String? = null): String {
         var working = rawTitle.trim()
         if (working.isEmpty()) return fallbackArtist?.trim().orEmpty()
@@ -307,6 +317,10 @@ class SmartMetadataResolver(
     ): SmartMetadataCacheEntity? = withContext(Dispatchers.IO) {
         val existing = dao.getSmartMetadata(track.id)
         if (!forceRefresh && customQuery.isNullOrBlank() && existing != null && existing.extract.isNotBlank()) {
+            return@withContext existing
+        }
+
+        if (customQuery.isNullOrBlank() && SmartTitleCleaner.shouldSkipWikipediaLookup(track.title)) {
             return@withContext existing
         }
 

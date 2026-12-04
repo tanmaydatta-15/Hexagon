@@ -12,15 +12,23 @@
 -keep class org.schabi.newpipe.** { *; }
 -dontwarn org.schabi.newpipe.**
 
-# FFmpegKit (full-gpl) native JNI bindings & smart-exception companion
--keep class com.arthenica.ffmpegkit.** { *; }
--dontwarn com.arthenica.ffmpegkit.**
--keep class com.arthenica.smartexception.** { *; }
--dontwarn com.arthenica.smartexception.**
-
-# yt-dlp-android / youtubedl-android native bindings
+# yt-dlp-android / youtubedl-android & bundled FFmpeg native bindings
+-keep class com.yausername.youtubedl_android.** { *; }
+-keep class com.yausername.ffmpeg.** { *; }
 -keep class com.yausername.** { *; }
 -dontwarn com.yausername.**
+
+# PDFBox-Android
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.tom_roush.fontbox.** { *; }
+-dontwarn com.tom_roush.pdfbox.**
+-dontwarn com.tom_roush.fontbox.**
+
+# Unbundled Google Play Services ML Kit (Document Scanner + Text Recognition OCR)
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.mlkit.**
 
 # AndroidX Media3 (ExoPlayer, Session, Transformer, Effect) & NextLib FFmpeg renderers
 -keep class androidx.media3.decoder.** { *; }
@@ -31,19 +39,25 @@
 -keep class io.github.anilbeesetti.nextlib.** { *; }
 -dontwarn io.github.anilbeesetti.nextlib.**
 
-# Next-Gen Image Codecs (AVIF & JPEG XL native JNI bindings)
--keep class com.radzivon.bartoshyk.** { *; }
--dontwarn com.radzivon.bartoshyk.**
--keep class io.github.awxkee.** { *; }
--dontwarn io.github.awxkee.**
-
-# Room Database & Entities
+# Room Database, DAOs & Entities
 -keep class * extends androidx.room.RoomDatabase
--keep @androidx.room.Entity class *
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
 -keep class com.tanmaydatta.onecraft.data.local.** { *; }
 
-# AndroidX DataStore Preferences & WorkManager
+# Kotlin Serialization (if transitively present)
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+# AndroidX DataStore Preferences, Biometric & WorkManager
 -keep class androidx.datastore.preferences.** { *; }
+-keep class androidx.biometric.** { *; }
 -keep class com.tanmaydatta.onecraft.downloader.MediaDownloadWorker { *; }
 
 # AndroidX Palette & Coil image loading

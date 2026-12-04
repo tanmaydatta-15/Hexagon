@@ -64,6 +64,40 @@ class MediaDownloadWorker(
         const val KEY_BADGE = "badge"
         const val KEY_OUTPUT_URI = "output_uri"
         const val KEY_ERROR = "error"
+
+        internal fun formatExportFilenameBase(
+            base: String,
+            channelName: String?,
+            restrictFilenames: Boolean,
+            template: FilenameTemplatePref
+        ): String {
+            val cleanChannel = channelName?.trim()?.takeIf {
+                it.isNotBlank() && !it.equals("OneCraft", true) && !it.equals("NA", true)
+            }
+            val alreadyPrefixed = !cleanChannel.isNullOrBlank() &&
+                base.startsWith("$cleanChannel -", ignoreCase = true)
+            val templated = when {
+                alreadyPrefixed -> base
+                !cleanChannel.isNullOrBlank() && template == FilenameTemplatePref.TITLE_ARTIST ->
+                    "$cleanChannel - $base"
+                !cleanChannel.isNullOrBlank() && template == FilenameTemplatePref.ARTIST_TITLE ->
+                    "$cleanChannel - $base"
+                template == FilenameTemplatePref.TITLE_ONLY -> base
+                template == FilenameTemplatePref.TITLE_TIMESTAMP -> "${base}_${System.currentTimeMillis() / 1000}"
+                !cleanChannel.isNullOrBlank() -> "$cleanChannel - $base"
+                else -> base
+            }
+            return if (restrictFilenames) {
+                templated.replace(Regex("[^A-Za-z0-9_\\- ]"), "_")
+                    .replace(Regex("_+"), "_")
+                    .replace(Regex("\\s+"), " ")
+                    .trim('_', ' ')
+                    .take(88)
+                    .ifBlank { "OneCraft_${System.currentTimeMillis() / 1000}" }
+            } else {
+                templated.replace("/", "_").replace("\\", "_").trim().take(88)
+            }
+        }
     }
 
     private val router = HybridExtractionRouter.getInstance(appContext)
@@ -160,7 +194,19 @@ class MediaDownloadWorker(
             val rawBase = customTitle?.takeIf { it.isNotBlank() }
                 ?: out.title?.takeIf { it.isNotBlank() }
                 ?: "OneCraft_${System.currentTimeMillis() / 1000}"
-            val cleanBase = formatDisplayName(rawBase, restrictNames, filenameTemplate)
+            val realChannel = out.artist?.trim()?.takeIf { ch ->
+                ch.isNotBlank() &&
+                    !ch.equals("NA", true) &&
+                    !ch.equals("Unknown", true) &&
+                    !ch.equals("YouTube", true) &&
+                    !ch.equals("Direct", true)
+            }
+            val cleanBase = formatDisplayName(
+                base = rawBase,
+                channelName = realChannel,
+                restrictFilenames = restrictNames,
+                template = filenameTemplate
+            )
             val ext = out.extension.lowercase().ifBlank { if (out.isVideo) "mp4" else "m4a" }
             val mimeType = mimeForExtension(ext, out.isVideo)
             val fileName = "$cleanBase.$ext"
@@ -172,30 +218,39 @@ class MediaDownloadWorker(
                 isVideo = out.isVideo
             )
 
+            // Clean any temporary loose thumbnail images inside workDir so nothing leaks
+            workDir.listFiles()?.filter { f ->
+                f.isFile && f.extension.lowercase() in setOf("jpg", "jpeg", "webp", "png")
+            }?.forEach { tmpThumb ->
+                // Copy into private app filesDir ONLY if needed for internal UI fallback; never export to Gallery
+                if (tmpThumb == out.thumbnailFile && tmpThumb.length() > 256L) {
+                    runCatching {
+                        val thumbDir = File(applicationContext.filesDir, "thumbnails").apply { mkdirs() }
+                        val destThumb = File(thumbDir, "thumb_${taskId.take(16)}.jpg")
+                        tmpThumb.copyTo(destThumb, overwrite = true)
+                    }
+                }
+                runCatching { tmpThumb.delete() }
+            }
+
             val badgeText = listOfNotNull(
                 out.codecBadge?.takeIf { it.isNotBlank() },
                 ext.uppercase()
             ).distinct().joinToString(" • ")
 
-            val savedThumbUriString: String? = out.thumbnailFile?.takeIf { it.exists() && it.length() > 256L }?.let { srcThumb ->
-                runCatching {
-                    val thumbDir = File(applicationContext.filesDir, "thumbnails").apply { mkdirs() }
-                    val extThumb = srcThumb.extension.lowercase().ifBlank { "jpg" }
-                    val destThumb = File(thumbDir, "thumb_${taskId.take(16)}.$extThumb")
-                    srcThumb.copyTo(destThumb, overwrite = true)
-                    Uri.fromFile(destThumb).toString()
-                }.getOrNull()
-            }
+            val privateThumbFile = File(File(applicationContext.filesDir, "thumbnails"), "thumb_${taskId.take(16)}.jpg")
+            val savedThumbUriString: String? = privateThumbFile.takeIf { it.exists() && it.length() > 256L }
+                ?.let { Uri.fromFile(it).toString() }
 
             if (autoImport) {
                 val dao = OneCraftDatabase.getInstance(applicationContext).oneCraftDao()
                 val repo = OneCraftRepository(applicationContext, dao)
-                val platform = out.artist?.takeIf { it.isNotBlank() } ?: out.route.badge
+                val channelOrPlatform = realChannel ?: out.artist?.takeIf { it.isNotBlank() } ?: out.route.badge
                 val importedTrackId = "dl_${taskId.take(12)}"
                 repo.markDownloaded(
                     trackId = importedTrackId,
-                    title = cleanBase,
-                    artist = "$platform • $badgeText",
+                    title = rawBase,
+                    artist = "$channelOrPlatform • $badgeText",
                     uriString = exportedUri.toString(),
                     mediaType = if (out.isVideo) MediaType.VIDEO else MediaType.AUDIO,
                     mimeType = mimeType,
@@ -208,8 +263,8 @@ class MediaDownloadWorker(
                     resolver.saveChannelAvatar(
                         trackId = importedTrackId,
                         channelAvatarUrl = out.channelAvatarUrl,
-                        uploaderName = out.artist,
-                        title = cleanBase,
+                        uploaderName = channelOrPlatform,
+                        title = rawBase,
                         localThumbPath = savedThumbUriString?.removePrefix("file://")
                     )
                 }
@@ -374,25 +429,10 @@ class MediaDownloadWorker(
 
     private fun formatDisplayName(
         base: String,
+        channelName: String?,
         restrictFilenames: Boolean,
         template: FilenameTemplatePref
-    ): String {
-        val templated = when (template) {
-            FilenameTemplatePref.TITLE_ONLY -> base
-            FilenameTemplatePref.TITLE_ARTIST -> "$base - OneCraft"
-            FilenameTemplatePref.ARTIST_TITLE -> "OneCraft - $base"
-            FilenameTemplatePref.TITLE_TIMESTAMP -> "${base}_${System.currentTimeMillis() / 1000}"
-        }
-        return if (restrictFilenames) {
-            templated.replace(Regex("[^A-Za-z0-9_\\- ]"), "_")
-                .replace(Regex("_+"), "_")
-                .trim('_')
-                .take(56)
-                .ifBlank { "OneCraft_${System.currentTimeMillis() / 1000}" }
-        } else {
-            templated.replace("/", "_").take(56)
-        }
-    }
+    ): String = formatExportFilenameBase(base, channelName, restrictFilenames, template)
 
     private fun mimeForExtension(ext: String, isVideo: Boolean): String = when (ext.lowercase()) {
         "mp4" -> if (isVideo) "video/mp4" else "audio/mp4"

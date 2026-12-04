@@ -183,7 +183,6 @@ fun VideoPlayerScreen(
     onDownloadTrack: (MediaTrack) -> Unit = {},
     onShareTrack: (MediaTrack) -> Unit = {},
     onAudioMode: (MediaTrack) -> Unit = {},
-    onEditInFilmCraft: (MediaTrack) -> Unit = {},
     onDeleteTrack: (MediaTrack) -> Unit = {},
     smartMetadataMap: Map<String, SmartMetadataCacheEntity> = emptyMap(),
     onRequestResolveMetadata: (MediaTrack) -> Unit = {},
@@ -1402,12 +1401,12 @@ fun VideoPlayerScreen(
                                 track = nextVideo,
                                 isActive = false,
                                 onPlay = { onSelectVideo(nextVideo) },
-                                onEditInFilmCraft = { onEditInFilmCraft(nextVideo) },
                                 onExtractAudio = { onAudioMode(nextVideo) },
                                 onShare = { onShareTrack(nextVideo) },
                                 onDelete = { onDeleteTrack(nextVideo) },
                                 smartMetadata = smartMetadataMap[nextVideo.id],
                                 onFetchEmbedPoster = { onFetchEmbedPoster(nextVideo) },
+                                darkSurface = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp)

@@ -157,4 +157,86 @@ interface OneCraftDao {
 
     @Query("UPDATE track_records SET artworkUriString = :artworkUriString, dateModified = :dateModified WHERE trackId = :trackId")
     suspend fun updateTrackArtwork(trackId: String, artworkUriString: String?, dateModified: Long = System.currentTimeMillis())
+
+    // --- Offline Document Craft Hub & Recycle Bin ---
+
+    @Query("SELECT * FROM document_records WHERE isTrashed = 0 ORDER BY modifiedAtMs DESC")
+    fun observeActiveDocuments(): Flow<List<DocumentRecordEntity>>
+
+    @Query("SELECT * FROM document_records WHERE isTrashed = 1 ORDER BY trashedAtMs DESC")
+    fun observeTrashedDocuments(): Flow<List<DocumentRecordEntity>>
+
+    @Query("SELECT * FROM document_records WHERE uriString = :uriString LIMIT 1")
+    suspend fun getDocumentByUri(uriString: String): DocumentRecordEntity?
+
+    @Query("SELECT * FROM document_records")
+    suspend fun getAllDocumentsSnapshot(): List<DocumentRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDocument(doc: DocumentRecordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDocumentsIfAbsent(docs: List<DocumentRecordEntity>)
+
+    @Query("UPDATE document_records SET isFavorite = :favorite WHERE uriString = :uriString")
+    suspend fun setDocumentFavorite(uriString: String, favorite: Boolean)
+
+    @Query("UPDATE document_records SET isTrashed = 1, trashedAtMs = :trashedAtMs WHERE uriString = :uriString")
+    suspend fun moveDocumentToTrash(uriString: String, trashedAtMs: Long = System.currentTimeMillis())
+
+    @Query("UPDATE document_records SET isTrashed = 0, trashedAtMs = 0 WHERE uriString = :uriString")
+    suspend fun restoreDocumentFromTrash(uriString: String)
+
+    @Query("UPDATE document_records SET lastOpenedAtMs = :openedAtMs WHERE uriString = :uriString")
+    suspend fun markDocumentOpened(uriString: String, openedAtMs: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM document_records WHERE uriString = :uriString")
+    suspend fun deleteDocumentRecord(uriString: String)
+
+    @Query("DELETE FROM document_records WHERE isTrashed = 1 AND trashedAtMs > 0 AND trashedAtMs < :cutoffMs")
+    suspend fun purgeExpiredTrash(cutoffMs: Long)
+
+    // --- NoteCraft (Offline Microsoft OneNote) ---
+
+    @Query("SELECT * FROM note_notebooks ORDER BY updatedAtMs DESC")
+    fun observeNotebooks(): Flow<List<NoteNotebookEntity>>
+
+    @Query("SELECT COUNT(*) FROM note_notebooks")
+    suspend fun countNotebooks(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotebook(notebook: NoteNotebookEntity): Long
+
+    @Query("DELETE FROM note_notebooks WHERE id = :notebookId")
+    suspend fun deleteNotebook(notebookId: Long)
+
+    @Query("SELECT * FROM note_sections ORDER BY sortOrder ASC, id ASC")
+    fun observeAllSections(): Flow<List<NoteSectionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSection(section: NoteSectionEntity): Long
+
+    @Query("UPDATE note_sections SET isLocked = :locked, pinHash = :pinHash WHERE id = :sectionId")
+    suspend fun updateSectionLock(sectionId: Long, locked: Boolean, pinHash: String)
+
+    @Query("DELETE FROM note_sections WHERE id = :sectionId")
+    suspend fun deleteSection(sectionId: Long)
+
+    @Query("SELECT * FROM note_pages ORDER BY updatedAtMs DESC")
+    fun observeAllNotePages(): Flow<List<NotePageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNotePage(page: NotePageEntity): Long
+
+    @Query("DELETE FROM note_pages WHERE id = :pageId")
+    suspend fun deleteNotePage(pageId: Long)
+
+    @Query("SELECT * FROM note_stickies ORDER BY updatedAtMs DESC")
+    fun observeStickyNotes(): Flow<List<NoteStickyEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStickyNote(sticky: NoteStickyEntity): Long
+
+    @Query("DELETE FROM note_stickies WHERE id = :stickyId")
+    suspend fun deleteStickyNote(stickyId: Long)
 }

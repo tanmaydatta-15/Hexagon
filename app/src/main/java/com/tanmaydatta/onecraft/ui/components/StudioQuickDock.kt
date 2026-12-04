@@ -32,19 +32,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridOn
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -83,56 +81,56 @@ enum class StudioToolId(
     DOWNLOAD_URL(
         id = "download",
         label = "Download URL",
-        shortDescription = "Seal format picker, Spotify & IG resolver",
+        shortDescription = "yt-dlp & NewPipe format picker & cover embed",
         icon = Icons.Rounded.Download,
         accentColor = Color(0xFFF59E0B)
     ),
-    EDIT_VIDEO(
-        id = "video",
-        label = "Edit Video",
-        shortDescription = "FilmCraft & CapCraft NLE (AV1/HEVC/H.264)",
-        icon = Icons.Rounded.MovieFilter,
-        accentColor = Color(0xFF6366F1)
-    ),
-    PHOTO_STUDIO(
-        id = "photo",
-        label = "Photo Studio",
-        shortDescription = "LightCraft LUTs, EXIF scrub, AVIF/JXL/WebP",
-        icon = Icons.Rounded.Image,
-        accentColor = Color(0xFFB80F24)
-    ),
-    PROCRAFT_CANVAS(
-        id = "procraft",
-        label = "ProCraft Canvas",
-        shortDescription = "Digital paint layers & ToonCraft animation",
-        icon = Icons.Rounded.Brush,
-        accentColor = Color(0xFFEC4899)
+    QUICK_SCAN(
+        id = "scan_doc",
+        label = "Quick Scan",
+        shortDescription = "ML Kit document scanner, ID cards & OCR",
+        icon = Icons.Rounded.DocumentScanner,
+        accentColor = Color(0xFF7C3AED)
     ),
     NEW_DOCUMENT_PDF(
         id = "document",
-        label = "New Document / PDF",
-        shortDescription = "PdfCraft reader/signer & WordCraft Markdown",
+        label = "PdfCraft Studio",
+        shortDescription = "PDF reader, OCR, annotator & page manager",
         icon = Icons.Rounded.PictureAsPdf,
         accentColor = Color(0xFFE11D48)
     ),
-    VOICE_MEMO(
-        id = "voice",
-        label = "Voice Memo",
-        shortDescription = "Live-waveform recorder & audio trimmer",
-        icon = Icons.Rounded.Mic,
-        accentColor = Color(0xFF10B981)
+    WORDCRAFT_DOCS(
+        id = "word",
+        label = "WordCraft Docs",
+        shortDescription = "Offline DOCX / Markdown writer & PDF export",
+        icon = Icons.Rounded.Description,
+        accentColor = Color(0xFF2563EB)
+    ),
+    NOTECRAFT_NOTES(
+        id = "note",
+        label = "NoteCraft Notes",
+        shortDescription = "Offline OneNote notebooks, ink & voice memos",
+        icon = Icons.Rounded.EditNote,
+        accentColor = Color(0xFF9333EA)
     ),
     GRIDCRAFT_SHEET(
         id = "gridcraft",
-        label = "GridCraft Sheet",
-        shortDescription = "CSV/XLSX spreadsheet & formula engine",
+        label = "GridCraft Sheets",
+        shortDescription = "XLSX / CSV spreadsheet, formulas & charts",
         icon = Icons.Rounded.GridOn,
-        accentColor = Color(0xFF0EA5E9)
+        accentColor = Color(0xFF10B981)
+    ),
+    DECKCRAFT_SLIDES(
+        id = "deckcraft",
+        label = "DeckCraft Slides",
+        shortDescription = "PPTX slide builder, presenter & PDF export",
+        icon = Icons.Rounded.Slideshow,
+        accentColor = Color(0xFFEA580C)
     ),
     EXTRACT_AUDIO(
         id = "audio",
         label = "Extract Audio",
-        shortDescription = "Audio Forge Opus / FLAC / M4A / MP3",
+        shortDescription = "Opus / FLAC / M4A / MP3 audio converter",
         icon = Icons.Rounded.AudioFile,
         accentColor = Color(0xFF14B8A6)
     ),
@@ -162,7 +160,7 @@ enum class StudioToolId(
         fun resolvePinned(pinnedIds: List<String>): List<StudioToolId> {
             val mapped = pinnedIds.mapNotNull { key -> entries.find { it.id == key } }.distinct()
             return if (mapped.isEmpty()) {
-                listOf(DOWNLOAD_URL, EDIT_VIDEO, PHOTO_STUDIO, PROCRAFT_CANVAS, NEW_DOCUMENT_PDF, VOICE_MEMO)
+                listOf(DOWNLOAD_URL, QUICK_SCAN, NEW_DOCUMENT_PDF, WORDCRAFT_DOCS, NOTECRAFT_NOTES, GRIDCRAFT_SHEET)
             } else {
                 mapped.take(6)
             }

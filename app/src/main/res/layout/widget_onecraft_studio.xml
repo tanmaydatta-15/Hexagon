@@ -23,7 +23,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:text="OneCraft Studio"
+            android:text="OneCraft Docs"
             android:textColor="#FFFFFF"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -56,7 +56,7 @@
             android:layout_weight="1"
             android:background="@drawable/bg_widget_glass_card"
             android:gravity="center"
-            android:text="Photo"
+            android:text="Scan"
             android:textColor="#FF6B81"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -81,7 +81,7 @@
             android:layout_weight="1"
             android:background="@drawable/bg_widget_glass_card"
             android:gravity="center"
-            android:text="Voice"
+            android:text="Notes"
             android:textColor="#30D158"
             android:textSize="11sp"
             android:textStyle="bold" />

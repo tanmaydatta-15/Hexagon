@@ -72,9 +72,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.tanmaydatta.onecraft.docs.DocumentRepository
+import com.tanmaydatta.onecraft.docs.OfficeDocumentEngine
+import com.tanmaydatta.onecraft.docs.OfflineDocTemplate
 import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import com.tanmaydatta.onecraft.ui.components.OneCraftSubScreenHeader
 import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,12 +88,15 @@ import java.util.Locale
 enum class WordCraftFormatAction(val label: String) {
     BOLD("Bold"),
     ITALIC("Italic"),
+    UNDERLINE("Underline"),
+    STRIKE("Strike"),
     H1("H1"),
     H2("H2"),
     H3("H3"),
     BULLET("Bullet"),
     NUMBERED("1. List"),
     CHECKLIST("Checklist"),
+    TABLE("Table"),
     QUOTE("Quote"),
     CODE("Code"),
     LRC_TIMESTAMP("[00:00] LRC")
@@ -130,6 +137,8 @@ object WordCraftMarkdownHelper {
         return when (action) {
             WordCraftFormatAction.BOLD -> wrapInline("**", "**", "bold text")
             WordCraftFormatAction.ITALIC -> wrapInline("*", "*", "italic text")
+            WordCraftFormatAction.UNDERLINE -> wrapInline("__", "__", "underlined")
+            WordCraftFormatAction.STRIKE -> wrapInline("~~", "~~", "strikethrough")
             WordCraftFormatAction.CODE -> wrapInline("`", "`", "code")
             WordCraftFormatAction.H1 -> insertLinePrefix("# ")
             WordCraftFormatAction.H2 -> insertLinePrefix("## ")
@@ -137,6 +146,7 @@ object WordCraftMarkdownHelper {
             WordCraftFormatAction.BULLET -> insertLinePrefix("- ")
             WordCraftFormatAction.NUMBERED -> insertLinePrefix("1. ")
             WordCraftFormatAction.CHECKLIST -> insertLinePrefix("- [ ] ")
+            WordCraftFormatAction.TABLE -> insertLinePrefix("| Column 1 | Column 2 |\n| --- | --- |\n| Value A | Value B |\n")
             WordCraftFormatAction.QUOTE -> insertLinePrefix("> ")
             WordCraftFormatAction.LRC_TIMESTAMP -> insertLinePrefix("${formatLrcTimestamp(lrcTimestampMs)} ")
         }
@@ -202,22 +212,28 @@ object WordCraftMarkdownHelper {
 @Composable
 fun WordCraftScreen(
     initialUri: Uri? = null,
+    initialTemplate: OfflineDocTemplate? = null,
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onDocumentSaved: (Uri, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var title by remember { mutableStateOf("Untitled Document") }
-    var editorValue by remember {
+    var title by remember(initialTemplate) {
+        mutableStateOf(initialTemplate?.starterDocumentTitle ?: "Untitled Document")
+    }
+    var editorValue by remember(initialTemplate) {
         mutableStateOf(
             TextFieldValue(
-                text = "# OneCraft Document\n\nWrite Markdown, synced `.lrc` lyrics, or clean notes completely offline.\n\n- **Bold** & *Italic* inline formatting\n- [ ] Checklist task item\n- Instant `.md` and `.pdf` export via SAF\n"
+                text = initialTemplate?.starterMarkdown
+                    ?: "# OneCraft Document\n\nWrite `.docx` documents, Markdown, synced `.lrc` lyrics, or clean notes completely offline.\n\n- **Bold** & *Italic* inline formatting\n- [ ] Checklist task item\n- Instant `.docx`, `.md`, and `.pdf` export\n"
             )
         )
     }
+    var paperTheme by remember { mutableStateOf("Default") } // Default, Sepia, Mint, Night
     val undoStack = remember { mutableStateListOf<String>() }
     val redoStack = remember { mutableStateListOf<String>() }
     var lrcStepCounter by remember { mutableIntStateOf(0) }
@@ -239,14 +255,13 @@ fun WordCraftScreen(
 
     LaunchedEffect(initialUri) {
         val u = initialUri ?: return@LaunchedEffect
+        val displayName = u.lastPathSegment?.substringAfterLast('/') ?: "Document.txt"
         val loaded = withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.openInputStream(u)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()
+            OfficeDocumentEngine.readWordOrText(context, u, displayName).getOrNull()
         }
         if (loaded != null) {
             editorValue = TextFieldValue(loaded)
-            title = u.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: title
+            title = displayName.substringBeforeLast('.').ifBlank { title }
         }
     }
 
@@ -255,14 +270,13 @@ fun WordCraftScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
+            val displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "Document.docx"
             val loaded = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
+                OfficeDocumentEngine.readWordOrText(context, uri, displayName).getOrNull()
             }
             if (loaded != null) {
                 pushChange(loaded)
-                title = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: title
+                title = displayName.substringBeforeLast('.').ifBlank { title }
                 onShowMessage("Loaded $title")
             }
         }
@@ -374,7 +388,16 @@ fun WordCraftScreen(
                     Icon(Icons.Rounded.FindReplace, contentDescription = "Find and replace")
                 }
                 IconButton(
-                    onClick = { openDocLauncher.launch(arrayOf("text/*", "application/octet-stream")) },
+                    onClick = {
+                        openDocLauncher.launch(
+                            arrayOf(
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                "application/rtf",
+                                "text/*",
+                                "application/octet-stream"
+                            )
+                        )
+                    },
                     modifier = Modifier.testTag("wordcraft_open_btn")
                 ) {
                     Icon(Icons.Rounded.FolderOpen, contentDescription = "Open document")
@@ -452,8 +475,22 @@ fun WordCraftScreen(
                     FilterChip(
                         selected = previewMode,
                         onClick = { previewMode = !previewMode },
-                        label = { Text(if (previewMode) "Edit" else "Preview") },
+                        label = { Text(if (previewMode) "Edit" else "Reflow View") },
                         modifier = Modifier.testTag("wordcraft_preview_toggle")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = paperTheme != "Default",
+                        onClick = {
+                            paperTheme = when (paperTheme) {
+                                "Default" -> "Sepia"
+                                "Sepia" -> "Mint"
+                                "Mint" -> "Night"
+                                else -> "Default"
+                            }
+                        },
+                        label = { Text("Paper: $paperTheme") }
                     )
                 }
                 WordCraftFormatAction.entries.forEach { action ->
@@ -501,9 +538,15 @@ fun WordCraftScreen(
                         .testTag("wordcraft_editor_field")
                 )
             } else {
+                val paperBg = when (paperTheme) {
+                    "Sepia" -> Color(0xFFFBE4C6)
+                    "Mint" -> Color(0xFFC8E6C9)
+                    "Night" -> Color(0xFF0F172A)
+                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                }
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = paperBg,
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -566,8 +609,35 @@ fun WordCraftScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            val safe = OneCraftCoreBridge.sanitizeFilename(title).ifBlank { "OneCraft_Doc" }
+                            val fileName = "$safe.docx"
+                            val res = withContext(Dispatchers.IO) {
+                                val bytes = OfficeDocumentEngine.writeDocxBytes(title, editorValue.text)
+                                OneCraftStorageExporter.saveBytesToDocuments(
+                                    context, fileName, DocumentRepository.mimeForExtension("docx"), bytes
+                                )
+                            }
+                            res.onSuccess { uri ->
+                                onDocumentSaved(uri, fileName)
+                                onShowMessage("Saved $fileName to Documents/OneCraft")
+                            }.onFailure {
+                                onShowMessage("DOCX save failed: ${it.message}")
+                            }
+                        }
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).testTag("wordcraft_export_docx_btn")
+                ) {
+                    Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(".docx")
+                }
+
                 OutlinedButton(
                     onClick = {
                         val safe = OneCraftCoreBridge.sanitizeFilename(title).ifBlank { "OneCraft_Note" }
@@ -577,23 +647,23 @@ fun WordCraftScreen(
                     shape = CircleShape,
                     modifier = Modifier.weight(1f).testTag("wordcraft_export_md_btn")
                 ) {
-                    Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Export .md")
+                    Text(".md")
                 }
 
-                Button(
+                OutlinedButton(
                     onClick = {
                         scope.launch {
                             val safe = OneCraftCoreBridge.sanitizeFilename(title).ifBlank { "OneCraft_Note" }
-                            val pdfBytes = withContext(Dispatchers.IO) {
-                                buildWordCraftPdfBytes(title, editorValue.text)
+                            val fileName = "$safe.pdf"
+                            val res = withContext(Dispatchers.IO) {
+                                val pdfBytes = OfficeDocumentEngine.renderMarkdownToPdfBytes(title, editorValue.text)
+                                OneCraftStorageExporter.saveBytesToDocuments(context, fileName, "application/pdf", pdfBytes)
                             }
-                            if (pdfBytes != null) {
-                                pendingSaveBytes = pdfBytes
-                                savePdfLauncher.launch("$safe.pdf")
-                            } else {
-                                onShowMessage("Unable to generate PDF")
+                            res.onSuccess { uri ->
+                                onDocumentSaved(uri, fileName)
+                                onShowMessage("Saved $fileName to Documents/OneCraft")
+                            }.onFailure {
+                                onShowMessage("PDF export failed: ${it.message}")
                             }
                         }
                     },
@@ -601,8 +671,8 @@ fun WordCraftScreen(
                     modifier = Modifier.weight(1f).testTag("wordcraft_export_pdf_btn")
                 ) {
                     Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Export .pdf")
+                    Spacer(Modifier.width(4.dp))
+                    Text(".pdf")
                 }
             }
         }

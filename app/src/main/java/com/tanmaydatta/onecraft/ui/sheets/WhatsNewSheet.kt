@@ -75,28 +75,28 @@ fun WhatsNewSheet(
             detail = "Complete rebrand with our original woodcut crimson falcon crest, cleaner drawer-free navigation, and high-contrast Liquid Glass menus."
         ),
         WhatsNewHighlight(
-            icon = Icons.Rounded.Brush,
+            icon = Icons.Rounded.PictureAsPdf,
             accent = Color(0xFFEC4899),
-            title = "Full Craft Studio Creative Workbench",
-            detail = "FilmCraft & CapCraft Video NLE, LightCraft Photo Studio (8 sliders + AVIF/JXL), ProCraft & ToonCraft animation canvas, and Live-Waveform Voice Forge."
+            title = "Complete Offline Docs Hub & PdfCraft Studio",
+            detail = "PDF viewer & annotator with ML Kit OCR, 6 paper themes, Read Aloud TTS, signatures, stamps, page manager, AES encryption, and local Recycle Bin."
         ),
         WhatsNewHighlight(
-            icon = Icons.Rounded.PictureAsPdf,
+            icon = Icons.Rounded.AutoAwesome,
             accent = Color(0xFF0EA5E9),
-            title = "Offline Office & Document Suite",
-            detail = "PdfCraft reader, highlighter & signature stamper, WordCraft Markdown/LRC editor with PDF export, and GridCraft CSV/XLSX spreadsheet with formula engine."
+            title = "Offline Office Suite, Scanner & NoteCraft",
+            detail = "WordCraft (.docx/.md), GridCraft (.xlsx/.csv + charts), DeckCraft (.pptx presenter), ScanCraft (ML Kit scanner & ID cards), and NoteCraft offline OneNote."
         ),
         WhatsNewHighlight(
             icon = Icons.Rounded.Download,
             accent = Color(0xFFF59E0B),
-            title = "Seal-Grade Format Selector & Link Resolvers",
-            detail = "Granular yt-dlp stream picker with Subtitle picker, Clip Video ranges, dual-audio merge, account-free Spotify preview & IG Carousel downloads, and auto-updating yt-dlp."
+            title = "Best Quality Merge & Embedded Cover Art",
+            detail = "Smart MP4+M4A merging with embedded video thumbnails, real channel name saving, clean MediaStore exports, and high-contrast dark player."
         ),
         WhatsNewHighlight(
             icon = Icons.Rounded.Memory,
             accent = Color(0xFF10B981),
-            title = "Rust Native Core & Privacy Lock",
-            detail = "SIMD-ready Rust core crate (onecraft-core), Biometric + PIN App Lock, Home Screen Widgets, and floating Quick Preview for external files."
+            title = "Leaner APK, Codec Radar & Privacy Lock",
+            detail = "Streamlined arm64-v8a packaging, real-time MediaCodecList diagnostics, Biometric + PIN App Lock, and zero accounts or ads."
         )
     )
 

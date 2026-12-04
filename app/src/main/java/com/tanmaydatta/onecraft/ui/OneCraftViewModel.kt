@@ -66,9 +66,17 @@ import com.tanmaydatta.onecraft.playback.EqualizerState
 import com.tanmaydatta.onecraft.playback.PlaybackController
 import com.tanmaydatta.onecraft.playback.PlaybackUiState
 import com.tanmaydatta.onecraft.BuildConfig
+import com.tanmaydatta.onecraft.data.local.DocumentRecordEntity
+import com.tanmaydatta.onecraft.data.local.NoteNotebookEntity
+import com.tanmaydatta.onecraft.data.local.NotePageEntity
+import com.tanmaydatta.onecraft.data.local.NoteSectionEntity
+import com.tanmaydatta.onecraft.data.local.NoteStickyEntity
 import com.tanmaydatta.onecraft.data.local.YtDlpAutoUpdatePref
 import com.tanmaydatta.onecraft.data.local.YtDlpChannelPref
 import com.tanmaydatta.onecraft.data.model.MediaSource
+import com.tanmaydatta.onecraft.docs.DocCategory
+import com.tanmaydatta.onecraft.docs.DocumentRepository
+import com.tanmaydatta.onecraft.docs.OfflineDocTemplate
 import com.tanmaydatta.onecraft.downloader.YtDlpAutoUpdateWorker
 import com.tanmaydatta.onecraft.ui.studio.CraftStudioTool
 import com.tanmaydatta.onecraft.updater.AppReleaseInfo
@@ -155,6 +163,9 @@ data class OneCraftAppUiState(
     val tempFilesBytes: Long = 0L,
     val activeStudioTool: CraftStudioTool? = null,
     val studioInitialUri: Uri? = null,
+    val activeWordTemplate: OfflineDocTemplate? = null,
+    val fileBrowserCategory: DocCategory? = null,
+    val fileBrowserFolder: String? = null,
     val formatSelectionUrl: String? = null,
     val showYtDlpUpdateDialog: Boolean = false,
     val showWhatsNewSheet: Boolean = false,
@@ -175,6 +186,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     private val updateManager = AppUpdateManager(application)
     private val lyricsRepository = LyricsRepository(application)
     private val smartMetadataResolver = SmartMetadataResolver(application, db.oneCraftDao())
+    private val documentRepository = DocumentRepository(application, db.oneCraftDao())
     private val inFlightMetadataTrackIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var lyricsJob: Job? = null
     private var sleepTimerJob: Job? = null
@@ -243,6 +255,24 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     val downloads: StateFlow<List<DownloadTaskUi>> = downloadManager.downloads
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val activeDocuments: StateFlow<List<DocumentRecordEntity>> = documentRepository.activeDocuments
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val trashedDocuments: StateFlow<List<DocumentRecordEntity>> = documentRepository.trashedDocuments
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val noteNotebooks: StateFlow<List<NoteNotebookEntity>> = documentRepository.notebooks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val noteSections: StateFlow<List<NoteSectionEntity>> = documentRepository.sections
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val notePages: StateFlow<List<NotePageEntity>> = documentRepository.notePages
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val noteStickies: StateFlow<List<NoteStickyEntity>> = documentRepository.stickyNotes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val playbackState: StateFlow<PlaybackUiState> = playbackController.uiState
 
     val currentTrackId: StateFlow<String?> = playbackState
@@ -301,6 +331,10 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                     excludedFolders = initialSettings.excludedFolders,
                     whitelistMode = initialSettings.folderWhitelistMode
                 )
+            }
+            launch {
+                runCatching { documentRepository.ensureDefaultNoteWorkspace() }
+                runCatching { documentRepository.scanLocalDocuments() }
             }
             refreshCacheSizes()
             playbackController.applyAudioEngineSettings(
@@ -430,6 +464,20 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 activeStudioTool = tool,
                 studioInitialUri = initialUri,
+                activeWordTemplate = if (tool == CraftStudioTool.WORD_CRAFT) it.activeWordTemplate else null,
+                quickPreviewUri = null,
+                quickPreviewMime = null,
+                activeTopSheet = null
+            )
+        }
+    }
+
+    fun openWordTemplate(template: OfflineDocTemplate) {
+        _uiState.update {
+            it.copy(
+                activeStudioTool = CraftStudioTool.WORD_CRAFT,
+                studioInitialUri = null,
+                activeWordTemplate = template,
                 quickPreviewUri = null,
                 quickPreviewMime = null,
                 activeTopSheet = null
@@ -438,7 +486,109 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun closeCraftStudio() {
-        _uiState.update { it.copy(activeStudioTool = null, studioInitialUri = null) }
+        _uiState.update {
+            it.copy(
+                activeStudioTool = null,
+                studioInitialUri = null,
+                activeWordTemplate = null
+            )
+        }
+    }
+
+    fun openFileBrowser(category: DocCategory?, folder: String? = null) {
+        _uiState.update {
+            it.copy(
+                fileBrowserCategory = category,
+                fileBrowserFolder = folder
+            )
+        }
+    }
+
+    fun scanLocalDocuments(showFeedback: Boolean = false) {
+        viewModelScope.launch {
+            val count = runCatching { documentRepository.scanLocalDocuments() }.getOrDefault(0)
+            if (showFeedback) {
+                showStatus("Indexed $count local document(s)")
+            }
+        }
+    }
+
+    fun registerSavedDocument(uri: Uri, displayName: String) {
+        viewModelScope.launch {
+            runCatching { documentRepository.registerSavedDocument(uri, displayName) }
+        }
+    }
+
+    fun toggleDocumentFavorite(doc: DocumentRecordEntity) {
+        viewModelScope.launch {
+            documentRepository.toggleFavorite(doc.uriString, doc.isFavorite)
+        }
+    }
+
+    fun moveDocumentsToTrash(uriStrings: List<String>) {
+        viewModelScope.launch {
+            documentRepository.moveToRecycleBin(uriStrings)
+            showStatus("Moved ${uriStrings.size} file(s) to Recycle Bin")
+        }
+    }
+
+    fun restoreDocumentsFromTrash(uriStrings: List<String>) {
+        viewModelScope.launch {
+            documentRepository.restoreFromRecycleBin(uriStrings)
+            showStatus("Restored ${uriStrings.size} file(s)")
+        }
+    }
+
+    fun deleteDocumentsPermanently(uriStrings: List<String>) {
+        viewModelScope.launch {
+            documentRepository.deletePermanently(uriStrings)
+            showStatus("Permanently deleted ${uriStrings.size} file(s)")
+        }
+    }
+
+    fun openDocumentRecord(doc: DocumentRecordEntity) {
+        viewModelScope.launch { documentRepository.markOpened(doc.uriString) }
+        val uri = Uri.parse(doc.uriString)
+        val tool = when (doc.category) {
+            DocCategory.PDF.key -> CraftStudioTool.PDF_CRAFT
+            DocCategory.EXCEL.key -> CraftStudioTool.GRID_CRAFT
+            DocCategory.PPT.key -> CraftStudioTool.DECK_CRAFT
+            else -> CraftStudioTool.WORD_CRAFT
+        }
+        openFileBrowser(null)
+        openCraftStudio(tool, uri)
+    }
+
+    fun ensureDefaultNoteWorkspace() {
+        viewModelScope.launch { runCatching { documentRepository.ensureDefaultNoteWorkspace() } }
+    }
+
+    fun createNoteNotebook(title: String, colorHex: Long) {
+        viewModelScope.launch { documentRepository.createNotebook(title, colorHex) }
+    }
+
+    fun createNoteSection(notebookId: Long, title: String, colorHex: Long) {
+        viewModelScope.launch { documentRepository.createSection(notebookId, title, colorHex) }
+    }
+
+    fun setNoteSectionLock(sectionId: Long, locked: Boolean, pinHash: String) {
+        viewModelScope.launch { documentRepository.setSectionLock(sectionId, locked, pinHash) }
+    }
+
+    fun saveNotePage(page: NotePageEntity) {
+        viewModelScope.launch { documentRepository.saveNotePage(page) }
+    }
+
+    fun deleteNotePage(pageId: Long) {
+        viewModelScope.launch { documentRepository.deleteNotePage(pageId) }
+    }
+
+    fun saveStickyNote(sticky: NoteStickyEntity) {
+        viewModelScope.launch { documentRepository.saveStickyNote(sticky) }
+    }
+
+    fun deleteStickyNote(stickyId: Long) {
+        viewModelScope.launch { documentRepository.deleteStickyNote(stickyId) }
     }
 
     fun registerStudioExport(
@@ -547,9 +697,9 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
                 if (hasActiveTrack.value) setPlayerExpanded(true)
             }
             OneCraftWidgetActions.TOOL_DOWNLOAD -> openDownloadSheet("")
-            OneCraftWidgetActions.TOOL_PHOTO -> openCraftStudio(CraftStudioTool.LIGHT_CRAFT)
+            OneCraftWidgetActions.TOOL_SCAN -> openCraftStudio(CraftStudioTool.SCAN_CRAFT)
             OneCraftWidgetActions.TOOL_PDF -> openCraftStudio(CraftStudioTool.PDF_CRAFT)
-            OneCraftWidgetActions.TOOL_VOICE -> openCraftStudio(CraftStudioTool.VOICE_FORGE)
+            OneCraftWidgetActions.TOOL_NOTE -> openCraftStudio(CraftStudioTool.NOTE_CRAFT)
         }
     }
 
