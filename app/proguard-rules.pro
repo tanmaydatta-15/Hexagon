@@ -8,7 +8,10 @@
 # NewPipeExtractor & Mozilla Rhino JavaScript Engine
 -keep class org.mozilla.javascript.** { *; }
 -keep class org.mozilla.classfile.ClassFileWriter
--dontwarn org.mozilla.javascript.tools.**
+-dontwarn org.mozilla.javascript.**
+-dontwarn java.beans.**
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**
 -keep class org.schabi.newpipe.** { *; }
 -dontwarn org.schabi.newpipe.**
 
@@ -25,19 +28,12 @@
 -dontwarn com.tom_roush.fontbox.**
 
 # Bundled ML Kit Text Recognition (Latin + Devanagari) & Document Scanner
--keep class com.google.mlkit.** { *; }
--keep class com.google.mlkit.vision.text.** { *; }
--keep class com.google.mlkit.vision.text.devanagari.** { *; }
--keep class com.google.android.gms.mlkit.** { *; }
+# (AARs provide consumer ProGuard rules; suppress optional dynamic-module warnings)
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.mlkit.**
 
-# AndroidX Media3 (ExoPlayer, Session, Transformer, Effect) & NextLib FFmpeg renderers
--keep class androidx.media3.decoder.** { *; }
+# AndroidX Media3 & NextLib FFmpeg renderers (Media3 ships consumer ProGuard rules)
 -dontwarn androidx.media3.decoder.**
--keep class androidx.media3.exoplayer.** { *; }
--keep class androidx.media3.transformer.** { *; }
--keep class androidx.media3.session.** { *; }
 -keep class io.github.anilbeesetti.nextlib.** { *; }
 -dontwarn io.github.anilbeesetti.nextlib.**
 
@@ -57,16 +53,12 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# AndroidX DataStore Preferences, Biometric & WorkManager
--keep class androidx.datastore.preferences.** { *; }
--keep class androidx.biometric.** { *; }
+# WorkManager workers
 -keep class com.tanmaydatta.onecraft.downloader.MediaDownloadWorker { *; }
+-keep class com.tanmaydatta.onecraft.downloader.YtDlpAutoUpdateWorker { *; }
 
-# AndroidX Palette & Coil image loading
--keep class androidx.palette.graphics.** { *; }
+# Coil / OkHttp / Okio / BouncyCastle optional runtime warnings
 -dontwarn coil.**
-
-# OkHttp / Okio
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**

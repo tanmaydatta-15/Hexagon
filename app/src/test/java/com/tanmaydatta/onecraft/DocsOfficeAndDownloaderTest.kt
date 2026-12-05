@@ -103,6 +103,7 @@ class DocsOfficeAndDownloaderTest {
                 uriString = "file:///storage/emulated/0/Download/Invoice.pdf",
                 displayName = "Invoice.pdf",
                 extension = "pdf",
+                category = "PDF",
                 mimeType = "application/pdf",
                 sizeBytes = 4096L,
                 parentFolder = "Download",
@@ -112,6 +113,7 @@ class DocsOfficeAndDownloaderTest {
                 uriString = "content://media/external/file/42",
                 displayName = "invoice.pdf",
                 extension = "pdf",
+                category = "PDF",
                 mimeType = "application/pdf",
                 sizeBytes = 4096L,
                 parentFolder = "Download",
@@ -122,6 +124,7 @@ class DocsOfficeAndDownloaderTest {
                 uriString = "file:///sdcard/Documents/Notes.docx",
                 displayName = "Notes.docx",
                 extension = "docx",
+                category = "WORD",
                 mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 sizeBytes = 2048L,
                 parentFolder = "Documents",
@@ -154,5 +157,41 @@ class DocsOfficeAndDownloaderTest {
             template = FilenameTemplatePref.ARTIST_TITLE
         )
         assertEquals("Marques Brownlee - My Tutorial Video", fileBase)
+    }
+
+    @Test
+    fun officeDocumentEngine_pptxEmitsNonOverlapping16x9SlideBounds() {
+        val slides = listOf(
+            SlideModel("Quarterly Review", listOf("Line one", "Line two"))
+        )
+        val pptxBytes = OfficeDocumentEngine.writePptxBytes(slides, PptThemePreset.IVORY)
+        var presXml = ""
+        var slide1Xml = ""
+        java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(pptxBytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                if (entry.name == "ppt/presentation.xml") presXml = zis.bufferedReader().readText()
+                if (entry.name == "ppt/slides/slide1.xml") slide1Xml = zis.bufferedReader().readText()
+                entry = zis.nextEntry
+            }
+        }
+        assertTrue(presXml.contains("""cx="12192000" cy="6858000""""))
+        assertTrue(slide1Xml.contains("<p:grpSpPr><a:xfrm>"))
+        assertTrue(slide1Xml.contains("""<a:off x="457200" y="457200"/><a:ext cx="11277600" cy="1143000"/>"""))
+        assertTrue(slide1Xml.contains("""<a:off x="457200" y="1828800"/><a:ext cx="11277600" cy="4343400"/>"""))
+        assertTrue(slide1Xml.contains("""<a:buChar char="•"/>"""))
+    }
+
+    @Test
+    fun pdfToolsEngine_mergeAdjacentTextBoxesGroupsNearbyLines() {
+        val raw = listOf(
+            com.tanmaydatta.onecraft.docs.PdfTextBlockBox("0", 0, "Header line 1", 0.10f, 0.10f, 0.50f, 0.13f),
+            com.tanmaydatta.onecraft.docs.PdfTextBlockBox("1", 0, "Header line 2", 0.10f, 0.14f, 0.52f, 0.17f),
+            com.tanmaydatta.onecraft.docs.PdfTextBlockBox("2", 0, "Footer block", 0.10f, 0.78f, 0.45f, 0.81f)
+        )
+        val merged = com.tanmaydatta.onecraft.docs.PdfToolsEngine.mergeAdjacentTextBoxes(raw, 0)
+        assertEquals(2, merged.size)
+        assertEquals("Header line 1\nHeader line 2", merged[0].text)
+        assertEquals("Footer block", merged[1].text)
     }
 }

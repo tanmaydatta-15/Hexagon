@@ -54,25 +54,20 @@ class OneCraftApplication : Application(), ImageLoaderFactory {
             runCatching { PDFBoxResourceLoader.init(applicationContext) }
                 .onFailure { Log.w(TAG, "PDFBox init deferred: ${it.message}") }
 
-            val ytdlOk = runCatching {
-                YoutubeDL.getInstance().init(applicationContext)
-                true
-            }.onFailure {
-                Log.w(TAG, "YoutubeDL init failed: ${it.message}")
-            }.getOrDefault(false)
+            val ytdlOk = com.tanmaydatta.onecraft.downloader.YtDlpEngine
+                .ensureGlobalInitialized(applicationContext)
+                .onFailure {
+                    Log.w(TAG, "YoutubeDL init failed: ${it.message}")
+                }
+                .getOrDefault(false)
 
-            val ffmpegOk = runCatching {
-                FFmpeg.getInstance().init(applicationContext)
-                true
-            }.onFailure {
-                Log.w(TAG, "youtubedl-ffmpeg init failed: ${it.message}")
-            }.getOrDefault(false)
+            val ffmpegOk = FfmpegKitEngine.ensureInitialized(applicationContext)
+            if (!ffmpegOk) {
+                Log.w(TAG, "youtubedl-ffmpeg init failed: ${FfmpegKitEngine.initFailureReason}")
+            }
 
             _isFfmpegReady.value = ffmpegOk
             _isEngineReady.value = ytdlOk
-            if (ffmpegOk) {
-                FfmpegKitEngine.ensureInitialized()
-            }
         }
     }
 

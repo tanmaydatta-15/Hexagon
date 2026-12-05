@@ -259,6 +259,44 @@ class DocumentRepository(
         dao.markDocumentOpened(uriString, System.currentTimeMillis())
     }
 
+    suspend fun renameDocument(doc: DocumentRecordEntity, rawNewName: String): Result<DocumentRecordEntity> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleaned = rawNewName.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            require(cleaned.isNotEmpty()) { "Filename cannot be empty" }
+            val ext = doc.extension.lowercase(Locale.US)
+            val finalName = if (ext.isNotBlank() && !cleaned.lowercase(Locale.US).endsWith(".$ext")) {
+                "$cleaned.$ext"
+            } else {
+                cleaned
+            }
+            val uri = Uri.parse(doc.uriString)
+            var finalUriString = doc.uriString
+            if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+                val srcFile = File(uri.path!!)
+                val dstFile = File(srcFile.parentFile, finalName)
+                if (srcFile.exists() && srcFile.absolutePath != dstFile.absolutePath) {
+                    if (dstFile.exists()) error("A file named $finalName already exists")
+                    if (!srcFile.renameTo(dstFile)) error("Unable to rename file on storage")
+                    finalUriString = Uri.fromFile(dstFile).toString()
+                }
+            } else if (uri.scheme == "content") {
+                runCatching {
+                    val values = android.content.ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, finalName)
+                    }
+                    context.contentResolver.update(uri, values, null, null)
+                }
+            }
+            val updated = doc.copy(
+                uriString = finalUriString,
+                displayName = finalName,
+                modifiedAtMs = System.currentTimeMillis()
+            )
+            dao.replaceDocumentRecord(doc.uriString, updated)
+            updated
+        }
+    }
+
     suspend fun ensureDefaultNoteWorkspace() {
         if (dao.countNotebooks() > 0) return
         val nbId = dao.insertNotebook(
@@ -406,6 +444,11 @@ class DocumentRepository(
             }
             return deduplicateWithCanonicalPaths(pairs)
         }
+
+        fun deduplicateWithCanonicalPaths(
+            items: List<DocumentRecordEntity>,
+            canonicalResolver: (String) -> String?
+        ): List<DocumentRecordEntity> = deduplicateWithCanonicalPaths(items.map { canonicalResolver(it.uriString) to it })
 
         fun deduplicateWithCanonicalPaths(
             items: List<Pair<String?, DocumentRecordEntity>>

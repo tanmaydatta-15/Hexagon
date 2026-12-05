@@ -1,7 +1,8 @@
 /*
- * OneCraft — PdfCraft Companion Sheets, Overlays & Dialogs
+ * OneCraft — PdfCraft Companion Sheets, Overlays & Dialogs (1:1 One Read Style)
  * Copyright (C) 2025-2026 Tanmay Datta
- * Implements 6 paper presets, 4-tab PDF Toolbox sheet, 15+ overflow actions,
+ * Implements 6 paper presets, One Read Reading Settings sheet (Brightness + Auto 'A',
+ * Night mode, Page by page, Keep screen on), 4-tab PDF Toolbox sheet, overflow actions,
  * 2-column Manage Pages organizer, Finger Signature Pad, Stamps, and Symbols.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
@@ -49,31 +50,38 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Merge
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -84,14 +92,16 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,13 +123,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tanmaydatta.onecraft.docs.PdfDocumentInfo
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val SheetCoral = Color(0xFFF25C3B)
+private val SheetInk = Color(0xFF111111)
+private val SheetMuted = Color(0xFF7A8089)
+private val SheetDivider = Color(0xFFECEEF2)
+
 enum class PdfPaperPreset(val label: String, val bgColor: Color, val isDarkPaper: Boolean) {
-    WHITE("White", Color(0xFFF8FAFC), false),
+    WHITE("White", Color(0xFF4A4A4A), false),
     CREAM("Cream", Color(0xFFFFF8E1), false),
     MINT("Mint", Color(0xFFE8F5E9), false),
     SEPIA("Sepia", Color(0xFFF3E5AB), false),
@@ -129,14 +145,16 @@ enum class PdfPaperPreset(val label: String, val bgColor: Color, val isDarkPaper
 
 enum class PdfActiveTool(val label: String) {
     NONE("Read"),
+    EDIT_TEXT("Edit text"),
     PEN("Pen"),
     HIGHLIGHTER("Highlighter"),
     ERASER("Eraser"),
-    TEXT_BOX("Text Box"),
+    TEXT_BOX("Add text"),
     STICKY_NOTE("Sticky Note"),
     WHITEOUT("Whiteout"),
     HIGHLIGHT_AREA("Highlight Area"),
-    SHAPE_RECT("Rectangle")
+    SHAPE_RECT("Rectangle"),
+    IMAGE("Add image")
 }
 
 enum class PdfToolboxTab(val label: String) {
@@ -148,6 +166,217 @@ enum class PdfToolboxTab(val label: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun PdfReadingSettingsSheet(
+    brightnessLevel: Float,
+    autoBrightness: Boolean,
+    nightMode: Boolean,
+    pageByPage: Boolean,
+    keepScreenOn: Boolean,
+    paperPreset: PdfPaperPreset,
+    reflowMode: Boolean,
+    isSpeaking: Boolean,
+    pageCount: Int,
+    onDismiss: () -> Unit,
+    onBrightnessChange: (Float) -> Unit,
+    onToggleAutoBrightness: () -> Unit,
+    onToggleNightMode: (Boolean) -> Unit,
+    onTogglePageByPage: (Boolean) -> Unit,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
+    onSelectPaperPreset: (PdfPaperPreset) -> Unit,
+    onToggleReflow: () -> Unit,
+    onToggleReadAloud: () -> Unit,
+    onOpenManagePages: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Reading settings",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = SheetInk
+            )
+
+            // Brightness Slider + Auto 'A' toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Rounded.WbSunny, contentDescription = "Brightness", tint = SheetInk, modifier = Modifier.size(20.dp))
+                Slider(
+                    value = brightnessLevel,
+                    onValueChange = onBrightnessChange,
+                    valueRange = 0.1f..1.0f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = SheetCoral,
+                        activeTrackColor = SheetCoral,
+                        inactiveTrackColor = SheetDivider
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("pdf_brightness_slider")
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = if (autoBrightness) SheetCoral else Color.White,
+                    border = BorderStroke(1.5.dp, if (autoBrightness) SheetCoral else SheetMuted),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleAutoBrightness)
+                        .testTag("pdf_auto_brightness_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "A",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (autoBrightness) Color.White else SheetInk
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = SheetDivider)
+
+            // Night mode
+            ReadingSettingSwitchRow(
+                icon = Icons.Rounded.DarkMode,
+                title = "Night mode",
+                subtitle = "Invert pages for comfortable night reading",
+                checked = nightMode,
+                onCheckedChange = onToggleNightMode,
+                tag = "pdf_night_mode_switch"
+            )
+
+            // Page by page
+            ReadingSettingSwitchRow(
+                icon = Icons.Rounded.ViewCarousel,
+                title = "Page by page",
+                subtitle = if (pageByPage) "Single page swipe/button mode" else "Continuous vertical scroll",
+                checked = pageByPage,
+                onCheckedChange = onTogglePageByPage,
+                tag = "pdf_page_by_page_switch"
+            )
+
+            // Keep screen on
+            ReadingSettingSwitchRow(
+                icon = Icons.Rounded.ScreenLockPortrait,
+                title = "Keep screen on",
+                subtitle = "Prevent screen sleep while reading this PDF",
+                checked = keepScreenOn,
+                onCheckedChange = onToggleKeepScreenOn,
+                tag = "pdf_keep_screen_on_switch"
+            )
+
+            HorizontalDivider(color = SheetDivider)
+
+            Text("Background tint", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SheetMuted)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(PdfPaperPreset.entries) { preset ->
+                    FilterChip(
+                        selected = paperPreset == preset,
+                        onClick = { onSelectPaperPreset(preset) },
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(preset.bgColor)
+                                    .border(1.dp, SheetMuted, CircleShape)
+                            )
+                        },
+                        label = { Text(preset.label, color = SheetInk) }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onDismiss(); onToggleReflow() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp), tint = SheetCoral)
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (reflowMode) "PDF View" else "Reflow", color = SheetInk, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { onDismiss(); onToggleReadAloud() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.RecordVoiceOver,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = SheetCoral
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (isSpeaking) "Stop TTS" else "Read Aloud", color = SheetInk, maxLines = 1)
+                }
+            }
+            OutlinedButton(
+                onClick = { onDismiss(); onOpenManagePages() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(16.dp), tint = SheetCoral)
+                Spacer(Modifier.width(6.dp))
+                Text("Manage Pages ($pageCount)", color = SheetInk)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadingSettingSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    tag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = SheetInk, modifier = Modifier.size(20.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = SheetInk)
+            Text(subtitle, fontSize = 12.sp, color = SheetMuted)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = SheetCoral
+            ),
+            modifier = Modifier.testTag(tag)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun PdfMoreOverflowSheet(
     docInfo: PdfDocumentInfo?,
     onDismiss: () -> Unit,
@@ -155,6 +384,9 @@ fun PdfMoreOverflowSheet(
     onFind: () -> Unit,
     onShare: () -> Unit,
     onPrint: () -> Unit,
+    onManagePages: () -> Unit,
+    onMergePdf: () -> Unit,
+    onRunOcr: () -> Unit,
     onExportLongImage: () -> Unit,
     onExportPageImages: () -> Unit,
     onConvertToWord: () -> Unit,
@@ -168,7 +400,11 @@ fun PdfMoreOverflowSheet(
     onShowDocInfo: () -> Unit,
     onOpenWithOtherApp: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -179,37 +415,42 @@ fun PdfMoreOverflowSheet(
         ) {
             Text(
                 docInfo?.title ?: "PDF Options",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = SheetInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 "${docInfo?.pageCount ?: 0} pages • ${(docInfo?.fileSizeBytes ?: 0L) / 1024} KB",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                fontSize = 12.sp,
+                color = SheetMuted
             )
             Spacer(Modifier.height(6.dp))
 
             PdfSheetActionRow("Save Edited Copy", Icons.Rounded.SaveAlt) { onDismiss(); onSaveAs() }
             PdfSheetActionRow("Find in PDF", Icons.Rounded.Search) { onDismiss(); onFind() }
+            PdfSheetActionRow("Perform Offline OCR", Icons.Rounded.AutoAwesome) { onDismiss(); onRunOcr() }
+            PdfSheetActionRow("Manage Pages & Split", Icons.Rounded.GridView) { onDismiss(); onManagePages() }
+            PdfSheetActionRow("Merge with Another PDF", Icons.Rounded.Merge) { onDismiss(); onMergePdf() }
             PdfSheetActionRow("Share PDF", Icons.Rounded.Share) { onDismiss(); onShare() }
             PdfSheetActionRow("Print Document", Icons.Rounded.Print) { onDismiss(); onPrint() }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(color = SheetDivider, modifier = Modifier.padding(vertical = 4.dp))
 
             PdfSheetActionRow("Convert PDF to Word (.docx)", Icons.Rounded.Description) { onDismiss(); onConvertToWord() }
             PdfSheetActionRow("Convert PDF to PPT (.pptx)", Icons.Rounded.Slideshow) { onDismiss(); onConvertToPpt() }
             PdfSheetActionRow("Convert PDF to Excel (.xlsx)", Icons.Rounded.GridOn) { onDismiss(); onConvertToExcel() }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(color = SheetDivider, modifier = Modifier.padding(vertical = 4.dp))
 
             PdfSheetActionRow("Export as Long Image", Icons.Rounded.Image) { onDismiss(); onExportLongImage() }
             PdfSheetActionRow("Export Page Images", Icons.Rounded.ContentCopy) { onDismiss(); onExportPageImages() }
             PdfSheetActionRow("Extract Embedded Images", Icons.Rounded.Image) { onDismiss(); onExtractImages() }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(color = SheetDivider, modifier = Modifier.padding(vertical = 4.dp))
 
             PdfSheetActionRow("Add Watermark", Icons.Rounded.WaterDrop) { onDismiss(); onWatermark() }
             PdfSheetActionRow("Toggle Page Numbers on Save", Icons.Rounded.FormatListNumbered) { onDismiss(); onTogglePageNumbers() }
             PdfSheetActionRow("Encrypt with Password (AES-128)", Icons.Rounded.Lock) { onDismiss(); onEncrypt() }
-            PdfSheetActionRow("Reduce File Size", Icons.Rounded.Compress) { onDismiss(); onReduceSize() }
+            PdfSheetActionRow("Compress / Reduce File Size", Icons.Rounded.Compress) { onDismiss(); onReduceSize() }
             PdfSheetActionRow("Document Information", Icons.Rounded.Info) { onDismiss(); onShowDocInfo() }
             PdfSheetActionRow("Open With Other App", Icons.Rounded.OpenInNew) { onDismiss(); onOpenWithOtherApp() }
             Spacer(Modifier.height(14.dp))
@@ -228,8 +469,8 @@ private fun PdfSheetActionRow(label: String, icon: ImageVector, onClick: () -> U
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = SheetCoral)
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = SheetInk, modifier = Modifier.weight(1f))
     }
 }
 
@@ -267,19 +508,19 @@ fun PdfToolboxBottomSheet(
     var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
     val tabs = PdfToolboxTab.entries
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp)
         ) {
-            PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
+            PrimaryTabRow(selectedTabIndex = selectedTab.ordinal, containerColor = Color.White) {
                 tabs.forEach { tab ->
                     Tab(
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab },
-                        text = { Text(tab.label, maxLines = 1) }
+                        text = { Text(tab.label, maxLines = 1, color = if (selectedTab == tab) SheetCoral else SheetMuted) }
                     )
                 }
             }
@@ -293,7 +534,7 @@ fun PdfToolboxBottomSheet(
             ) {
                 when (selectedTab) {
                     PdfToolboxTab.TOOLS -> {
-                        Text("Document Conversion & OCR", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text("Document Conversion & OCR", fontWeight = FontWeight.Bold, color = SheetInk)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ToolboxTile("Offline OCR", Icons.Rounded.AutoAwesome, Modifier.weight(1f)) { onDismiss(); onRunOcr() }
                             ToolboxTile("PDF to Word", Icons.Rounded.Description, Modifier.weight(1f)) { onDismiss(); onConvertToWord() }
@@ -302,7 +543,7 @@ fun PdfToolboxBottomSheet(
                             ToolboxTile("PDF to PPT", Icons.Rounded.Slideshow, Modifier.weight(1f)) { onDismiss(); onConvertToPpt() }
                             ToolboxTile("PDF to Excel", Icons.Rounded.GridOn, Modifier.weight(1f)) { onDismiss(); onConvertToExcel() }
                         }
-                        Text("Pages & Security", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text("Pages & Security", fontWeight = FontWeight.Bold, color = SheetInk)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ToolboxTile("Manage Pages", Icons.Rounded.GridOn, Modifier.weight(1f)) { onDismiss(); onOpenManagePages() }
                             ToolboxTile("Merge PDFs", Icons.Rounded.Merge, Modifier.weight(1f)) { onDismiss(); onOpenMergePdf() }
@@ -315,7 +556,7 @@ fun PdfToolboxBottomSheet(
                     }
 
                     PdfToolboxTab.COMMENTS -> {
-                        Text("Annotate & Markup", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text("Annotate & Markup", fontWeight = FontWeight.Bold, color = SheetInk)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ToolboxTile("Pen", Icons.Rounded.Draw, Modifier.weight(1f), active = activeTool == PdfActiveTool.PEN) {
                                 onSelectTool(PdfActiveTool.PEN); onDismiss()
@@ -341,7 +582,7 @@ fun PdfToolboxBottomSheet(
                     }
 
                     PdfToolboxTab.FILL_SIGN -> {
-                        Text("Fill & Sign Forms", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text("Fill & Sign Forms", fontWeight = FontWeight.Bold, color = SheetInk)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ToolboxTile("Signature Pad", Icons.Rounded.Draw, Modifier.weight(1f)) { onDismiss(); onOpenSignaturePad() }
                             ToolboxTile("Add Text", Icons.Rounded.TextFields, Modifier.weight(1f), active = activeTool == PdfActiveTool.TEXT_BOX) {
@@ -358,7 +599,7 @@ fun PdfToolboxBottomSheet(
                     }
 
                     PdfToolboxTab.VIEW -> {
-                        Text("Paper Theme", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text("Paper Theme", fontWeight = FontWeight.Bold, color = SheetInk)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(PdfPaperPreset.entries) { preset ->
                                 FilterChip(
@@ -370,7 +611,7 @@ fun PdfToolboxBottomSheet(
                                                 .size(14.dp)
                                                 .clip(CircleShape)
                                                 .background(preset.bgColor)
-                                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                                .border(1.dp, SheetMuted, CircleShape)
                                         )
                                     },
                                     label = { Text(preset.label) }
@@ -383,7 +624,7 @@ fun PdfToolboxBottomSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Night Invert Mode", style = MaterialTheme.typography.bodyMedium)
+                            Text("Night Invert Mode", color = SheetInk)
                             Switch(checked = nightMode, onCheckedChange = onToggleNightMode)
                         }
                         Row(
@@ -391,7 +632,7 @@ fun PdfToolboxBottomSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Continuous Vertical Scroll", style = MaterialTheme.typography.bodyMedium)
+                            Text("Continuous Vertical Scroll", color = SheetInk)
                             Switch(checked = continuousScroll, onCheckedChange = onToggleContinuous)
                         }
 
@@ -400,8 +641,8 @@ fun PdfToolboxBottomSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Read Aloud (Offline TTS)", style = MaterialTheme.typography.bodyMedium)
-                            Button(onClick = { onToggleReadAloud(); onDismiss() }) {
+                            Text("Read Aloud (Offline TTS)", color = SheetInk)
+                            Button(onClick = { onToggleReadAloud(); onDismiss() }, colors = ButtonDefaults.buttonColors(containerColor = SheetCoral)) {
                                 Icon(if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.RecordVoiceOver, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (isSpeaking) "Stop" else "Read Page")
@@ -414,7 +655,7 @@ fun PdfToolboxBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Jump to Page (${currentPage + 1}/$pageCount)", style = MaterialTheme.typography.bodyMedium)
+                                Text("Jump to Page (${currentPage + 1}/$pageCount)", color = SheetInk)
                                 Row {
                                     IconButton(enabled = currentPage > 0, onClick = { onJumpToPage(currentPage - 1) }) {
                                         Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous page")
@@ -442,8 +683,8 @@ private fun ToolboxTile(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (active) BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary) else null,
+        color = if (active) Color(0xFFFDEEEE) else Color(0xFFF5F6F9),
+        border = if (active) BorderStroke(1.2.dp, SheetCoral) else null,
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
@@ -453,8 +694,8 @@ private fun ToolboxTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = SheetCoral)
+            Text(label, fontSize = 11.sp, color = SheetInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -482,28 +723,36 @@ fun PdfManagePagesOverlay(
             .statusBarsPadding()
             .navigationBarsPadding()
             .testTag("pdf_manage_pages_overlay"),
+        containerColor = Color.White,
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(Color.White)
                     .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close Manage Pages")
+                    Icon(Icons.Rounded.Close, contentDescription = "Close Manage Pages", tint = SheetInk)
                 }
                 Text(
                     "Manage Pages (${pageOrder.size})",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SheetInk,
                     modifier = Modifier.weight(1f)
                 )
-                Button(onClick = onSaveOrganizedPdf, shape = CircleShape) {
-                    Text("Save")
+                Button(
+                    onClick = onSaveOrganizedPdf,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = SheetCoral)
+                ) {
+                    Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         },
         bottomBar = {
-            Surface(tonalElevation = 6.dp) {
+            Surface(color = Color.White, tonalElevation = 6.dp) {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -546,7 +795,7 @@ fun PdfManagePagesOverlay(
                             OutlinedButton(onClick = {
                                 val origList = selectedPositions.sorted().mapNotNull { pageOrder.getOrNull(it) }
                                 onExtractSelected(origList)
-                            }) { Text("Extract") }
+                            }) { Text("Extract / Split") }
                         }
                         item {
                             OutlinedButton(
@@ -579,6 +828,7 @@ fun PdfManagePagesOverlay(
             columns = GridCells.Fixed(2),
             modifier = Modifier
                 .fillMaxSize()
+                .background(Color(0xFFF5F6F9))
                 .padding(innerPadding),
             contentPadding = PaddingValues(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -590,10 +840,10 @@ fun PdfManagePagesOverlay(
                 val bmp = thumbnails[origIdx]
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    tonalElevation = 2.dp,
+                    color = Color.White,
                     border = BorderStroke(
                         width = if (isSelected) 2.dp else 0.75.dp,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        color = if (isSelected) SheetCoral else SheetDivider
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -629,7 +879,9 @@ fun PdfManagePagesOverlay(
                         }
                         Text(
                             "Page ${pos + 1}" + if (rot != 0) " (${rot}°)" else "",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SheetInk
                         )
                     }
                 }
@@ -648,17 +900,18 @@ fun PdfSignaturePadDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Draw Signature", fontWeight = FontWeight.Bold) },
+        containerColor = Color.White,
+        title = { Text("Draw Signature", fontWeight = FontWeight.Bold, color = SheetInk) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sign inside the box below:", style = MaterialTheme.typography.labelSmall)
+                Text("Sign inside the box below:", fontSize = 12.sp, color = SheetMuted)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(170.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                        .border(1.dp, SheetDivider, RoundedCornerShape(12.dp))
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = { offset ->
@@ -691,18 +944,19 @@ fun PdfSignaturePadDialog(
                     }
                 }
                 TextButton(onClick = { strokes.clear(); currentStroke = emptyList() }) {
-                    Text("Clear Signature")
+                    Text("Clear Signature", color = SheetCoral)
                 }
             }
         },
         confirmButton = {
             Button(
                 enabled = strokes.isNotEmpty(),
-                onClick = { onConfirmSignature(strokes.toList()) }
-            ) { Text("Place Signature") }
+                onClick = { onConfirmSignature(strokes.toList()) },
+                colors = ButtonDefaults.buttonColors(containerColor = SheetCoral)
+            ) { Text("Sign", color = Color.White) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = SheetMuted) }
         }
     )
 }
@@ -724,7 +978,8 @@ fun PdfStampPickerDialog(
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Insert Stamp", fontWeight = FontWeight.Bold) },
+        containerColor = Color.White,
+        title = { Text("Insert Stamp", fontWeight = FontWeight.Bold, color = SheetInk) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 stamps.chunked(2).forEach { row ->
@@ -751,7 +1006,7 @@ fun PdfStampPickerDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = SheetMuted) } }
     )
 }
 
@@ -771,7 +1026,8 @@ fun PdfSymbolPickerDialog(
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Insert Symbol / Date", fontWeight = FontWeight.Bold) },
+        containerColor = Color.White,
+        title = { Text("Insert Symbol / Date", fontWeight = FontWeight.Bold, color = SheetInk) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 symbols.forEach { sym ->
@@ -779,12 +1035,12 @@ fun PdfSymbolPickerDialog(
                         onClick = { onSelectSymbol(sym) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(sym, fontWeight = FontWeight.SemiBold)
+                        Text(sym, fontWeight = FontWeight.SemiBold, color = SheetInk)
                     }
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close", color = SheetMuted) } }
     )
 }

@@ -1,29 +1,46 @@
 /*
- * OneCraft — PdfCraft Studio (Viewer, OCR, Annotator, Signer, TTS & Page Manager)
+ * OneCraft — 1:1 One Read PDF Viewer & Offline Editor (PdfCraft Studio)
  * Copyright (C) 2025-2026 Tanmay Datta
- * Powered by Android PdfRenderer, Apache PDFBox-Android, ML Kit Text Recognition & TextToSpeech.
+ * Features:
+ * - #4A4A4A dark reader backdrop, floating "1 / N" dark translucent pill
+ * - White top bar (<, PDF->W, T Search, Rotate 90°, Reading Settings, Share, ⋮ More)
+ * - Reading Settings bottom sheet (Brightness slider + Auto 'A', Night mode, Page by page, Keep screen on)
+ * - 5-icon bottom bar (Edit text, Add text, Add image, Annotate, Fill & Sign)
+ * - Dashed bounding-box Edit text mode with real PDFBox/ML Kit text replacement + whiteout save
+ * - Annotate sub-strip (<, Pen, Highlighter, Highlight box, Rect, Eraser, colors, 100%)
+ * - Fill & Sign sub-strip (<, A+, Sign, Date, ✓, ✕, •, Stamp)
+ * - Sub-mode top bar (✕, Undo ↶, Redo ↷, Coral Checkmark ✓ Save)
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.studio
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,6 +50,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -45,38 +63,41 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.BorderColor
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Comment
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.CropSquare
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SaveAlt
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -103,12 +124,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -116,15 +139,27 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tanmaydatta.onecraft.docs.PdfDocumentInfo
 import com.tanmaydatta.onecraft.docs.PdfInkStroke
 import com.tanmaydatta.onecraft.docs.PdfOverlayItem
+import com.tanmaydatta.onecraft.docs.PdfTextBlockBox
+import com.tanmaydatta.onecraft.docs.PdfTextEditReplacement
 import com.tanmaydatta.onecraft.docs.PdfToolsEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.hypot
+
+private val PdfCoral = Color(0xFFF25C3B)
+private val PdfCoralDark = Color(0xFFF24E42)
+private val PdfInk = Color(0xFF111111)
+private val PdfMuted = Color(0xFF7A8089)
+private val PdfDivider = Color(0xFFECEEF2)
+private val PdfCanvasBackdrop = Color(0xFF4A4A4A)
 
 /**
  * Parses 1-based user page range strings such as "1, 3-5, 2" into sorted 0-based page indices.
@@ -152,14 +187,25 @@ fun parsePageRange(input: String, totalPages: Int): List<Int> {
     return result.toList()
 }
 
+private enum class PdfSubMode(val title: String) {
+    VIEW(""),
+    EDIT_TEXT("Edit text"),
+    ADD_TEXT("Add text"),
+    ADD_IMAGE("Add image"),
+    ANNOTATE("Annotate"),
+    FILL_SIGN("Fill & Sign")
+}
+
 private sealed class PdfUndoOp {
     data class AddStroke(val stroke: PdfInkStroke) : PdfUndoOp()
     data class AddOverlay(val overlay: PdfOverlayItem) : PdfUndoOp()
+    data class AddTextEdit(val edit: PdfTextEditReplacement) : PdfUndoOp()
 }
 
 @Composable
 fun PdfCraftScreen(
     initialUri: Uri? = null,
+    initialPdfAction: PdfStudioInitialAction = PdfStudioInitialAction.NONE,
     onBack: () -> Unit,
     onDocumentSaved: (Uri, String) -> Unit = { _, _ -> },
     onOpenConvertedTool: (CraftStudioTool, Uri) -> Unit = { _, _ -> }
@@ -172,15 +218,46 @@ fun PdfCraftScreen(
     var pageOrder by remember { mutableStateOf<List<Int>>(emptyList()) }
     val pageRotations = remember { mutableStateMapOf<Int, Int>() }
     val renderedPages = remember { mutableStateMapOf<Int, Bitmap>() }
+    val overlayImageBitmaps = remember { mutableStateMapOf<String, Bitmap>() }
     var currentPagePos by remember { mutableIntStateOf(0) }
 
-    // Reading modes
+    // Reading settings state (One Read Reading Settings sheet)
     var continuousScroll by remember { mutableStateOf(false) }
     var reflowMode by remember { mutableStateOf(false) }
     var reflowText by remember { mutableStateOf("") }
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var paperPreset by remember { mutableStateOf(PdfPaperPreset.WHITE) }
     var nightMode by remember { mutableStateOf(false) }
+    var brightnessLevel by remember { mutableFloatStateOf(0.7f) }
+    var autoBrightness by remember { mutableStateOf(true) }
+    var pdfKeepScreenOn by remember { mutableStateOf(false) }
+    var showReadingSettingsSheet by remember { mutableStateOf(false) }
+
+    // Window Brightness & Keep Screen On management
+    val activityWindow = remember(context) { context.findActivity()?.window }
+    DisposableEffect(activityWindow, brightnessLevel, autoBrightness, pdfKeepScreenOn) {
+        val win = activityWindow
+        val prevBrightness = win?.attributes?.screenBrightness ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        if (win != null) {
+            val attrs = win.attributes
+            attrs.screenBrightness = if (autoBrightness) {
+                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            } else {
+                brightnessLevel.coerceIn(0.1f, 1.0f)
+            }
+            win.attributes = attrs
+            if (pdfKeepScreenOn) win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else win.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            if (win != null) {
+                val attrs = win.attributes
+                attrs.screenBrightness = prevBrightness
+                win.attributes = attrs
+                win.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+    }
 
     // OCR scanned banner
     var showScannedOcrBanner by remember { mutableStateOf(false) }
@@ -192,14 +269,19 @@ fun PdfCraftScreen(
     var findMatches by remember { mutableStateOf<List<Int>>(emptyList()) }
     var findCursor by remember { mutableIntStateOf(0) }
 
-    // Annotations + Undo/Redo
+    // Editor sub-mode, tools, strokes, overlays, bounding-box text edits + Undo/Redo
+    var subMode by remember { mutableStateOf(PdfSubMode.VIEW) }
     var activeTool by remember { mutableStateOf(PdfActiveTool.NONE) }
-    var inkColor by remember { mutableStateOf(Color(0xFFDC2626)) }
+    var inkColor by remember { mutableStateOf(Color(0xFFE53935)) }
     val strokes = remember { mutableStateListOf<PdfInkStroke>() }
     val overlays = remember { mutableStateListOf<PdfOverlayItem>() }
+    val textBoxesByPage = remember { mutableStateMapOf<Int, List<PdfTextBlockBox>>() }
+    val textEdits = remember { mutableStateListOf<PdfTextEditReplacement>() }
     val undoStack = remember { mutableStateListOf<PdfUndoOp>() }
     val redoStack = remember { mutableStateListOf<PdfUndoOp>() }
     var activeDragPoints by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
+    var editingBoxTarget by remember { mutableStateOf<Pair<Int, PdfTextBlockBox>?>(null) }
+    var editingBoxDraft by remember { mutableStateOf("") }
 
     // Document extras
     var watermarkText by remember { mutableStateOf<String?>(null) }
@@ -207,11 +289,9 @@ fun PdfCraftScreen(
 
     // Sheets & dialogs
     var showMoreSheet by remember { mutableStateOf(false) }
-    var activeToolboxTab by remember { mutableStateOf<PdfToolboxTab?>(null) }
     var showManagePages by remember { mutableStateOf(false) }
     var showSignatureDialog by remember { mutableStateOf(false) }
     var showStampDialog by remember { mutableStateOf(false) }
-    var showSymbolDialog by remember { mutableStateOf(false) }
     var pendingTextTapNorm by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var textDialogInput by remember { mutableStateOf("") }
     var showWatermarkDialog by remember { mutableStateOf(false) }
@@ -220,6 +300,7 @@ fun PdfCraftScreen(
     var passwordDraft by remember { mutableStateOf("") }
     var showInfoDialog by remember { mutableStateOf(false) }
     var busyMessage by remember { mutableStateOf<String?>(null) }
+    var consumedInitialAction by remember(initialUri, initialPdfAction) { mutableStateOf(false) }
 
     // Offline TTS Read Aloud
     var ttsReady by remember { mutableStateOf(false) }
@@ -279,10 +360,16 @@ fun PdfCraftScreen(
         }
     }
 
+    fun exitEditingMode() {
+        subMode = PdfSubMode.VIEW
+        activeTool = PdfActiveTool.NONE
+        activeDragPoints = emptyList()
+    }
+
     BackHandler {
         when {
             showManagePages -> showManagePages = false
-            activeTool != PdfActiveTool.NONE -> activeTool = PdfActiveTool.NONE
+            subMode != PdfSubMode.VIEW || activeTool != PdfActiveTool.NONE -> exitEditingMode()
             else -> {
                 stopTts()
                 onBack()
@@ -323,7 +410,38 @@ fun PdfCraftScreen(
         }
     }
 
-    // Load PDF metadata & initial pages whenever currentUri changes
+    // Zero-permission Photo Picker for "Add image"
+    val addImageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { imgUri ->
+        if (imgUri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bmp = withContext(Dispatchers.IO) { decodeSampledOverlayBitmap(context, imgUri, 640) }
+            if (bmp != null) {
+                overlayImageBitmaps[imgUri.toString()] = bmp
+                val item = PdfOverlayItem(
+                    pageIndex = currentPagePos,
+                    kind = "IMAGE",
+                    text = imgUri.toString(),
+                    normX = 0.5f,
+                    normY = 0.5f,
+                    normW = 0.36f,
+                    normH = 0.28f,
+                    colorArgb = Color.Black.toArgb()
+                )
+                overlays.add(item)
+                undoStack.add(PdfUndoOp.AddOverlay(item))
+                redoStack.clear()
+                subMode = PdfSubMode.ADD_IMAGE
+                activeTool = PdfActiveTool.IMAGE
+                Toast.makeText(context, "Image placed on Page ${currentPagePos + 1} — tap ✓ to save", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Could not load selected image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Load PDF metadata & reset edits whenever currentUri changes
     LaunchedEffect(currentUri) {
         val uri = currentUri ?: return@LaunchedEffect
         stopTts()
@@ -331,6 +449,8 @@ fun PdfCraftScreen(
         pageRotations.clear()
         strokes.clear()
         overlays.clear()
+        textBoxesByPage.clear()
+        textEdits.clear()
         undoStack.clear()
         redoStack.clear()
         ocrCompletedText = null
@@ -349,6 +469,43 @@ fun PdfCraftScreen(
         busyMessage = null
     }
 
+    // Trigger initialPdfAction once the PDF is loaded
+    LaunchedEffect(currentUri, docInfo, initialPdfAction) {
+        if (consumedInitialAction) return@LaunchedEffect
+        if (currentUri == null || docInfo == null || pageOrder.isEmpty()) return@LaunchedEffect
+        if (initialPdfAction != PdfStudioInitialAction.NONE) {
+            consumedInitialAction = true
+            when (initialPdfAction) {
+                PdfStudioInitialAction.EDIT_TEXT -> {
+                    subMode = PdfSubMode.EDIT_TEXT
+                    activeTool = PdfActiveTool.EDIT_TEXT
+                }
+                PdfStudioInitialAction.ANNOTATE -> {
+                    subMode = PdfSubMode.ANNOTATE
+                    activeTool = PdfActiveTool.PEN
+                }
+                PdfStudioInitialAction.ADD_TEXT -> {
+                    subMode = PdfSubMode.ADD_TEXT
+                    activeTool = PdfActiveTool.TEXT_BOX
+                }
+                PdfStudioInitialAction.ADD_IMAGE -> {
+                    addImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                PdfStudioInitialAction.FILL_SIGN -> {
+                    subMode = PdfSubMode.FILL_SIGN
+                    activeTool = PdfActiveTool.NONE
+                }
+                PdfStudioInitialAction.MANAGE_PAGES, PdfStudioInitialAction.SPLIT_PDF -> {
+                    showManagePages = true
+                }
+                PdfStudioInitialAction.MERGE_PDF -> {
+                    mergePdfLauncher.launch(arrayOf("application/pdf"))
+                }
+                else -> Unit
+            }
+        }
+    }
+
     // Render current page + neighbors lazily
     LaunchedEffect(currentUri, currentPagePos, pageOrder, continuousScroll) {
         val uri = currentUri ?: return@LaunchedEffect
@@ -365,6 +522,19 @@ fun PdfCraftScreen(
             if (!renderedPages.containsKey(origIdx)) {
                 val bmp = PdfToolsEngine.renderPdfPageBitmap(context, uri, origIdx, maxWidthPx = 1150)
                 if (bmp != null) renderedPages[origIdx] = bmp
+            }
+        }
+    }
+
+    // Extract dashed bounding boxes lazily when Edit text mode is active
+    LaunchedEffect(subMode, currentUri, currentPagePos, pageOrder, continuousScroll) {
+        val uri = currentUri ?: return@LaunchedEffect
+        if (subMode != PdfSubMode.EDIT_TEXT || pageOrder.isEmpty()) return@LaunchedEffect
+        val targetOrigs = if (continuousScroll) pageOrder.take(10) else listOfNotNull(pageOrder.getOrNull(currentPagePos))
+        targetOrigs.forEach { origIdx ->
+            if (!textBoxesByPage.containsKey(origIdx)) {
+                val boxes = PdfToolsEngine.extractTextBoundingBoxes(context, uri, origIdx)
+                textBoxesByPage[origIdx] = boxes
             }
         }
     }
@@ -418,10 +588,12 @@ fun PdfCraftScreen(
                 pageOrder = customOrder ?: pageOrder,
                 pageRotations = pageRotations.toMap(),
                 insertBlankAtEnd = insertBlank,
-                insertRuledAtEnd = insertRuled
+                insertRuledAtEnd = insertRuled,
+                textEdits = textEdits.toList()
             ).onSuccess { savedUri ->
                 onDocumentSaved(savedUri, name)
                 Toast.makeText(context, "Saved $name", Toast.LENGTH_SHORT).show()
+                exitEditingMode()
                 if (insertBlank || insertRuled) {
                     currentUri = savedUri
                 }
@@ -544,40 +716,47 @@ fun PdfCraftScreen(
         )
     }
 
+    val isEditingSubMode = subMode != PdfSubMode.VIEW && currentUri != null
+    val viewerBackdrop = when {
+        nightMode -> Color(0xFF101218)
+        paperPreset != PdfPaperPreset.WHITE -> paperPreset.bgColor
+        else -> PdfCanvasBackdrop
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color.White)
             .statusBarsPadding()
             .navigationBarsPadding(),
+        containerColor = viewerBackdrop,
         topBar = {
-            Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { stopTts(); onBack() }, modifier = Modifier.testTag("pdf_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.White)
+            ) {
+                if (isEditingSubMode) {
+                    // One Read Editing Sub-Mode Top Bar: ✕ | Mode label | Undo ↶ | Redo ↷ | Coral ✓
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { exitEditingMode() },
+                            modifier = Modifier.testTag("pdf_edit_close_btn")
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close edit mode", tint = PdfInk)
+                        }
                         Text(
-                            text = docInfo?.title ?: "PdfCraft Studio",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = subMode.title,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PdfInk,
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = if (pageOrder.isNotEmpty()) {
-                                "Page ${currentPagePos + 1} / ${pageOrder.size} • ${activeTool.label}"
-                            } else {
-                                "Offline PDF Reader & Editor"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (currentUri != null) {
                         IconButton(
                             enabled = undoStack.isNotEmpty(),
                             onClick = {
@@ -586,10 +765,16 @@ fun PdfCraftScreen(
                                 when (op) {
                                     is PdfUndoOp.AddStroke -> strokes.remove(op.stroke)
                                     is PdfUndoOp.AddOverlay -> overlays.remove(op.overlay)
+                                    is PdfUndoOp.AddTextEdit -> textEdits.remove(op.edit)
                                 }
-                            }
+                            },
+                            modifier = Modifier.testTag("pdf_undo_btn")
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
+                            Icon(
+                                Icons.AutoMirrored.Rounded.Undo,
+                                contentDescription = "Undo",
+                                tint = if (undoStack.isNotEmpty()) PdfInk else PdfMuted.copy(alpha = 0.4f)
+                            )
                         }
                         IconButton(
                             enabled = redoStack.isNotEmpty(),
@@ -599,35 +784,120 @@ fun PdfCraftScreen(
                                 when (op) {
                                     is PdfUndoOp.AddStroke -> strokes.add(op.stroke)
                                     is PdfUndoOp.AddOverlay -> overlays.add(op.overlay)
+                                    is PdfUndoOp.AddTextEdit -> textEdits.add(op.edit)
                                 }
-                            }
+                            },
+                            modifier = Modifier.testTag("pdf_redo_btn")
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Redo")
-                        }
-                        IconButton(onClick = { reflowMode = !reflowMode }) {
                             Icon(
-                                Icons.Rounded.MenuBook,
-                                contentDescription = "Reflow Text View",
-                                tint = if (reflowMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                Icons.AutoMirrored.Rounded.Redo,
+                                contentDescription = "Redo",
+                                tint = if (redoStack.isNotEmpty()) PdfInk else PdfMuted.copy(alpha = 0.4f)
                             )
                         }
-                        IconButton(onClick = { shareCurrentPdf() }) {
-                            Icon(Icons.Rounded.Share, contentDescription = "Share PDF")
-                        }
-                        IconButton(
-                            onClick = { showMoreSheet = true },
-                            modifier = Modifier.testTag("pdf_more_button")
+                        Spacer(Modifier.width(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = PdfCoral,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { performSaveEdited() }
+                                .testTag("pdf_commit_save_btn")
                         ) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "More PDF options")
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Check, contentDescription = "Save edits", tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
                         }
-                    } else {
-                        IconButton(onClick = { openPdfLauncher.launch(arrayOf("application/pdf")) }) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = "Open PDF")
+                    }
+                } else {
+                    // 1:1 One Read Top Bar: < | PDF->W | T (Find) | Rotate 90° | Reading Settings (Sun) | Share | ⋮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { stopTts(); onBack() },
+                            modifier = Modifier.testTag("pdf_back_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = PdfInk)
+                        }
+                        Text(
+                            text = docInfo?.title ?: "PdfCraft",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PdfInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (currentUri != null) {
+                            // PDF->W quick convert pill
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFEEF4FE),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { convertCurrentPdf("docx", CraftStudioTool.WORD_CRAFT) }
+                                    .testTag("pdf_to_word_top_btn")
+                            ) {
+                                Text(
+                                    text = "PDF→W",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF1A73E8),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { showFindBar = !showFindBar },
+                                modifier = Modifier.size(38.dp).testTag("pdf_find_btn")
+                            ) {
+                                Icon(Icons.Rounded.Title, contentDescription = "Search text in PDF", tint = PdfInk, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    val origIdx = pageOrder.getOrNull(currentPagePos) ?: 0
+                                    pageRotations[origIdx] = ((pageRotations[origIdx] ?: 0) + 90) % 360
+                                },
+                                modifier = Modifier.size(38.dp).testTag("pdf_rotate_btn")
+                            ) {
+                                Icon(Icons.Rounded.RotateRight, contentDescription = "Rotate page 90°", tint = PdfInk, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(
+                                onClick = { showReadingSettingsSheet = true },
+                                modifier = Modifier.size(38.dp).testTag("pdf_reading_settings_btn")
+                            ) {
+                                Icon(Icons.Rounded.WbSunny, contentDescription = "Reading settings", tint = PdfInk, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(
+                                onClick = { shareCurrentPdf() },
+                                modifier = Modifier.size(38.dp).testTag("pdf_share_btn")
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = "Share PDF", tint = PdfInk, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(
+                                onClick = { showMoreSheet = true },
+                                modifier = Modifier.size(38.dp).testTag("pdf_more_button")
+                            ) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "More PDF options", tint = PdfInk, modifier = Modifier.size(20.dp))
+                            }
+                        } else {
+                            IconButton(onClick = { openPdfLauncher.launch(arrayOf("application/pdf")) }) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = "Open PDF", tint = PdfInk)
+                            }
                         }
                     }
                 }
 
-                // Scanned PDF OCR Detection Banner (PDF Page 1)
+                HorizontalDivider(color = PdfDivider)
+
+                // Scanned PDF OCR Detection Banner
                 if (showScannedOcrBanner && currentUri != null) {
                     Surface(
                         color = Color(0xFF1E293B),
@@ -642,7 +912,7 @@ fun PdfCraftScreen(
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFF60A5FA), modifier = Modifier.size(18.dp))
                             Text(
-                                text = "This is a scanned PDF. Perform OCR to make the document searchable.",
+                                text = "Scanned PDF detected. Run offline OCR to make text searchable.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                                 modifier = Modifier.weight(1f)
@@ -650,10 +920,10 @@ fun PdfCraftScreen(
                             Button(
                                 onClick = { runOcrAction() },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                                colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
                                 modifier = Modifier.testTag("pdf_perform_ocr_button")
                             ) {
-                                Text("Perform OCR", style = MaterialTheme.typography.labelSmall)
+                                Text("Perform OCR", style = MaterialTheme.typography.labelSmall, color = Color.White)
                             }
                             IconButton(
                                 onClick = { showScannedOcrBanner = false },
@@ -670,6 +940,7 @@ fun PdfCraftScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(Color.White)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -693,7 +964,8 @@ fun PdfCraftScreen(
                         )
                         Text(
                             if (findMatches.isEmpty()) "0" else "${findCursor + 1}/${findMatches.size}",
-                            style = MaterialTheme.typography.labelMedium
+                            fontSize = 12.sp,
+                            color = PdfInk
                         )
                         IconButton(
                             enabled = findMatches.isNotEmpty(),
@@ -703,49 +975,59 @@ fun PdfCraftScreen(
                                 if (pos >= 0) currentPagePos = pos
                             }
                         ) {
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next match")
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next match", tint = PdfInk)
                         }
                         IconButton(onClick = { showFindBar = false; findQuery = ""; findMatches = emptyList() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close find")
+                            Icon(Icons.Rounded.Close, contentDescription = "Close find", tint = PdfInk)
                         }
                     }
+                    HorizontalDivider(color = PdfDivider)
                 }
 
-                // Active Annotation Tool Strip
-                if (activeTool != PdfActiveTool.NONE && currentUri != null) {
+                // Helper banner when Edit text or Add text is active
+                if (subMode == PdfSubMode.EDIT_TEXT && currentUri != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .background(Color(0xFFFDEEEE))
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Tool: ${activeTool.label}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            modifier = Modifier.weight(1f)
+                            text = "Tap any dashed box on the page to edit its text, then tap ✓ to save.",
+                            fontSize = 12.sp,
+                            color = PdfCoralDark,
+                            fontWeight = FontWeight.Medium
                         )
-                        listOf(Color(0xFFDC2626), Color(0xFF2563EB), Color(0xFF16A34A), Color(0xFFEAB308), Color(0xFF0F172A)).forEach { c ->
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(c)
-                                    .clickable { inkColor = c }
-                            )
-                        }
-                        TextButton(onClick = { activeTool = PdfActiveTool.NONE }) { Text("Done") }
+                    }
+                } else if (subMode == PdfSubMode.ADD_TEXT && currentUri != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFEEF4FE))
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Tap anywhere on the page to insert text, then tap ✓ to save.",
+                            fontSize = 12.sp,
+                            color = Color(0xFF1A73E8),
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
             }
         },
         bottomBar = {
             if (currentUri != null) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.White)
+                ) {
                     // Read Aloud Mini-Player Bar
                     if (isSpeaking) {
-                        Surface(color = MaterialTheme.colorScheme.primaryContainer) {
+                        Surface(color = Color(0xFFFDEEEE)) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -755,7 +1037,9 @@ fun PdfCraftScreen(
                             ) {
                                 Text(
                                     "Reading Page ${currentPagePos + 1} (${ttsRate}x)",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PdfInk,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = {
@@ -767,32 +1051,179 @@ fun PdfCraftScreen(
                                         else -> 0.75f
                                     }
                                     speakCurrentPage()
-                                }) { Text("${ttsRate}x") }
+                                }) { Text("${ttsRate}x", color = PdfCoral) }
                                 IconButton(onClick = { stopTts() }) {
-                                    Icon(Icons.Rounded.Stop, contentDescription = "Stop reading")
+                                    Icon(Icons.Rounded.Stop, contentDescription = "Stop reading", tint = PdfCoral)
                                 }
                             }
                         }
                     }
 
-                    // Bottom 4-Tab Toolbox Bar (Tools, Comments, Fill & Sign, View + Pages + Save)
-                    Surface(
-                        tonalElevation = 6.dp,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceAround,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            PdfBottomTabBtn("Tools", Icons.Rounded.Build) { activeToolboxTab = PdfToolboxTab.TOOLS }
-                            PdfBottomTabBtn("Comments", Icons.Rounded.Comment) { activeToolboxTab = PdfToolboxTab.COMMENTS }
-                            PdfBottomTabBtn("Fill & Sign", Icons.Rounded.Edit) { activeToolboxTab = PdfToolboxTab.FILL_SIGN }
-                            PdfBottomTabBtn("View", Icons.Rounded.Visibility) { activeToolboxTab = PdfToolboxTab.VIEW }
-                            PdfBottomTabBtn("Pages", Icons.Rounded.GridView) { showManagePages = true }
-                            PdfBottomTabBtn("Save", Icons.Rounded.SaveAlt) { performSaveEdited() }
+                    HorizontalDivider(color = PdfDivider)
+
+                    when (subMode) {
+                        PdfSubMode.ANNOTATE -> {
+                            // One Read Annotate Sub-Strip: < | Pen | Highlighter | Highlight Box | Rect | Eraser | Colors | 100%
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IconButton(onClick = { exitEditingMode() }, modifier = Modifier.size(34.dp)) {
+                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Back", tint = PdfInk)
+                                }
+                                SubStripToolPill("Pen", Icons.Rounded.Draw, activeTool == PdfActiveTool.PEN) {
+                                    activeTool = PdfActiveTool.PEN
+                                }
+                                SubStripToolPill("Highlight", Icons.Rounded.Highlight, activeTool == PdfActiveTool.HIGHLIGHTER) {
+                                    activeTool = PdfActiveTool.HIGHLIGHTER
+                                }
+                                SubStripToolPill("Box", Icons.Rounded.CropSquare, activeTool == PdfActiveTool.HIGHLIGHT_AREA) {
+                                    activeTool = PdfActiveTool.HIGHLIGHT_AREA
+                                }
+                                SubStripToolPill("Rect", Icons.Rounded.BorderColor, activeTool == PdfActiveTool.SHAPE_RECT) {
+                                    activeTool = PdfActiveTool.SHAPE_RECT
+                                }
+                                SubStripToolPill("Eraser", Icons.Rounded.DeleteOutline, activeTool == PdfActiveTool.ERASER) {
+                                    activeTool = PdfActiveTool.ERASER
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(22.dp)
+                                        .background(PdfDivider)
+                                )
+                                listOf(
+                                    Color(0xFFE53935),
+                                    Color(0xFF1A73E8),
+                                    Color(0xFF188038),
+                                    Color(0xFFF59E0B),
+                                    Color(0xFF111111)
+                                ).forEach { swatch ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(swatch)
+                                            .border(
+                                                width = if (inkColor == swatch) 2.5.dp else 1.dp,
+                                                color = if (inkColor == swatch) PdfCoral else PdfDivider,
+                                                shape = CircleShape
+                                            )
+                                            .clickable { inkColor = swatch }
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFFF5F6F9)
+                                ) {
+                                    Text(
+                                        text = "100%",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PdfInk,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        PdfSubMode.FILL_SIGN -> {
+                            // One Read Fill & Sign Sub-Strip: < | A+ | Sign | Date | ✓ | ✕ | • | Stamp
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IconButton(onClick = { exitEditingMode() }, modifier = Modifier.size(34.dp)) {
+                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Back", tint = PdfInk)
+                                }
+                                SubStripTextPill("A+", activeTool == PdfActiveTool.TEXT_BOX) {
+                                    activeTool = PdfActiveTool.TEXT_BOX
+                                    Toast.makeText(context, "Tap on page to place text", Toast.LENGTH_SHORT).show()
+                                }
+                                SubStripToolPill("Sign", Icons.Rounded.Draw, false) {
+                                    showSignatureDialog = true
+                                }
+                                SubStripTextPill("Date", false) {
+                                    val today = SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date())
+                                    val item = PdfOverlayItem(currentPagePos, "SYMBOL", today, 0.35f, 0.65f, 0.28f, 0.06f, PdfInk.toArgb())
+                                    overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
+                                }
+                                listOf("✓", "✕", "•").forEach { sym ->
+                                    SubStripTextPill(sym, false) {
+                                        val item = PdfOverlayItem(currentPagePos, "SYMBOL", sym, 0.45f, 0.55f, 0.12f, 0.06f, PdfInk.toArgb())
+                                        overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
+                                    }
+                                }
+                                SubStripToolPill("Stamp", Icons.Rounded.Verified, false) {
+                                    showStampDialog = true
+                                }
+                            }
+                        }
+
+                        else -> {
+                            // 1:1 One Read Bottom 5-Icon Bar: Edit text | Add text | Add image | Annotate | Fill & Sign
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceAround,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OneReadPdfBottomBarBtn(
+                                    label = "Edit text",
+                                    icon = Icons.Rounded.BorderColor,
+                                    selected = subMode == PdfSubMode.EDIT_TEXT,
+                                    tag = "pdf_bar_edit_text"
+                                ) {
+                                    subMode = PdfSubMode.EDIT_TEXT
+                                    activeTool = PdfActiveTool.EDIT_TEXT
+                                }
+                                OneReadPdfBottomBarBtn(
+                                    label = "Add text",
+                                    icon = Icons.Rounded.TextFields,
+                                    selected = subMode == PdfSubMode.ADD_TEXT,
+                                    tag = "pdf_bar_add_text"
+                                ) {
+                                    subMode = PdfSubMode.ADD_TEXT
+                                    activeTool = PdfActiveTool.TEXT_BOX
+                                }
+                                OneReadPdfBottomBarBtn(
+                                    label = "Add image",
+                                    icon = Icons.Rounded.AddPhotoAlternate,
+                                    selected = subMode == PdfSubMode.ADD_IMAGE,
+                                    tag = "pdf_bar_add_image"
+                                ) {
+                                    addImageLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                                OneReadPdfBottomBarBtn(
+                                    label = "Annotate",
+                                    icon = Icons.Rounded.Draw,
+                                    selected = subMode == PdfSubMode.ANNOTATE,
+                                    tag = "pdf_bar_annotate"
+                                ) {
+                                    subMode = PdfSubMode.ANNOTATE
+                                    activeTool = PdfActiveTool.PEN
+                                }
+                                OneReadPdfBottomBarBtn(
+                                    label = "Fill & Sign",
+                                    icon = Icons.Rounded.EditNote,
+                                    selected = subMode == PdfSubMode.FILL_SIGN,
+                                    tag = "pdf_bar_fill_sign"
+                                ) {
+                                    subMode = PdfSubMode.FILL_SIGN
+                                    activeTool = PdfActiveTool.NONE
+                                }
+                            }
                         }
                     }
                 }
@@ -803,13 +1234,14 @@ fun PdfCraftScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(if (nightMode) Color(0xFF0A0A0E) else paperPreset.bgColor.copy(alpha = 0.85f))
+                .background(viewerBackdrop)
         ) {
             if (currentUri == null) {
                 // Empty landing state to pick any local PDF
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .background(Color.White)
                         .padding(32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -818,42 +1250,45 @@ fun PdfCraftScreen(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(RoundedCornerShape(22.dp))
-                            .background(Color(0xFFDC2626).copy(alpha = 0.14f)),
+                            .background(Color(0xFFFDEEEE)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Rounded.PictureAsPdf,
                             contentDescription = null,
-                            tint = Color(0xFFDC2626),
+                            tint = PdfCoralDark,
                             modifier = Modifier.size(38.dp)
                         )
                     }
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        "PdfCraft Offline Studio",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        "OneCraft PDF Studio",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PdfInk
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Open any local PDF to read, run offline ML Kit OCR, annotate, sign, watermark, encrypt, convert to Word/PPT/Excel, or manage pages.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        "Open any local PDF to read, edit bounding-box text, insert images, annotate, sign, OCR, convert, or manage pages offline.",
+                        fontSize = 13.sp,
+                        color = PdfMuted
                     )
                     Spacer(Modifier.height(20.dp))
                     Button(
                         onClick = { openPdfLauncher.launch(arrayOf("application/pdf")) },
+                        colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
                         modifier = Modifier.testTag("pdf_open_document_button")
                     ) {
-                        Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(8.dp))
-                        Text("Open Local PDF")
+                        Text("Open Local PDF", color = Color.White)
                     }
                 }
             } else if (reflowMode) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (nightMode || paperPreset.isDarkPaper) Color(0xFF101218) else paperPreset.bgColor)
+                        .background(if (nightMode || paperPreset.isDarkPaper) Color(0xFF101218) else Color.White)
                         .verticalScroll(rememberScrollState())
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -861,7 +1296,7 @@ fun PdfCraftScreen(
                     Text(
                         "Reading Reflow — Page ${currentPagePos + 1}",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (nightMode || paperPreset.isDarkPaper) Color.White else Color(0xFF0F172A)
+                        color = if (nightMode || paperPreset.isDarkPaper) Color.White else PdfInk
                     )
                     Text(
                         text = reflowText,
@@ -870,70 +1305,95 @@ fun PdfCraftScreen(
                     )
                 }
             } else if (continuousScroll) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(pageOrder) { pos, origIdx ->
-                        PdfInteractivePageView(
-                            pagePos = pos,
-                            bitmap = renderedPages[origIdx],
-                            rotationDeg = pageRotations[origIdx] ?: 0,
-                            zoomScale = zoomScale,
-                            nightMode = nightMode,
-                            invertFilter = invertMatrix,
-                            activeTool = activeTool,
-                            inkColor = inkColor,
-                            pageStrokes = strokes.filter { it.pageIndex == pos },
-                            pageOverlays = overlays.filter { it.pageIndex == pos },
-                            activeDragPoints = if (pos == currentPagePos) activeDragPoints else emptyList(),
-                            onPageActive = { currentPagePos = pos },
-                            onDragPointsChange = { activeDragPoints = it },
-                            onCommitStroke = { st ->
-                                strokes.add(st)
-                                undoStack.add(PdfUndoOp.AddStroke(st))
-                                redoStack.clear()
-                            },
-                            onEraseNear = { nx, ny ->
-                                strokes.removeAll { s ->
-                                    s.pageIndex == pos && s.pointsNorm.any { hypot(it.first - nx, it.second - ny) < 0.05f }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        itemsIndexed(pageOrder) { pos, origIdx ->
+                            PdfInteractivePageView(
+                                pagePos = pos,
+                                bitmap = renderedPages[origIdx],
+                                rotationDeg = pageRotations[origIdx] ?: 0,
+                                zoomScale = zoomScale,
+                                nightMode = nightMode,
+                                invertFilter = invertMatrix,
+                                activeTool = activeTool,
+                                editTextMode = subMode == PdfSubMode.EDIT_TEXT,
+                                textBoxes = textBoxesByPage[origIdx].orEmpty(),
+                                pageTextEdits = textEdits.filter { it.pageIndex == pos },
+                                inkColor = inkColor,
+                                pageStrokes = strokes.filter { it.pageIndex == pos },
+                                pageOverlays = overlays.filter { it.pageIndex == pos },
+                                overlayBitmaps = overlayImageBitmaps,
+                                activeDragPoints = if (pos == currentPagePos) activeDragPoints else emptyList(),
+                                onPageActive = { currentPagePos = pos },
+                                onDragPointsChange = { activeDragPoints = it },
+                                onCommitStroke = { st ->
+                                    strokes.add(st)
+                                    undoStack.add(PdfUndoOp.AddStroke(st))
+                                    redoStack.clear()
+                                },
+                                onEraseNear = { nx, ny ->
+                                    strokes.removeAll { s ->
+                                        s.pageIndex == pos && s.pointsNorm.any { hypot(it.first - nx, it.second - ny) < 0.05f }
+                                    }
+                                },
+                                onTapTextBlock = { box ->
+                                    currentPagePos = pos
+                                    val existing = textEdits.lastOrNull { it.pageIndex == pos && it.box.id == box.id }
+                                    editingBoxTarget = pos to box
+                                    editingBoxDraft = existing?.newText ?: box.text
+                                },
+                                onTapOverlay = { nx, ny ->
+                                    currentPagePos = pos
+                                    when (activeTool) {
+                                        PdfActiveTool.TEXT_BOX, PdfActiveTool.STICKY_NOTE -> {
+                                            pendingTextTapNorm = nx to ny
+                                            textDialogInput = ""
+                                        }
+                                        PdfActiveTool.WHITEOUT -> {
+                                            val item = PdfOverlayItem(pos, "WHITEOUT", "", nx, ny, 0.24f, 0.06f, Color.White.toArgb())
+                                            overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
+                                        }
+                                        PdfActiveTool.HIGHLIGHT_AREA -> {
+                                            val item = PdfOverlayItem(pos, "HIGHLIGHT_AREA", "", nx, ny, 0.30f, 0.05f, Color(0xFFFFF176).toArgb())
+                                            overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
+                                        }
+                                        PdfActiveTool.SHAPE_RECT -> {
+                                            val item = PdfOverlayItem(pos, "SHAPE", "", nx, ny, 0.26f, 0.12f, inkColor.toArgb())
+                                            overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
+                                        }
+                                        else -> Unit
+                                    }
                                 }
-                            },
-                            onTapOverlay = { nx, ny ->
-                                currentPagePos = pos
-                                when (activeTool) {
-                                    PdfActiveTool.TEXT_BOX, PdfActiveTool.STICKY_NOTE -> {
-                                        pendingTextTapNorm = nx to ny
-                                        textDialogInput = ""
-                                    }
-                                    PdfActiveTool.WHITEOUT -> {
-                                        val item = PdfOverlayItem(pos, "WHITEOUT", "", nx, ny, 0.24f, 0.06f, Color.White.toArgb())
-                                        overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
-                                    }
-                                    PdfActiveTool.HIGHLIGHT_AREA -> {
-                                        val item = PdfOverlayItem(pos, "HIGHLIGHT_AREA", "", nx, ny, 0.30f, 0.05f, Color(0xFFFFF176).toArgb())
-                                        overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
-                                    }
-                                    PdfActiveTool.SHAPE_RECT -> {
-                                        val item = PdfOverlayItem(pos, "SHAPE", "", nx, ny, 0.26f, 0.12f, inkColor.toArgb())
-                                        overlays.add(item); undoStack.add(PdfUndoOp.AddOverlay(item)); redoStack.clear()
-                                    }
-                                    else -> Unit
-                                }
-                            }
-                        )
+                            )
+                        }
                     }
+
+                    // Bottom-left dark translucent "1 / N" pill
+                    OneReadPageCounterPill(
+                        currentPagePos = currentPagePos,
+                        totalPages = pageOrder.size,
+                        onPrev = { if (currentPagePos > 0) currentPagePos -= 1 },
+                        onNext = { if (currentPagePos < pageOrder.lastIndex) currentPagePos += 1 },
+                        onZoomOut = { zoomScale = (zoomScale - 0.2f).coerceAtLeast(0.8f) },
+                        onZoomIn = { zoomScale = (zoomScale + 0.2f).coerceAtMost(2.4f) },
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 14.dp, bottom = 14.dp)
+                    )
                 }
             } else {
-                // Single-Page View with prev/next & zoom controls
+                // Single-Page View on #4A4A4A backdrop with bottom-left "1 / N" floating dark pill
                 val origIdx = pageOrder.getOrNull(currentPagePos) ?: 0
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(12.dp),
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         PdfInteractivePageView(
@@ -944,9 +1404,13 @@ fun PdfCraftScreen(
                             nightMode = nightMode,
                             invertFilter = invertMatrix,
                             activeTool = activeTool,
+                            editTextMode = subMode == PdfSubMode.EDIT_TEXT,
+                            textBoxes = textBoxesByPage[origIdx].orEmpty(),
+                            pageTextEdits = textEdits.filter { it.pageIndex == currentPagePos },
                             inkColor = inkColor,
                             pageStrokes = strokes.filter { it.pageIndex == currentPagePos },
                             pageOverlays = overlays.filter { it.pageIndex == currentPagePos },
+                            overlayBitmaps = overlayImageBitmaps,
                             activeDragPoints = activeDragPoints,
                             onPageActive = {},
                             onDragPointsChange = { activeDragPoints = it },
@@ -959,6 +1423,11 @@ fun PdfCraftScreen(
                                 strokes.removeAll { s ->
                                     s.pageIndex == currentPagePos && s.pointsNorm.any { hypot(it.first - nx, it.second - ny) < 0.05f }
                                 }
+                            },
+                            onTapTextBlock = { box ->
+                                val existing = textEdits.lastOrNull { it.pageIndex == currentPagePos && it.box.id == box.id }
+                                editingBoxTarget = currentPagePos to box
+                                editingBoxDraft = existing?.newText ?: box.text
                             },
                             onTapOverlay = { nx, ny ->
                                 when (activeTool) {
@@ -984,44 +1453,18 @@ fun PdfCraftScreen(
                         )
                     }
 
-                    // Floating page nav + zoom pill
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                        shadowElevation = 4.dp,
+                    // Bottom-left dark translucent "1 / N" pill
+                    OneReadPageCounterPill(
+                        currentPagePos = currentPagePos,
+                        totalPages = pageOrder.size,
+                        onPrev = { if (currentPagePos > 0) currentPagePos -= 1 },
+                        onNext = { if (currentPagePos < pageOrder.lastIndex) currentPagePos += 1 },
+                        onZoomOut = { zoomScale = (zoomScale - 0.2f).coerceAtLeast(0.8f) },
+                        onZoomIn = { zoomScale = (zoomScale + 0.2f).coerceAtMost(2.4f) },
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            IconButton(
-                                enabled = currentPagePos > 0,
-                                onClick = { currentPagePos -= 1 },
-                                modifier = Modifier.size(36.dp)
-                            ) { Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous page") }
-                            Text(
-                                "${currentPagePos + 1} / ${pageOrder.size.coerceAtLeast(1)}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                            IconButton(
-                                enabled = currentPagePos < pageOrder.lastIndex,
-                                onClick = { currentPagePos += 1 },
-                                modifier = Modifier.size(36.dp)
-                            ) { Icon(Icons.Rounded.ChevronRight, contentDescription = "Next page") }
-                            IconButton(
-                                onClick = { zoomScale = (zoomScale - 0.2f).coerceAtLeast(0.8f) },
-                                modifier = Modifier.size(36.dp)
-                            ) { Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out") }
-                            IconButton(
-                                onClick = { zoomScale = (zoomScale + 0.2f).coerceAtMost(2.4f) },
-                                modifier = Modifier.size(36.dp)
-                            ) { Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom in") }
-                        }
-                    }
+                            .align(Alignment.BottomStart)
+                            .padding(start = 14.dp, bottom = 14.dp)
+                    )
                 }
             }
 
@@ -1032,19 +1475,54 @@ fun PdfCraftScreen(
                         .background(Color.Black.copy(alpha = 0.45f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Surface(shape = RoundedCornerShape(18.dp), tonalElevation = 8.dp) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = Color.White, shadowElevation = 8.dp) {
                         Row(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                            Text(busyMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), color = PdfCoral, strokeWidth = 2.5.dp)
+                            Text(busyMessage.orEmpty(), fontSize = 14.sp, color = PdfInk)
                         }
                     }
                 }
             }
         }
+    }
+
+    // One Read Reading Settings Sheet
+    if (showReadingSettingsSheet && currentUri != null) {
+        PdfReadingSettingsSheet(
+            brightnessLevel = brightnessLevel,
+            autoBrightness = autoBrightness,
+            nightMode = nightMode,
+            pageByPage = !continuousScroll,
+            keepScreenOn = pdfKeepScreenOn,
+            paperPreset = paperPreset,
+            reflowMode = reflowMode,
+            isSpeaking = isSpeaking,
+            pageCount = pageOrder.size,
+            onDismiss = { showReadingSettingsSheet = false },
+            onBrightnessChange = {
+                autoBrightness = false
+                brightnessLevel = it
+            },
+            onToggleAutoBrightness = {
+                autoBrightness = !autoBrightness
+            },
+            onToggleNightMode = { nightMode = it },
+            onTogglePageByPage = { pageByPage -> continuousScroll = !pageByPage },
+            onToggleKeepScreenOn = { pdfKeepScreenOn = it },
+            onSelectPaperPreset = { preset ->
+                paperPreset = preset
+                nightMode = preset.isDarkPaper
+            },
+            onToggleReflow = { reflowMode = !reflowMode },
+            onToggleReadAloud = {
+                if (isSpeaking) stopTts() else speakCurrentPage()
+            },
+            onOpenManagePages = { showManagePages = true }
+        )
     }
 
     // Overflow More Sheet
@@ -1058,6 +1536,9 @@ fun PdfCraftScreen(
             onPrint = {
                 PdfToolsEngine.printPdfUri(context, currentUri!!, docInfo?.title ?: "OneCraft_Document")
             },
+            onManagePages = { showManagePages = true },
+            onMergePdf = { mergePdfLauncher.launch(arrayOf("application/pdf")) },
+            onRunOcr = { runOcrAction() },
             onExportLongImage = {
                 scope.launch {
                     busyMessage = "Exporting long image…"
@@ -1120,44 +1601,43 @@ fun PdfCraftScreen(
         )
     }
 
-    // 4-Tab Bottom Toolbox Sheet
-    activeToolboxTab?.let { tab ->
-        PdfToolboxBottomSheet(
-            initialTab = tab,
-            activeTool = activeTool,
-            paperPreset = paperPreset,
-            nightMode = nightMode,
-            continuousScroll = continuousScroll,
-            currentPage = currentPagePos,
-            pageCount = pageOrder.size,
-            isSpeaking = isSpeaking,
-            onDismiss = { activeToolboxTab = null },
-            onSelectTool = { activeTool = it },
-            onSelectPaper = { preset ->
-                paperPreset = preset
-                nightMode = preset.isDarkPaper
+    // In-place Bounding Box Edit Text Dialog
+    editingBoxTarget?.let { (targetPagePos, box) ->
+        AlertDialog(
+            onDismissRequest = { editingBoxTarget = null },
+            containerColor = Color.White,
+            title = { Text("Edit text block", fontWeight = FontWeight.Bold, color = PdfInk) },
+            text = {
+                OutlinedTextField(
+                    value = editingBoxDraft,
+                    onValueChange = { editingBoxDraft = it },
+                    label = { Text("Replacement text") },
+                    minLines = 2,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
             },
-            onToggleNightMode = { nightMode = it },
-            onToggleContinuous = { continuousScroll = it },
-            onJumpToPage = { currentPagePos = it },
-            onToggleReadAloud = {
-                if (isSpeaking) stopTts() else speakCurrentPage()
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                    onClick = {
+                        val edit = PdfTextEditReplacement(
+                            pageIndex = targetPagePos,
+                            box = box,
+                            newText = editingBoxDraft,
+                            colorArgb = PdfInk.toArgb()
+                        )
+                        textEdits.removeAll { it.pageIndex == targetPagePos && it.box.id == box.id }
+                        textEdits.add(edit)
+                        undoStack.add(PdfUndoOp.AddTextEdit(edit))
+                        redoStack.clear()
+                        editingBoxTarget = null
+                    }
+                ) { Text("Apply", color = Color.White) }
             },
-            onOpenManagePages = { showManagePages = true },
-            onOpenSignaturePad = { showSignatureDialog = true },
-            onOpenStampPicker = { showStampDialog = true },
-            onOpenSymbolPicker = { showSymbolDialog = true },
-            onOpenMergePdf = { mergePdfLauncher.launch(arrayOf("application/pdf")) },
-            onRunOcr = { runOcrAction() },
-            onConvertToWord = { convertCurrentPdf("docx", CraftStudioTool.WORD_CRAFT) },
-            onConvertToPpt = { convertCurrentPdf("pptx", CraftStudioTool.DECK_CRAFT) },
-            onConvertToExcel = { convertCurrentPdf("xlsx", CraftStudioTool.GRID_CRAFT) },
-            onAddWatermark = { showWatermarkDialog = true },
-            onAddPageNumbers = {
-                addPageNumbers = !addPageNumbers
-                Toast.makeText(context, if (addPageNumbers) "Page numbers will be added on Save" else "Page numbers off", Toast.LENGTH_SHORT).show()
-            },
-            onEncryptPdf = { showEncryptDialog = true }
+            dismissButton = {
+                TextButton(onClick = { editingBoxTarget = null }) { Text("Cancel", color = PdfMuted) }
+            }
         )
     }
 
@@ -1193,47 +1673,38 @@ fun PdfCraftScreen(
         )
     }
 
-    // Symbol Picker
-    if (showSymbolDialog) {
-        PdfSymbolPickerDialog(
-            onDismiss = { showSymbolDialog = false },
-            onSelectSymbol = { sym ->
-                val item = PdfOverlayItem(currentPagePos, "SYMBOL", sym, 0.45f, 0.5f, 0.2f, 0.06f, Color(0xFF0F172A).toArgb())
-                overlays.add(item)
-                undoStack.add(PdfUndoOp.AddOverlay(item))
-                redoStack.clear()
-                showSymbolDialog = false
-            }
-        )
-    }
-
     // Tap-to-place Text / Sticky Note Dialog
     pendingTextTapNorm?.let { (nx, ny) ->
         AlertDialog(
             onDismissRequest = { pendingTextTapNorm = null },
-            title = { Text(if (activeTool == PdfActiveTool.STICKY_NOTE) "Add Sticky Note" else "Insert Text") },
+            containerColor = Color.White,
+            title = { Text(if (activeTool == PdfActiveTool.STICKY_NOTE) "Add Sticky Note" else "Add Text", color = PdfInk, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = textDialogInput,
                     onValueChange = { textDialogInput = it },
                     placeholder = { Text("Enter text…") },
-                    singleLine = false
+                    singleLine = false,
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    val txt = textDialogInput.trim()
-                    if (txt.isNotEmpty()) {
-                        val kind = if (activeTool == PdfActiveTool.STICKY_NOTE) "STICKY" else "TEXT"
-                        val item = PdfOverlayItem(currentPagePos, kind, txt, nx, ny, 0.3f, 0.06f, inkColor.toArgb())
-                        overlays.add(item)
-                        undoStack.add(PdfUndoOp.AddOverlay(item))
-                        redoStack.clear()
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                    onClick = {
+                        val txt = textDialogInput.trim()
+                        if (txt.isNotEmpty()) {
+                            val kind = if (activeTool == PdfActiveTool.STICKY_NOTE) "STICKY" else "TEXT"
+                            val item = PdfOverlayItem(currentPagePos, kind, txt, nx, ny, 0.32f, 0.06f, inkColor.toArgb())
+                            overlays.add(item)
+                            undoStack.add(PdfUndoOp.AddOverlay(item))
+                            redoStack.clear()
+                        }
+                        pendingTextTapNorm = null
                     }
-                    pendingTextTapNorm = null
-                }) { Text("Place") }
+                ) { Text("Place", color = Color.White) }
             },
-            dismissButton = { TextButton(onClick = { pendingTextTapNorm = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { pendingTextTapNorm = null }) { Text("Cancel", color = PdfMuted) } }
         )
     }
 
@@ -1241,7 +1712,8 @@ fun PdfCraftScreen(
     if (showWatermarkDialog) {
         AlertDialog(
             onDismissRequest = { showWatermarkDialog = false },
-            title = { Text("PDF Watermark") },
+            containerColor = Color.White,
+            title = { Text("PDF Watermark", fontWeight = FontWeight.Bold, color = PdfInk) },
             text = {
                 OutlinedTextField(
                     value = watermarkDraft,
@@ -1251,13 +1723,16 @@ fun PdfCraftScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    watermarkText = watermarkDraft.trim().ifBlank { null }
-                    showWatermarkDialog = false
-                    performSaveEdited(suffix = "Watermarked")
-                }) { Text("Apply & Save") }
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
+                    onClick = {
+                        watermarkText = watermarkDraft.trim().ifBlank { null }
+                        showWatermarkDialog = false
+                        performSaveEdited(suffix = "Watermarked")
+                    }
+                ) { Text("Apply & Save", color = Color.White) }
             },
-            dismissButton = { TextButton(onClick = { showWatermarkDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showWatermarkDialog = false }) { Text("Cancel", color = PdfMuted) } }
         )
     }
 
@@ -1265,7 +1740,8 @@ fun PdfCraftScreen(
     if (showEncryptDialog) {
         AlertDialog(
             onDismissRequest = { showEncryptDialog = false },
-            title = { Text("Encrypt PDF (AES-128)") },
+            containerColor = Color.White,
+            title = { Text("Encrypt PDF (AES-128)", fontWeight = FontWeight.Bold, color = PdfInk) },
             text = {
                 OutlinedTextField(
                     value = passwordDraft,
@@ -1277,15 +1753,16 @@ fun PdfCraftScreen(
             confirmButton = {
                 Button(
                     enabled = passwordDraft.length >= 3,
+                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral),
                     onClick = {
                         val pwd = passwordDraft
                         passwordDraft = ""
                         showEncryptDialog = false
                         performSaveEdited(password = pwd, suffix = "Protected")
                     }
-                ) { Text("Encrypt & Save") }
+                ) { Text("Encrypt & Save", color = Color.White) }
             },
-            dismissButton = { TextButton(onClick = { showEncryptDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showEncryptDialog = false }) { Text("Cancel", color = PdfMuted) } }
         )
     }
 
@@ -1294,34 +1771,161 @@ fun PdfCraftScreen(
         val info = docInfo
         AlertDialog(
             onDismissRequest = { showInfoDialog = false },
-            title = { Text("Document Information", fontWeight = FontWeight.Bold) },
+            containerColor = Color.White,
+            title = { Text("Document Information", fontWeight = FontWeight.Bold, color = PdfInk) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Title: ${info?.title ?: "Unknown"}")
-                    Text("Author: ${info?.author ?: "Local"}")
-                    Text("Pages: ${info?.pageCount ?: 0}")
-                    Text("Size: ${(info?.fileSizeBytes ?: 0L) / 1024} KB")
-                    Text("Encrypted: ${if (info?.isEncrypted == true) "Yes" else "No"}")
-                    Text("Scanned PDF: ${if (info?.isLikelyScanned == true) "Likely (OCR recommended)" else "Searchable text"}")
+                    Text("Title: ${info?.title ?: "Unknown"}", color = PdfInk)
+                    Text("Author: ${info?.author ?: "Local"}", color = PdfInk)
+                    Text("Pages: ${info?.pageCount ?: 0}", color = PdfInk)
+                    Text("Size: ${(info?.fileSizeBytes ?: 0L) / 1024} KB", color = PdfInk)
+                    Text("Encrypted: ${if (info?.isEncrypted == true) "Yes" else "No"}", color = PdfInk)
+                    Text("Scanned PDF: ${if (info?.isLikelyScanned == true) "Likely (OCR recommended)" else "Searchable text"}", color = PdfInk)
                 }
             },
-            confirmButton = { TextButton(onClick = { showInfoDialog = false }) { Text("Close") } }
+            confirmButton = {
+                Button(
+                    onClick = { showInfoDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = PdfCoral)
+                ) { Text("OK", color = Color.White) }
+            }
         )
     }
 }
 
 @Composable
-private fun PdfBottomTabBtn(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun OneReadPageCounterPill(
+    currentPagePos: Int,
+    totalPages: Int,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onZoomOut: () -> Unit,
+    onZoomIn: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0x991A1A1A),
+        modifier = modifier.testTag("pdf_page_counter_pill")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            IconButton(
+                enabled = currentPagePos > 0,
+                onClick = onPrev,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous page", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+            Text(
+                text = "${currentPagePos + 1} / ${totalPages.coerceAtLeast(1)}",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            IconButton(
+                enabled = currentPagePos < totalPages - 1,
+                onClick = onNext,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(Icons.Rounded.ChevronRight, contentDescription = "Next page", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+            IconButton(
+                onClick = onZoomOut,
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+            }
+            IconButton(
+                onClick = onZoomIn,
+                modifier = Modifier.size(26.dp)
+            ) {
+                Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom in", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun OneReadPdfBottomBarBtn(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit
+) {
+    val tint = if (selected) PdfCoral else PdfInk
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = tint,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SubStripToolPill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) Color(0xFFFDEEEE) else Color(0xFFF5F6F9),
+        border = if (selected) BorderStroke(1.dp, PdfCoral) else null,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(icon, contentDescription = label, tint = if (selected) PdfCoral else PdfInk, modifier = Modifier.size(16.dp))
+            Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (selected) PdfCoral else PdfInk)
+        }
+    }
+}
+
+@Composable
+private fun SubStripTextPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) Color(0xFFFDEEEE) else Color(0xFFF5F6F9),
+        border = if (selected) BorderStroke(1.dp, PdfCoral) else null,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) PdfCoral else PdfInk,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+        )
     }
 }
 
@@ -1334,14 +1938,19 @@ private fun PdfInteractivePageView(
     nightMode: Boolean,
     invertFilter: ColorFilter,
     activeTool: PdfActiveTool,
+    editTextMode: Boolean,
+    textBoxes: List<PdfTextBlockBox>,
+    pageTextEdits: List<PdfTextEditReplacement>,
     inkColor: Color,
     pageStrokes: List<PdfInkStroke>,
     pageOverlays: List<PdfOverlayItem>,
+    overlayBitmaps: Map<String, Bitmap>,
     activeDragPoints: List<Pair<Float, Float>>,
     onPageActive: () -> Unit,
     onDragPointsChange: (List<Pair<Float, Float>>) -> Unit,
     onCommitStroke: (PdfInkStroke) -> Unit,
     onEraseNear: (Float, Float) -> Unit,
+    onTapTextBlock: (PdfTextBlockBox) -> Unit,
     onTapOverlay: (Float, Float) -> Unit
 ) {
     val ratio = if (bitmap != null && bitmap.height > 0) {
@@ -1352,9 +1961,11 @@ private fun PdfInteractivePageView(
     val isTapTool = activeTool == PdfActiveTool.TEXT_BOX || activeTool == PdfActiveTool.STICKY_NOTE ||
         activeTool == PdfActiveTool.WHITEOUT || activeTool == PdfActiveTool.HIGHLIGHT_AREA || activeTool == PdfActiveTool.SHAPE_RECT
 
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f) }
+
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        shadowElevation = 4.dp,
+        shape = RoundedCornerShape(4.dp),
+        shadowElevation = 6.dp,
         color = Color.White,
         modifier = Modifier
             .fillMaxWidth()
@@ -1365,12 +1976,23 @@ private fun PdfInteractivePageView(
                 rotationZ = rotationDeg.toFloat()
             }
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (isDrawTool) {
-                        Modifier.pointerInput(activeTool, inkColor, pagePos) {
+                    when {
+                        editTextMode -> Modifier.pointerInput(pagePos, textBoxes) {
+                            detectTapGestures { offset ->
+                                val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val hit = textBoxes.firstOrNull { box ->
+                                    nx in (box.normLeft - 0.015f)..(box.normRight + 0.015f) &&
+                                        ny in (box.normTop - 0.015f)..(box.normBottom + 0.015f)
+                                }
+                                if (hit != null) onTapTextBlock(hit)
+                            }
+                        }
+                        isDrawTool -> Modifier.pointerInput(activeTool, inkColor, pagePos) {
                             detectDragGestures(
                                 onDragStart = { offset ->
                                     onPageActive()
@@ -1409,18 +2031,21 @@ private fun PdfInteractivePageView(
                                 }
                             )
                         }
-                    } else if (isTapTool) {
-                        Modifier.pointerInput(activeTool, pagePos) {
+                        isTapTool -> Modifier.pointerInput(activeTool, pagePos) {
                             detectTapGestures { offset ->
                                 val nx = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.05f, 0.95f)
                                 val ny = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0.05f, 0.95f)
                                 onTapOverlay(nx, ny)
                             }
                         }
-                    } else Modifier
+                        else -> Modifier
+                    }
                 ),
             contentAlignment = Alignment.Center
         ) {
+            val pageW = maxWidth
+            val pageH = maxHeight
+
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap.asImageBitmap(),
@@ -1430,11 +2055,22 @@ private fun PdfInteractivePageView(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                CircularProgressIndicator(modifier = Modifier.size(28.dp), color = PdfCoral)
             }
 
-            // Live Ink & Shape Canvas
+            // Live Ink, Shapes & Dashed Bounding-Box Overlays
             Canvas(modifier = Modifier.fillMaxSize()) {
+                // Applied whiteout for replaced text edits
+                pageTextEdits.forEach { edit ->
+                    val b = edit.box
+                    drawRect(
+                        color = Color.White,
+                        topLeft = Offset(b.normLeft * size.width, b.normTop * size.height),
+                        size = Size((b.normRight - b.normLeft) * size.width, (b.normBottom - b.normTop) * size.height)
+                    )
+                }
+
+                // Ink strokes
                 pageStrokes.forEach { st ->
                     if (st.pointsNorm.size >= 2) {
                         val path = Path().apply {
@@ -1460,6 +2096,8 @@ private fun PdfInteractivePageView(
                         style = Stroke(width = if (isHl) 24f else 6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                     )
                 }
+
+                // Rectangular overlays
                 pageOverlays.forEach { item ->
                     val cx = item.normX * size.width
                     val cy = item.normY * size.height
@@ -1471,9 +2109,66 @@ private fun PdfInteractivePageView(
                         "SHAPE" -> drawRect(Color(item.colorArgb), Offset(cx - w / 2f, cy - h / 2f), Size(w, h), style = Stroke(4f))
                     }
                 }
+
+                // Dashed gray bounding boxes in Edit Text mode
+                if (editTextMode) {
+                    textBoxes.forEach { b ->
+                        val hasEdit = pageTextEdits.any { it.box.id == b.id }
+                        drawRect(
+                            color = if (hasEdit) PdfCoral else Color(0xFF7A8089),
+                            topLeft = Offset(b.normLeft * size.width, b.normTop * size.height),
+                            size = Size(
+                                (b.normRight - b.normLeft).coerceAtLeast(0.03f) * size.width,
+                                (b.normBottom - b.normTop).coerceAtLeast(0.02f) * size.height
+                            ),
+                            style = Stroke(width = if (hasEdit) 3.5f else 2.2f, pathEffect = dashEffect)
+                        )
+                    }
+                }
             }
 
-            // Text, Stamp, Sticky Note Overlays
+            // Live Replacement Text Preview
+            pageTextEdits.forEach { edit ->
+                val b = edit.box
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = pageW * b.normLeft, y = pageH * b.normTop)
+                        .width((pageW * (b.normRight - b.normLeft)).coerceAtLeast(36.dp))
+                        .height((pageH * (b.normBottom - b.normTop)).coerceAtLeast(18.dp))
+                        .padding(horizontal = 2.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = edit.newText,
+                        color = Color(edit.colorArgb),
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Embedded Placed Image Overlays
+            pageOverlays.filter { it.kind == "IMAGE" }.forEach { item ->
+                val imgBmp = overlayBitmaps[item.text]
+                if (imgBmp != null) {
+                    val leftDp = (pageW * (item.normX - item.normW / 2f)).coerceAtLeast(4.dp)
+                    val topDp = (pageH * (item.normY - item.normH / 2f)).coerceAtLeast(4.dp)
+                    Image(
+                        bitmap = imgBmp.asImageBitmap(),
+                        contentDescription = "Placed PDF image",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = leftDp, y = topDp)
+                            .width(pageW * item.normW)
+                            .height(pageH * item.normH)
+                    )
+                }
+            }
+
+            // Text, Stamp, Symbol, Sticky Note Overlays
             pageOverlays.filter { it.kind in setOf("TEXT", "STAMP", "SYMBOL", "STICKY") }.forEach { item ->
                 val bg = when (item.kind) {
                     "STICKY" -> Color(0xFFFFF59D)
@@ -1487,9 +2182,9 @@ private fun PdfInteractivePageView(
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(
-                            start = (item.normX * 220f).dp.coerceIn(8.dp, 220.dp),
-                            top = (item.normY * 320f).dp.coerceIn(8.dp, 340.dp)
+                        .offset(
+                            x = (pageW * item.normX).coerceIn(8.dp, (pageW - 60.dp).coerceAtLeast(8.dp)),
+                            y = (pageH * item.normY).coerceIn(8.dp, (pageH - 32.dp).coerceAtLeast(8.dp))
                         )
                 ) {
                     Text(
@@ -1502,4 +2197,22 @@ private fun PdfInteractivePageView(
             }
         }
     }
+}
+
+private suspend fun decodeSampledOverlayBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap? =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        }.getOrNull()
+    }
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

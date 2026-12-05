@@ -75,7 +75,7 @@ android {
   }
   packaging {
     jniLibs {
-      useLegacyPackaging = false
+      useLegacyPackaging = true
       pickFirsts += listOf(
         "**/libc++_shared.so",
         "**/libffmpeg.so",
@@ -96,7 +96,8 @@ android {
         "META-INF/DEPENDENCIES",
         "META-INF/NOTICE*",
         "META-INF/LICENSE*",
-        "DebugProbesKt.bin"
+        "DebugProbesKt.bin",
+        "org/bouncycastle/pqc/**"
       )
     }
   }

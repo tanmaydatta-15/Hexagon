@@ -165,6 +165,11 @@ class PreferencesManager(private val context: Context) {
         val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
         val APP_LOCK_USE_BIOMETRIC = booleanPreferencesKey("app_lock_use_biometric")
         val LAST_SEEN_WHATS_NEW_VERSION = intPreferencesKey("last_seen_whats_new_version")
+
+        // Docs / One Read Settings
+        val DOCS_SCAN_CROP_MODE = stringPreferencesKey("docs_scan_crop_mode")
+        val DOCS_LANGUAGE = stringPreferencesKey("docs_language")
+        val DOCS_DEFAULT_READER_DISMISSED = booleanPreferencesKey("docs_default_reader_dismissed")
     }
 
     private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T =
@@ -299,7 +304,11 @@ class PreferencesManager(private val context: Context) {
             appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
             appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH].orEmpty(),
             appLockUseBiometric = prefs[Keys.APP_LOCK_USE_BIOMETRIC] ?: true,
-            lastSeenWhatsNewVersionCode = prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] ?: 0
+            lastSeenWhatsNewVersionCode = prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] ?: 0,
+
+            scanCropMode = parseEnum(prefs[Keys.DOCS_SCAN_CROP_MODE], ScanCropModePref.ASK_EVERY_TIME),
+            docsLanguage = parseEnum(prefs[Keys.DOCS_LANGUAGE], DocsLanguagePref.SYSTEM_DEFAULT),
+            defaultReaderDismissed = prefs[Keys.DOCS_DEFAULT_READER_DISMISSED] ?: false
         )
     }
 
@@ -439,6 +448,11 @@ class PreferencesManager(private val context: Context) {
     suspend fun setAppLockPinHash(hash: String) = edit { it[Keys.APP_LOCK_PIN_HASH] = hash }
     suspend fun setAppLockUseBiometric(v: Boolean) = edit { it[Keys.APP_LOCK_USE_BIOMETRIC] = v }
     suspend fun setLastSeenWhatsNewVersionCode(code: Int) = edit { it[Keys.LAST_SEEN_WHATS_NEW_VERSION] = code }
+
+    // Docs / One Read Settings
+    suspend fun setScanCropMode(mode: ScanCropModePref) = edit { it[Keys.DOCS_SCAN_CROP_MODE] = mode.name }
+    suspend fun setDocsLanguage(lang: DocsLanguagePref) = edit { it[Keys.DOCS_LANGUAGE] = lang.name }
+    suspend fun setDefaultReaderDismissed(dismissed: Boolean) = edit { it[Keys.DOCS_DEFAULT_READER_DISMISSED] = dismissed }
 
     suspend fun resetAllSettings() {
         context.oneCraftDataStore.edit { it.clear() }

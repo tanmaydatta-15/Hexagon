@@ -57,6 +57,31 @@ class YtDlpEngine(private val context: Context) {
         private val PERCENT_REGEX = Regex("""(\d{1,3}(?:\.\d+)?)%""")
         private val ETA_REGEX = Regex("""ETA\s+(\d{2}:\d{2}(?::\d{2})?)""", RegexOption.IGNORE_CASE)
 
+        private val globalInitMutex = Mutex()
+
+        @Volatile
+        private var globalYtDlpReady = false
+
+        @Volatile
+        var lastInitError: String? = null
+            private set
+
+        suspend fun ensureGlobalInitialized(context: Context): Result<Boolean> = withContext(Dispatchers.IO) {
+            if (globalYtDlpReady) return@withContext Result.success(true)
+            globalInitMutex.withLock {
+                if (globalYtDlpReady) return@withContext Result.success(true)
+                runCatching {
+                    YoutubeDL.getInstance().init(context.applicationContext)
+                    globalYtDlpReady = true
+                    lastInitError = null
+                    true
+                }.onFailure { err ->
+                    val root = generateSequence(err) { it.cause }.lastOrNull() ?: err
+                    lastInitError = "${root.javaClass.simpleName}: ${root.message ?: "yt-dlp init failed"}"
+                }
+            }
+        }
+
         internal fun tokenizeCommandFlags(raw: String): List<String> {
             val tokens = mutableListOf<String>()
             val current = StringBuilder()
@@ -180,25 +205,11 @@ class YtDlpEngine(private val context: Context) {
     }
 
     private val appContext = context.applicationContext
-    private val initMutex = Mutex()
-
-    @Volatile
-    private var ytDlpReady = false
 
     @Volatile
     private var autoUpdatedOnce = false
 
-    suspend fun ensureInitialized(): Result<Boolean> = withContext(Dispatchers.IO) {
-        if (ytDlpReady) return@withContext Result.success(true)
-        initMutex.withLock {
-            if (ytDlpReady) return@withContext Result.success(true)
-            runCatching {
-                YoutubeDL.getInstance().init(appContext)
-                ytDlpReady = true
-                true
-            }
-        }
-    }
+    suspend fun ensureInitialized(): Result<Boolean> = ensureGlobalInitialized(appContext)
 
     fun isFfmpegAvailable(): Boolean = true
 

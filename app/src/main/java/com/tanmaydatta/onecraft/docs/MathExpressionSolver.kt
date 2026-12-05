@@ -134,7 +134,12 @@ object MathExpressionSolver {
         val trimmed = line.trimEnd()
         if (trimmed.endsWith("=") && trimmed.length > 1) {
             val expr = trimmed.dropLast(1).trim()
-            val value = evaluate(expr)
+            val sepIdx = maxOf(expr.lastIndexOf(':'), expr.lastIndexOf('='))
+            val value = evaluate(expr) ?: if (sepIdx >= 0 && sepIdx + 1 < expr.length) {
+                evaluate(expr.substring(sepIdx + 1).trim())
+            } else {
+                null
+            }
             if (value != null) "$trimmed ${formatResult(value)}" else line
         } else {
             line

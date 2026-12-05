@@ -43,6 +43,7 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -78,6 +79,23 @@ data class PdfOverlayItem(
     val normW: Float,
     val normH: Float,
     val colorArgb: Int
+)
+
+data class PdfTextBlockBox(
+    val id: String,
+    val pageIndex: Int,
+    val text: String,
+    val normLeft: Float,
+    val normTop: Float,
+    val normRight: Float,
+    val normBottom: Float
+)
+
+data class PdfTextEditReplacement(
+    val pageIndex: Int,
+    val box: PdfTextBlockBox,
+    val newText: String,
+    val colorArgb: Int = Color.BLACK
 )
 
 enum class ScanFilterMode(val label: String) {
@@ -221,6 +239,129 @@ object PdfToolsEngine {
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Extracts normalized [0f..1f] top-left bounding boxes for selectable text blocks on a PDF page
+     * (used by One Read's dashed bounding-box Edit Text mode). Falls back to bundled ML Kit OCR
+     * bounding boxes on scanned PDFs with no embedded text stream.
+     */
+    suspend fun extractTextBoundingBoxes(
+        context: Context,
+        uri: Uri,
+        pageIndex: Int
+    ): List<PdfTextBlockBox> = withContext(Dispatchers.IO) {
+        val pdfBoxResults = runCatching {
+            val temp = copyUriToTempPdf(context, uri)
+            try {
+                PDDocument.load(temp).use { doc ->
+                    if (pageIndex !in 0 until doc.numberOfPages) return@use emptyList()
+                    val collected = mutableListOf<PdfTextBlockBox>()
+                    val pageBox = doc.getPage(pageIndex).mediaBox ?: PDRectangle.A4
+                    val fallbackW = pageBox.width.coerceAtLeast(1f)
+                    val fallbackH = pageBox.height.coerceAtLeast(1f)
+                    val stripper = object : PDFTextStripper() {
+                        override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
+                            val clean = text?.trim().orEmpty()
+                            if (clean.isNotEmpty() && !textPositions.isNullOrEmpty()) {
+                                val pw = textPositions.first().pageWidth.takeIf { it > 1f } ?: fallbackW
+                                val ph = textPositions.first().pageHeight.takeIf { it > 1f } ?: fallbackH
+                                val minX = textPositions.minOf { it.xDirAdj }
+                                val maxX = textPositions.maxOf { it.xDirAdj + it.widthDirAdj }
+                                val topY = textPositions.minOf { it.yDirAdj - it.heightDir.coerceAtLeast(8f) * 1.1f }
+                                val botY = textPositions.maxOf { it.yDirAdj + it.heightDir.coerceAtLeast(8f) * 0.35f }
+                                val nl = (minX / pw - 0.008f).coerceIn(0.01f, 0.96f)
+                                val nr = (maxX / pw + 0.008f).coerceIn(nl + 0.02f, 0.99f)
+                                val nt = (topY / ph - 0.004f).coerceIn(0.01f, 0.97f)
+                                val nb = (botY / ph + 0.004f).coerceIn(nt + 0.015f, 0.99f)
+                                collected += PdfTextBlockBox(
+                                    id = "p${pageIndex}_b${collected.size}",
+                                    pageIndex = pageIndex,
+                                    text = clean,
+                                    normLeft = nl,
+                                    normTop = nt,
+                                    normRight = nr,
+                                    normBottom = nb
+                                )
+                            }
+                            super.writeString(text, textPositions)
+                        }
+                    }.apply {
+                        startPage = pageIndex + 1
+                        endPage = pageIndex + 1
+                    }
+                    stripper.getText(doc)
+                    mergeAdjacentTextBoxes(collected, pageIndex)
+                }
+            } finally {
+                temp.delete()
+            }
+        }.getOrDefault(emptyList())
+
+        if (pdfBoxResults.isNotEmpty()) return@withContext pdfBoxResults
+
+        val bmp = renderPdfPageBitmap(context, uri, pageIndex, maxWidthPx = 1150) ?: return@withContext emptyList()
+        try {
+            val w = bmp.width.coerceAtLeast(1).toFloat()
+            val h = bmp.height.coerceAtLeast(1).toFloat()
+            val image = InputImage.fromBitmap(bmp, 0)
+            suspendCancellableCoroutine { cont ->
+                latinRecognizer.process(image)
+                    .addOnSuccessListener { result ->
+                        val blocks = result.textBlocks.mapIndexedNotNull { idx, blk ->
+                            val r = blk.boundingBox ?: return@mapIndexedNotNull null
+                            val txt = blk.text.trim()
+                            if (txt.isEmpty()) return@mapIndexedNotNull null
+                            val nl = (r.left / w).coerceIn(0.01f, 0.96f)
+                            val nr = (r.right / w).coerceIn(nl + 0.02f, 0.99f)
+                            val nt = (r.top / h).coerceIn(0.01f, 0.97f)
+                            val nb = (r.bottom / h).coerceIn(nt + 0.015f, 0.99f)
+                            PdfTextBlockBox(
+                                id = "ml_${pageIndex}_$idx",
+                                pageIndex = pageIndex,
+                                text = txt,
+                                normLeft = nl,
+                                normTop = nt,
+                                normRight = nr,
+                                normBottom = nb
+                            )
+                        }
+                        cont.resume(blocks)
+                    }
+                    .addOnFailureListener { cont.resume(emptyList()) }
+            }
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    internal fun mergeAdjacentTextBoxes(
+        rawBoxes: List<PdfTextBlockBox>,
+        pageIndex: Int
+    ): List<PdfTextBlockBox> {
+        if (rawBoxes.size <= 1) return rawBoxes
+        val merged = mutableListOf<PdfTextBlockBox>()
+        var current = rawBoxes.first()
+        for (i in 1 until rawBoxes.size) {
+            val next = rawBoxes[i]
+            val verticalGap = next.normTop - current.normBottom
+            val lineHeight = (current.normBottom - current.normTop).coerceAtLeast(0.012f)
+            val horizOverlapOrClose = kotlin.math.abs(next.normLeft - current.normLeft) < 0.14f
+            if (verticalGap in -0.01f..(lineHeight * 0.9f) && horizOverlapOrClose && (current.text.length + next.text.length) < 280) {
+                current = current.copy(
+                    text = "${current.text}\n${next.text}",
+                    normLeft = minOf(current.normLeft, next.normLeft),
+                    normTop = minOf(current.normTop, next.normTop),
+                    normRight = maxOf(current.normRight, next.normRight),
+                    normBottom = maxOf(current.normBottom, next.normBottom)
+                )
+            } else {
+                merged += current.copy(id = "blk_${pageIndex}_${merged.size}")
+                current = next
+            }
+        }
+        merged += current.copy(id = "blk_${pageIndex}_${merged.size}")
+        return merged
+    }
+
     suspend fun mergePdfs(
         context: Context,
         uris: List<Uri>,
@@ -260,7 +401,8 @@ object PdfToolsEngine {
         pageOrder: List<Int>,
         pageRotations: Map<Int, Int>,
         insertBlankAtEnd: Boolean,
-        insertRuledAtEnd: Boolean
+        insertRuledAtEnd: Boolean,
+        textEdits: List<PdfTextEditReplacement> = emptyList()
     ): Result<Uri> = withContext(Dispatchers.IO) {
         runCatching {
             val temp = copyUriToTempPdf(context, sourceUri)
@@ -281,8 +423,9 @@ object PdfToolsEngine {
 
                             val pageStrokes = strokes.filter { it.pageIndex == pos }
                             val pageOverlays = overlays.filter { it.pageIndex == pos }
+                            val pageTextEdits = textEdits.filter { it.pageIndex == pos }
                             val needsOverlay = pageStrokes.isNotEmpty() || pageOverlays.isNotEmpty() ||
-                                !watermarkText.isNullOrBlank() || addPageNumbers
+                                pageTextEdits.isNotEmpty() || !watermarkText.isNullOrBlank() || addPageNumbers
 
                             if (needsOverlay) {
                                 PDPageContentStream(
@@ -292,6 +435,30 @@ object PdfToolsEngine {
                                     true,
                                     true
                                 ).use { cs ->
+                                    pageTextEdits.forEach { edit ->
+                                        val b = edit.box
+                                        val rx = b.normLeft * pw
+                                        val rw = ((b.normRight - b.normLeft) * pw).coerceAtLeast(24f)
+                                        val rh = ((b.normBottom - b.normTop) * ph).coerceAtLeast(14f)
+                                        val ryBottom = (1f - b.normBottom) * ph
+                                        cs.setNonStrokingColor(255, 255, 255)
+                                        cs.addRect(rx, ryBottom, rw, rh)
+                                        cs.fill()
+                                        val lines = edit.newText.lines().filter { it.isNotEmpty() }.ifEmpty { listOf(" ") }
+                                        val lineFontSize = (rh / (lines.size.coerceAtLeast(1) * 1.25f)).coerceIn(8f, 16f)
+                                        val r = Color.red(edit.colorArgb)
+                                        val g = Color.green(edit.colorArgb)
+                                        val bl = Color.blue(edit.colorArgb)
+                                        lines.forEachIndexed { lineIdx, line ->
+                                            val ty = (1f - b.normTop) * ph - ((lineIdx + 1) * lineFontSize * 1.15f)
+                                            cs.beginText()
+                                            cs.setFont(PDType1Font.HELVETICA, lineFontSize)
+                                            cs.setNonStrokingColor(r, g, bl)
+                                            cs.newLineAtOffset(rx.coerceIn(8f, pw - 40f), ty.coerceIn(12f, ph - 12f))
+                                            cs.showText(sanitizePdfText(line))
+                                            cs.endText()
+                                        }
+                                    }
                                     pageOverlays.forEach { ov ->
                                         val cx = ov.normX * pw
                                         val cy = (1f - ov.normY) * ph
@@ -316,6 +483,23 @@ object PdfToolsEngine {
                                                 cs.setLineWidth(2f)
                                                 cs.addRect(cx - w / 2f, cy - h / 2f, w, h)
                                                 cs.stroke()
+                                            }
+                                            "IMAGE" -> {
+                                                val imgUri = runCatching { Uri.parse(ov.text) }.getOrNull()
+                                                val bmp = imgUri?.let { decodeSampledBitmap(context, it, 900) }
+                                                if (bmp != null) {
+                                                    try {
+                                                        val imgW = bmp.width.coerceAtLeast(1).toFloat()
+                                                        val imgH = bmp.height.coerceAtLeast(1).toFloat()
+                                                        val scale = minOf(w / imgW, h / imgH)
+                                                        val drawW = imgW * scale
+                                                        val drawH = imgH * scale
+                                                        val pdImg = JPEGFactory.createFromImage(outDoc, bmp, 0.86f)
+                                                        cs.drawImage(pdImg, cx - drawW / 2f, cy - drawH / 2f, drawW, drawH)
+                                                    } finally {
+                                                        bmp.recycle()
+                                                    }
+                                                }
                                             }
                                             else -> {
                                                 val r = Color.red(ov.colorArgb)

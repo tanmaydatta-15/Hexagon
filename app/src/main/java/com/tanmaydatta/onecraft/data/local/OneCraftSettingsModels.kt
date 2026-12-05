@@ -183,6 +183,21 @@ enum class CacheLimitPref(val label: String, val maxMb: Int) {
     UNLIMITED("Unlimited", -1)
 }
 
+enum class ScanCropModePref(val label: String) {
+    ASK_EVERY_TIME("Ask every time"),
+    AUTO_CROP("Auto crop"),
+    NO_CROP("No crop")
+}
+
+enum class DocsLanguagePref(val label: String) {
+    SYSTEM_DEFAULT("System default"),
+    ENGLISH("English"),
+    HINDI("हिन्दी (Hindi)"),
+    SPANISH("Español"),
+    FRENCH("Français"),
+    GERMAN("Deutsch")
+}
+
 @Immutable
 data class OneCraftSettings(
     // Appearance
@@ -306,7 +321,12 @@ data class OneCraftSettings(
     val appLockEnabled: Boolean = false,
     val appLockPinHash: String = "",
     val appLockUseBiometric: Boolean = true,
-    val lastSeenWhatsNewVersionCode: Int = 0
+    val lastSeenWhatsNewVersionCode: Int = 0,
+
+    // Docs / One Read Settings
+    val scanCropMode: ScanCropModePref = ScanCropModePref.ASK_EVERY_TIME,
+    val docsLanguage: DocsLanguagePref = DocsLanguagePref.SYSTEM_DEFAULT,
+    val defaultReaderDismissed: Boolean = false
 ) {
     fun toEqualizerState(): com.tanmaydatta.onecraft.playback.EqualizerState =
         com.tanmaydatta.onecraft.playback.EqualizerState(

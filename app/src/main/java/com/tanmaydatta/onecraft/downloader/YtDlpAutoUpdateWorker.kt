@@ -34,7 +34,7 @@ class YtDlpAutoUpdateWorker(
             YtDlpChannelPref.NIGHTLY -> YoutubeDL.UpdateChannel._NIGHTLY
         }
         return runCatching {
-            YoutubeDL.getInstance().init(applicationContext)
+            YtDlpEngine.ensureGlobalInitialized(applicationContext).getOrThrow()
             YoutubeDL.getInstance().updateYoutubeDL(applicationContext, ytChannel)
             Result.success()
         }.getOrElse {

@@ -878,7 +878,7 @@ object OfficeDocumentEngine {
             val presXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <p:sldIdLst>$slideRelIds</p:sldIdLst>
-  <p:sldSz cx="9144000" cy="5143500" type="screen16x9"/>
+  <p:sldSz cx="12192000" cy="6858000" type="screen16x9"/>
 </p:presentation>"""
 
             val presRels = buildString {
@@ -907,7 +907,7 @@ object OfficeDocumentEngine {
 
             safeSlides.forEachIndexed { idx, slide ->
                 val bulletsXml = slide.bullets.joinToString("\n") { b ->
-                    """<a:p><a:r><a:rPr lang="en-US" sz="2000"><a:solidFill><a:srgbClr val="$fgHex"/></a:solidFill></a:rPr><a:t>• ${xmlEscape(b)}</a:t></a:r></a:p>"""
+                    """<a:p><a:pPr marL="228600" indent="-228600"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" sz="2000"><a:solidFill><a:srgbClr val="$fgHex"/></a:solidFill></a:rPr><a:t>${xmlEscape(b)}</a:t></a:r></a:p>"""
                 }
                 val slideXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
@@ -915,14 +915,22 @@ object OfficeDocumentEngine {
     <p:bg><p:bgPr><a:solidFill><a:srgbClr val="$bgHex"/></a:solidFill></p:bgPr></p:bg>
     <p:spTree>
       <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
-      <p:grpSpPr/>
+      <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/><a:chOff x="0" y="0"/><a:chExt cx="12192000" cy="6858000"/></a:xfrm></p:grpSpPr>
       <p:sp>
         <p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
-        <p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="3200" b="1"><a:solidFill><a:srgbClr val="$fgHex"/></a:solidFill></a:rPr><a:t>${xmlEscape(slide.title)}</a:t></a:r></a:p></p:txBody>
+        <p:spPr>
+          <a:xfrm><a:off x="457200" y="457200"/><a:ext cx="11277600" cy="1143000"/></a:xfrm>
+          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+        </p:spPr>
+        <p:txBody><a:bodyPr wrap="square" anchor="t"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="3200" b="1"><a:solidFill><a:srgbClr val="$fgHex"/></a:solidFill></a:rPr><a:t>${xmlEscape(slide.title)}</a:t></a:r></a:p></p:txBody>
       </p:sp>
       <p:sp>
         <p:nvSpPr><p:cNvPr id="3" name="Content"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
-        <p:txBody><a:bodyPr/><a:lstStyle/>$bulletsXml</p:txBody>
+        <p:spPr>
+          <a:xfrm><a:off x="457200" y="1828800"/><a:ext cx="11277600" cy="4343400"/></a:xfrm>
+          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+        </p:spPr>
+        <p:txBody><a:bodyPr wrap="square" anchor="t"/><a:lstStyle/>$bulletsXml</p:txBody>
       </p:sp>
     </p:spTree>
   </p:cSld>

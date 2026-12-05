@@ -193,6 +193,14 @@ interface OneCraftDao {
     @Query("DELETE FROM document_records WHERE uriString = :uriString")
     suspend fun deleteDocumentRecord(uriString: String)
 
+    @Transaction
+    suspend fun replaceDocumentRecord(oldUriString: String, updated: DocumentRecordEntity) {
+        if (oldUriString != updated.uriString) {
+            deleteDocumentRecord(oldUriString)
+        }
+        upsertDocument(updated)
+    }
+
     @Query("DELETE FROM document_records WHERE isTrashed = 1 AND trashedAtMs > 0 AND trashedAtMs < :cutoffMs")
     suspend fun purgeExpiredTrash(cutoffMs: Long)
 

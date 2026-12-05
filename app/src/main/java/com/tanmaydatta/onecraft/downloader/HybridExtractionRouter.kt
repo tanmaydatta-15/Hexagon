@@ -406,6 +406,7 @@ class HybridExtractionRouter private constructor(private val context: Context) {
 
         val msg = ytRes.exceptionOrNull()?.message
             ?: fallbackRes.exceptionOrNull()?.message
+            ?: YtDlpEngine.lastInitError
             ?: "All extraction routes failed for this URL"
         Result.failure(IllegalStateException(msg))
     }

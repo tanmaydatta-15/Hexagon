@@ -142,120 +142,25 @@ fun ExploreScreen(
     val likedTracks = remember(tracks) { tracks.filter { it.isLiked } }
     val downloadedTracks = remember(tracks) { tracks.filter { it.source == MediaSource.DOWNLOADED } }
 
-    val craftWorkbenchCards = remember {
+    val mediaEngineCards = remember {
         listOf(
-            ExploreGradientCardModel(
-                id = "pdfcraft",
-                title = "PdfCraft Studio",
-                subtitle = "OCR • Annotate • Sign • Merge",
-                icon = Icons.Rounded.PictureAsPdf,
-                startColor = Color(0xFFE11D48),
-                endColor = Color(0xFF881337),
-                testTag = "craft_card_pdfcraft"
-            ),
-            ExploreGradientCardModel(
-                id = "scancraft",
-                title = "ScanCraft Scanner",
-                subtitle = "Quick Scan • ID Cards • OCR",
-                icon = Icons.Rounded.Image,
-                startColor = Color(0xFF7C3AED),
-                endColor = Color(0xFF4C1D95),
-                testTag = "craft_card_scancraft"
-            ),
-            ExploreGradientCardModel(
-                id = "wordcraft",
-                title = "WordCraft Docs",
-                subtitle = "DOCX • Markdown • PDF Export",
-                icon = Icons.Rounded.Description,
-                startColor = Color(0xFF2563EB),
-                endColor = Color(0xFF1E3A8A),
-                testTag = "craft_card_wordcraft"
-            ),
-            ExploreGradientCardModel(
-                id = "gridcraft",
-                title = "GridCraft Sheets",
-                subtitle = "XLSX/CSV • Formulas • Charts",
-                icon = Icons.Rounded.GridOn,
-                startColor = Color(0xFF10B981),
-                endColor = Color(0xFF065F46),
-                testTag = "craft_card_gridcraft"
-            ),
-            ExploreGradientCardModel(
-                id = "deckcraft",
-                title = "DeckCraft Slides",
-                subtitle = "PPTX • Presenter • Laser Ink",
-                icon = Icons.Rounded.Brush,
-                startColor = Color(0xFFEA580C),
-                endColor = Color(0xFF7C2D12),
-                testTag = "craft_card_deckcraft"
-            ),
-            ExploreGradientCardModel(
-                id = "notecraft",
-                title = "NoteCraft OneNote",
-                subtitle = "Notebooks • Ink • Math Solver",
-                icon = Icons.Rounded.Mic,
-                startColor = Color(0xFF9333EA),
-                endColor = Color(0xFF581C87),
-                testTag = "craft_card_notecraft"
-            ),
             ExploreGradientCardModel(
                 id = "download",
                 title = "URL Fast Fetch",
-                subtitle = "MP4+M4A Merge • Cover Embed",
+                subtitle = "NewPipe + yt-dlp • MP4 / MKV / Audio",
                 icon = Icons.Rounded.Download,
                 startColor = Color(0xFFF59E0B),
                 endColor = Color(0xFFB45309),
                 testTag = "convert_card_download"
-            )
-        )
-    }
-
-    val studioCards = remember {
-        listOf(
-            ExploreGradientCardModel(
-                id = "photo",
-                title = "Batch Photo Convert",
-                subtitle = "JPEG • PNG • WebP",
-                icon = Icons.Rounded.Compare,
-                startColor = Color(0xFFFF3B5C),
-                endColor = Color(0xFF9F1239),
-                testTag = "convert_card_photo"
-            ),
-            ExploreGradientCardModel(
-                id = "video",
-                title = "Video Compressor",
-                subtitle = "AV1 • HEVC • MKV",
-                icon = Icons.Rounded.Videocam,
-                startColor = Color(0xFF4F46E5),
-                endColor = Color(0xFF1E1B4B),
-                testTag = "convert_card_video"
-            ),
-            ExploreGradientCardModel(
-                id = "audio",
-                title = "Audio Extractor",
-                subtitle = "IAMF • Opus • FLAC",
-                icon = Icons.Rounded.AudioFile,
-                startColor = Color(0xFF059669),
-                endColor = Color(0xFF064E3B),
-                testTag = "convert_card_audio"
             ),
             ExploreGradientCardModel(
                 id = "codecs",
                 title = "Codec Radar",
-                subtitle = "HW AV1 • VP9 • Opus",
+                subtitle = "HW AV1 • HEVC • VP9 • Opus",
                 icon = Icons.Rounded.DeveloperBoard,
                 startColor = Color(0xFF06B6D4),
                 endColor = Color(0xFF164E63),
                 testTag = "explore_card_codecs"
-            ),
-            ExploreGradientCardModel(
-                id = "eq",
-                title = "10-Band Tone EQ",
-                subtitle = "13×9 Matrix • Bass",
-                icon = Icons.Rounded.GraphicEq,
-                startColor = Color(0xFF8B5CF6),
-                endColor = Color(0xFF4C1D95),
-                testTag = "explore_card_eq"
             )
         )
     }
@@ -359,10 +264,10 @@ fun ExploreScreen(
             }
         }
 
-        // Document Craft Workbench Section Label
-        item(key = "explore_craft_label", contentType = "section_header") {
+        // Media Discovery, URL Downloader & Diagnostics
+        item(key = "explore_media_label", contentType = "section_header") {
             Text(
-                text = "DOCUMENT CRAFT & OFFICE SUITE",
+                text = "MEDIA DISCOVERY & DIAGNOSTICS",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -370,99 +275,30 @@ fun ExploreScreen(
             )
         }
 
-        // 2-Column Document Craft Workbench Cards
-        item(key = "explore_craft_grid", contentType = "craft_grid") {
-            Column(
+        item(key = "explore_media_grid", contentType = "gradient_grid") {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                craftWorkbenchCards.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        pair.forEach { card ->
-                            OneCraftGradientTile(
-                                title = card.title,
-                                subtitle = card.subtitle,
-                                icon = card.icon,
-                                startColor = card.startColor,
-                                endColor = card.endColor,
-                                onClick = {
-                                    when (card.id) {
-                                        "pdfcraft" -> onOpenCraftStudio(CraftStudioTool.PDF_CRAFT)
-                                        "scancraft" -> onOpenCraftStudio(CraftStudioTool.SCAN_CRAFT)
-                                        "wordcraft" -> onOpenCraftStudio(CraftStudioTool.WORD_CRAFT)
-                                        "gridcraft" -> onOpenCraftStudio(CraftStudioTool.GRID_CRAFT)
-                                        "deckcraft" -> onOpenCraftStudio(CraftStudioTool.DECK_CRAFT)
-                                        "notecraft" -> onOpenCraftStudio(CraftStudioTool.NOTE_CRAFT)
-                                        "download" -> onOpenDownloader()
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag(card.testTag)
-                            )
-                        }
-                        if (pair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Quick Engines Section Label
-        item(key = "explore_studio_label", contentType = "section_header") {
-            Text(
-                text = "BATCH CONVERTERS & ENGINES",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 8.dp)
-            )
-        }
-
-        // 2-Column Batch Converters & Diagnostics Grid
-        item(key = "explore_gradient_grid", contentType = "gradient_grid") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                studioCards.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        pair.forEach { card ->
-                            OneCraftGradientTile(
-                                title = card.title,
-                                subtitle = card.subtitle,
-                                icon = card.icon,
-                                startColor = card.startColor,
-                                endColor = card.endColor,
-                                onClick = {
-                                    when (card.id) {
-                                        "photo" -> onOpenPhotoConverter()
-                                        "video" -> onOpenVideoCompressor()
-                                        "audio" -> onOpenAudioExtractor()
-                                        "codecs" -> onOpenCodecDiagnostics()
-                                        "eq" -> onOpenEqualizer()
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag(card.testTag)
-                            )
-                        }
-                        if (pair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
+                mediaEngineCards.forEach { card ->
+                    OneCraftGradientTile(
+                        title = card.title,
+                        subtitle = card.subtitle,
+                        icon = card.icon,
+                        startColor = card.startColor,
+                        endColor = card.endColor,
+                        onClick = {
+                            when (card.id) {
+                                "download" -> onOpenDownloader()
+                                "codecs" -> onOpenCodecDiagnostics()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(card.testTag)
+                    )
                 }
             }
         }

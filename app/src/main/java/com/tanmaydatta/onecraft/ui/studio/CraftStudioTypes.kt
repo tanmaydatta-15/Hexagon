@@ -29,6 +29,20 @@ enum class CraftStudioTool(
     NOTE_CRAFT("NoteCraft OneNote", "Notebooks, Ink Canvas, Voice Memos & Math Solver", "studio_note")
 }
 
+enum class PdfStudioInitialAction {
+    NONE,
+    EDIT_TEXT,
+    ANNOTATE,
+    ADD_TEXT,
+    ADD_IMAGE,
+    FILL_SIGN,
+    MANAGE_PAGES,
+    MERGE_PDF,
+    SPLIT_PDF,
+    COMPRESS_PDF,
+    PDF_TO_IMAGE
+}
+
 object OneCraftStorageExporter {
 
     fun saveBytesToPictures(

@@ -397,13 +397,24 @@ fun OneCraftApp(
                                         activeDocuments = activeDocuments,
                                         trashedDocuments = trashedDocuments,
                                         notePageCount = notePages.size,
+                                        settings = settings,
                                         onRefreshScan = { viewModel.scanLocalDocuments(showFeedback = true) },
                                         onOpenSettings = { viewModel.openSettings(true) },
-                                        onOpenTool = { tool, uri -> viewModel.openCraftStudio(tool, uri) },
+                                        onOpenTool = { tool, uri, action -> viewModel.openCraftStudio(tool, uri, action) },
                                         onOpenTemplate = viewModel::openWordTemplate,
                                         onOpenFileBrowser = { cat, folder -> viewModel.openFileBrowser(cat, folder) },
                                         onOpenDocumentRecord = viewModel::openDocumentRecord,
+                                        onOpenDocumentWithAction = viewModel::openDocumentWithAction,
+                                        onToggleFavorite = viewModel::toggleDocumentFavorite,
+                                        onRenameDocument = viewModel::renameDocument,
+                                        onShareDocument = viewModel::shareDocument,
+                                        onMoveToTrash = viewModel::moveDocumentsToTrash,
                                         onDocumentSaved = viewModel::registerSavedDocument,
+                                        onSetKeepScreenOn = viewModel::setKeepScreenOn,
+                                        onSetThemeMode = viewModel::setThemeMode,
+                                        onSetScanCropMode = viewModel::setScanCropMode,
+                                        onSetDocsLanguage = viewModel::setDocsLanguage,
+                                        onDismissDefaultReaderBanner = viewModel::dismissDefaultReaderBanner,
                                         modifier = contentModifier
                                     )
 
@@ -616,7 +627,11 @@ fun OneCraftApp(
                         onBack = { viewModel.openFileBrowser(null) },
                         onRefreshScan = { viewModel.scanLocalDocuments(showFeedback = true) },
                         onOpenDocument = viewModel::openDocumentRecord,
+                        onOpenDocumentWithAction = viewModel::openDocumentWithAction,
                         onToggleFavorite = viewModel::toggleDocumentFavorite,
+                        onRenameDocument = viewModel::renameDocument,
+                        onShareDocument = viewModel::shareDocument,
+                        onDocumentSaved = viewModel::registerSavedDocument,
                         onMoveToTrash = viewModel::moveDocumentsToTrash,
                         onRestoreFromTrash = viewModel::restoreDocumentsFromTrash,
                         onDeletePermanently = viewModel::deleteDocumentsPermanently
@@ -633,6 +648,7 @@ fun OneCraftApp(
                 when (uiState.activeStudioTool) {
                     CraftStudioTool.PDF_CRAFT -> PdfCraftScreen(
                         initialUri = uiState.studioInitialUri,
+                        initialPdfAction = uiState.initialPdfAction,
                         onBack = viewModel::closeCraftStudio,
                         onDocumentSaved = viewModel::registerSavedDocument,
                         onOpenConvertedTool = { tool, uri -> viewModel.openCraftStudio(tool, uri) }

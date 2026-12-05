@@ -1,20 +1,24 @@
 /*
- * OneCraft — Offline Document Craft Hub (Docs Tab)
+ * OneCraft — 1:1 One Read Visual Clone (Docs Tab: Home, Recent, Settings)
  * Copyright (C) 2025-2026 Tanmay Datta
- * Segmented Workspace (All Tools, PDF, Office, OneNote, Scanner), Hero Cards,
- * 2-Column File Type Dashboard, Offline Templates Gallery & Deduplicated Recent Files.
- * 100% offline/local-first — zero sign-in, zero cloud, zero VIP badges, zero ads.
+ * Pure #FFFFFF canvas, One Read coral-orange accents (#F25C3B / #F24E42),
+ * Default Reader banner & bottom sheet, 2-col All Files pastel grid,
+ * 4-col Create & Convert and Edit & Manage icon grids, Recent & Settings tabs.
+ * 100% offline/local-first — zero ads, zero VIP badges, zero sign-in prompts.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
+import android.os.StatFs
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,40 +30,71 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.BorderColor
+import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridOn
-import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Merge
+import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.TextSnippet
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,68 +109,127 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tanmaydatta.onecraft.R
+import com.tanmaydatta.onecraft.data.local.DocsLanguagePref
 import com.tanmaydatta.onecraft.data.local.DocumentRecordEntity
+import com.tanmaydatta.onecraft.data.local.OneCraftSettings
+import com.tanmaydatta.onecraft.data.local.ScanCropModePref
+import com.tanmaydatta.onecraft.data.local.ThemeModePref
 import com.tanmaydatta.onecraft.docs.DocCategory
 import com.tanmaydatta.onecraft.docs.DocumentRepository
 import com.tanmaydatta.onecraft.docs.OfflineDocTemplate
-import com.tanmaydatta.onecraft.docs.OfflineTemplatesCatalog
+import com.tanmaydatta.onecraft.docs.OfficeDocumentEngine
 import com.tanmaydatta.onecraft.docs.PdfToolsEngine
-import com.tanmaydatta.onecraft.docs.TemplateCategory
-import com.tanmaydatta.onecraft.ui.components.OneCraftBrandEmblem
-import com.tanmaydatta.onecraft.ui.components.OneCraftGlassIconPill
-import com.tanmaydatta.onecraft.ui.glass.GlassFeel
-import com.tanmaydatta.onecraft.ui.glass.LocalOneCraftHaptics
-import com.tanmaydatta.onecraft.ui.glass.glassPressScale
+import com.tanmaydatta.onecraft.docs.PptThemePreset
+import com.tanmaydatta.onecraft.docs.RichBlockType
+import com.tanmaydatta.onecraft.docs.RichDocBlock
+import com.tanmaydatta.onecraft.docs.RichDocDocument
+import com.tanmaydatta.onecraft.docs.RichDocSpan
 import com.tanmaydatta.onecraft.ui.studio.CraftStudioTool
-import com.tanmaydatta.onecraft.ui.theme.glassBorderColor
+import com.tanmaydatta.onecraft.ui.studio.OneCraftStorageExporter
+import com.tanmaydatta.onecraft.ui.studio.PdfStudioInitialAction
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private enum class DocsHubSegment(val label: String) {
-    ALL_TOOLS("All Tools"),
-    PDF("PDF"),
-    OFFICE("Office"),
-    ONENOTE("OneNote"),
-    SCANNER("Scanner")
+private val OneReadBannerBg = Color(0xFFF4F5F7)
+
+private enum class OneReadSubTab(val label: String) {
+    HOME("Home"),
+    RECENT("Recent"),
+    SETTINGS("Settings")
 }
 
-private data class FileDashboardTile(
+private data class OneReadAllFilesTile(
     val category: DocCategory,
     val title: String,
-    val count: Int,
-    val icon: ImageVector,
-    val accent: Color
+    val subtitle: String,
+    val cardBg: Color,
+    val badgeBg: Color,
+    val iconTint: Color,
+    val badgeLabel: String? = null,
+    val icon: ImageVector
 )
+
+private data class OneReadToolGridItem(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val tint: Color,
+    val badgeCount: Int = 0,
+    val onClick: () -> Unit
+)
+
+private enum class PdfPickIntent(val title: String, val filterCategory: DocCategory) {
+    EDIT_TEXT("Choose PDF to Edit Text", DocCategory.PDF),
+    ANNOTATE("Choose PDF to Annotate", DocCategory.PDF),
+    ADD_TEXT("Choose PDF to Add Text", DocCategory.PDF),
+    FILL_SIGN("Choose PDF to Fill & Sign", DocCategory.PDF),
+    MERGE_PDF("Choose Base PDF to Merge", DocCategory.PDF),
+    SPLIT_PDF("Choose PDF to Split", DocCategory.PDF),
+    MANAGE_PAGES("Choose PDF to Manage Pages", DocCategory.PDF),
+    COMPRESS_PDF("Choose PDF to Compress", DocCategory.PDF),
+    PDF_TO_WORD("Choose PDF to Convert to Word", DocCategory.PDF),
+    PDF_TO_IMAGE("Choose PDF to Export Images", DocCategory.PDF),
+    WORD_TO_PDF("Choose Word Document", DocCategory.WORD),
+    PPT_TO_PDF("Choose PowerPoint Deck", DocCategory.PPT)
+}
 
 @Composable
 fun DocsHubScreen(
     activeDocuments: List<DocumentRecordEntity>,
     trashedDocuments: List<DocumentRecordEntity>,
     notePageCount: Int,
+    settings: OneCraftSettings,
     onRefreshScan: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenTool: (CraftStudioTool, Uri?) -> Unit,
+    onOpenTool: (CraftStudioTool, Uri?, PdfStudioInitialAction) -> Unit,
     onOpenTemplate: (OfflineDocTemplate) -> Unit,
     onOpenFileBrowser: (DocCategory, String?) -> Unit,
     onOpenDocumentRecord: (DocumentRecordEntity) -> Unit,
+    onOpenDocumentWithAction: (DocumentRecordEntity, PdfStudioInitialAction) -> Unit,
+    onToggleFavorite: (DocumentRecordEntity) -> Unit,
+    onRenameDocument: (DocumentRecordEntity, String) -> Unit,
+    onShareDocument: (DocumentRecordEntity) -> Unit,
+    onMoveToTrash: (List<String>) -> Unit,
     onDocumentSaved: (Uri, String) -> Unit,
+    onSetKeepScreenOn: (Boolean) -> Unit,
+    onSetThemeMode: (ThemeModePref) -> Unit,
+    onSetScanCropMode: (ScanCropModePref) -> Unit,
+    onSetDocsLanguage: (DocsLanguagePref) -> Unit,
+    onDismissDefaultReaderBanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val haptics = LocalOneCraftHaptics.current
 
-    var selectedSegment by remember { mutableStateOf(DocsHubSegment.ALL_TOOLS) }
+    var activeSubTab by remember { mutableStateOf(OneReadSubTab.HOME) }
+    var showSearchBar by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedTemplateCategory by remember { mutableStateOf<TemplateCategory?>(null) }
+    var showDefaultReaderSheet by remember { mutableStateOf(false) }
+    var showCreatePdfDialog by remember { mutableStateOf(false) }
+    var pendingPickIntent by remember { mutableStateOf<PdfPickIntent?>(null) }
+    var busyMessage by remember { mutableStateOf<String?>(null) }
+
+    // Recent / search action sheet & dialogs
+    var actionDoc by remember { mutableStateOf<DocumentRecordEntity?>(null) }
+    var renameTargetDoc by remember { mutableStateOf<DocumentRecordEntity?>(null) }
+    var infoTargetDoc by remember { mutableStateOf<DocumentRecordEntity?>(null) }
+
+    // Settings dialogs
+    var showScanCropDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showFaqDialog by remember { mutableStateOf(false) }
 
     val dedupedDocs = remember(activeDocuments) {
         DocumentRepository.deduplicateDocuments(activeDocuments)
@@ -143,707 +237,1559 @@ fun DocsHubScreen(
     val dedupedTrashed = remember(trashedDocuments) {
         DocumentRepository.deduplicateDocuments(trashedDocuments)
     }
+    val recentDocs = remember(dedupedDocs, searchQuery) {
+        val q = searchQuery.trim().lowercase(Locale.US)
+        dedupedDocs
+            .sortedByDescending { maxOf(it.lastOpenedAtMs, it.modifiedAtMs) }
+            .filter {
+                q.isEmpty() ||
+                    it.displayName.lowercase(Locale.US).contains(q) ||
+                    it.parentFolder.lowercase(Locale.US).contains(q)
+            }
+    }
 
-    val openAnyFileLauncher = rememberLauncherForActivityResult(
+    val freeStorageLabel = remember { computeFreeStorageLabel() }
+
+    // Launchers
+    val imagesToPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20)
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            busyMessage = "Creating PDF from ${uris.size} image(s)…"
+            val outName = "Images_${System.currentTimeMillis() % 10000}.pdf"
+            PdfToolsEngine.imagesToPdf(context, uris, outName, idCardTwoUp = false)
+                .onSuccess { pdfUri ->
+                    onDocumentSaved(pdfUri, outName)
+                    Toast.makeText(context, "Created $outName", Toast.LENGTH_SHORT).show()
+                    onOpenTool(CraftStudioTool.PDF_CRAFT, pdfUri, PdfStudioInitialAction.NONE)
+                }
+                .onFailure {
+                    Toast.makeText(context, "Images to PDF failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                }
+            busyMessage = null
+        }
+    }
+
+    val pickExternalFileForIntentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
+        val intentMode = pendingPickIntent ?: return@rememberLauncherForActivityResult
+        pendingPickIntent = null
         if (uri == null) return@rememberLauncherForActivityResult
         runCatching {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val name = uri.lastPathSegment?.substringAfterLast('/') ?: "Document"
         onDocumentSaved(uri, name)
-        val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
-        val targetTool = when (ext) {
-            "pdf" -> CraftStudioTool.PDF_CRAFT
-            "xlsx", "xls", "csv", "tsv" -> CraftStudioTool.GRID_CRAFT
-            "pptx", "ppt" -> CraftStudioTool.DECK_CRAFT
-            else -> CraftStudioTool.WORD_CRAFT
-        }
-        onOpenTool(targetTool, uri)
-    }
-
-    val imagesToPdfLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(20)
-    ) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
-            val outName = "Images_${System.currentTimeMillis() % 10000}.pdf"
-            PdfToolsEngine.imagesToPdf(context, uris, outName, idCardTwoUp = false)
-                .onSuccess { pdfUri ->
-                    onDocumentSaved(pdfUri, outName)
-                    Toast.makeText(context, "Created $outName", Toast.LENGTH_SHORT).show()
-                    onOpenTool(CraftStudioTool.PDF_CRAFT, pdfUri)
-                }
-                .onFailure {
-                    Toast.makeText(context, "Images to PDF failed: ${it.message}", Toast.LENGTH_SHORT).show()
-                }
+            handlePickedUriForIntent(
+                context = context,
+                intentMode = intentMode,
+                uri = uri,
+                displayName = name,
+                onOpenTool = onOpenTool,
+                onDocumentSaved = onDocumentSaved,
+                onBusy = { busyMessage = it }
+            )
         }
     }
 
-    val pdfToWordLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val base = (uri.lastPathSegment?.substringAfterLast('/') ?: "Converted")
-                .substringBeforeLast('.')
-            PdfToolsEngine.convertPdfToOffice(context, uri, base, "docx")
-                .onSuccess { outUri ->
-                    val name = "$base.docx"
-                    onDocumentSaved(outUri, name)
-                    Toast.makeText(context, "Converted to $name", Toast.LENGTH_SHORT).show()
-                    onOpenTool(CraftStudioTool.WORD_CRAFT, outUri)
-                }
-                .onFailure {
-                    Toast.makeText(context, "Conversion failed: ${it.message}", Toast.LENGTH_SHORT).show()
-                }
-        }
-    }
-
-    val filteredRecent = remember(dedupedDocs, searchQuery) {
-        val q = searchQuery.trim().lowercase(Locale.US)
-        if (q.isEmpty()) dedupedDocs.take(10)
-        else dedupedDocs.filter {
-            it.displayName.lowercase(Locale.US).contains(q) ||
-                it.parentFolder.lowercase(Locale.US).contains(q)
-        }
-    }
-
-    val filteredTemplates = remember(selectedTemplateCategory, searchQuery) {
-        val q = searchQuery.trim().lowercase(Locale.US)
-        OfflineTemplatesCatalog.allTemplates.filter { tpl ->
-            (selectedTemplateCategory == null || tpl.category == selectedTemplateCategory) &&
-                (q.isEmpty() || tpl.title.lowercase(Locale.US).contains(q) || tpl.category.label.lowercase(Locale.US).contains(q))
-        }
-    }
-
-    val dashboardTiles = remember(dedupedDocs, dedupedTrashed) {
-        val folderCount = dedupedDocs.map { it.parentFolder }.distinct().size
+    // Pastels matching One Read exactly
+    val allFilesTiles = remember(dedupedDocs, freeStorageLabel) {
         listOf(
-            FileDashboardTile(DocCategory.ALL, "All Files", dedupedDocs.size, Icons.Rounded.InsertDriveFile, Color(0xFF0EA5E9)),
-            FileDashboardTile(DocCategory.PDF, "PDF", dedupedDocs.count { it.category == DocCategory.PDF.key }, Icons.Rounded.PictureAsPdf, Color(0xFFE11D48)),
-            FileDashboardTile(DocCategory.WORD, "Word", dedupedDocs.count { it.category == DocCategory.WORD.key }, Icons.Rounded.Description, Color(0xFF2563EB)),
-            FileDashboardTile(DocCategory.EXCEL, "Excel", dedupedDocs.count { it.category == DocCategory.EXCEL.key }, Icons.Rounded.GridOn, Color(0xFF10B981)),
-            FileDashboardTile(DocCategory.PPT, "PPT", dedupedDocs.count { it.category == DocCategory.PPT.key }, Icons.Rounded.Slideshow, Color(0xFFEA580C)),
-            FileDashboardTile(DocCategory.TXT, "TXT / Notes", dedupedDocs.count { it.category == DocCategory.TXT.key }, Icons.Rounded.TextSnippet, Color(0xFF6366F1)),
-            FileDashboardTile(DocCategory.DIRECTORIES, "Directories", folderCount, Icons.Rounded.Folder, Color(0xFFF59E0B)),
-            FileDashboardTile(DocCategory.FAVORITES, "Favorites", dedupedDocs.count { it.isFavorite }, Icons.Rounded.Favorite, Color(0xFFEC4899)),
-            FileDashboardTile(DocCategory.RECYCLE_BIN, "Recycle Bin", dedupedTrashed.size, Icons.Rounded.DeleteOutline, Color(0xFF64748B))
+            OneReadAllFilesTile(
+                category = DocCategory.ALL,
+                title = "All",
+                subtitle = "${dedupedDocs.size}",
+                cardBg = Color(0xFFEDF5FE),
+                badgeBg = Color(0xFFD6E7FC),
+                iconTint = Color(0xFF2B6CB0),
+                icon = Icons.Rounded.InsertDriveFile
+            ),
+            OneReadAllFilesTile(
+                category = DocCategory.PDF,
+                title = "PDF",
+                subtitle = "${dedupedDocs.count { it.category == DocCategory.PDF.key }}",
+                cardBg = Color(0xFFFDEEEE),
+                badgeBg = Color(0xFFFAD7D7),
+                iconTint = Color(0xFFE53935),
+                badgeLabel = "PDF",
+                icon = Icons.Rounded.PictureAsPdf
+            ),
+            OneReadAllFilesTile(
+                category = DocCategory.WORD,
+                title = "Word",
+                subtitle = "${dedupedDocs.count { it.category == DocCategory.WORD.key }}",
+                cardBg = Color(0xFFEEF4FE),
+                badgeBg = Color(0xFFD7E6FD),
+                iconTint = Color(0xFF1A73E8),
+                badgeLabel = "W",
+                icon = Icons.Rounded.Description
+            ),
+            OneReadAllFilesTile(
+                category = DocCategory.EXCEL,
+                title = "Excel",
+                subtitle = "${dedupedDocs.count { it.category == DocCategory.EXCEL.key }}",
+                cardBg = Color(0xFFECF8F2),
+                badgeBg = Color(0xFFD0EFE0),
+                iconTint = Color(0xFF188038),
+                badgeLabel = "X",
+                icon = Icons.Rounded.GridOn
+            ),
+            OneReadAllFilesTile(
+                category = DocCategory.PPT,
+                title = "PPT",
+                subtitle = "${dedupedDocs.count { it.category == DocCategory.PPT.key }}",
+                cardBg = Color(0xFFFEF2EC),
+                badgeBg = Color(0xFFFCE0D2),
+                iconTint = Color(0xFFE65100),
+                badgeLabel = "P",
+                icon = Icons.Rounded.Slideshow
+            ),
+            OneReadAllFilesTile(
+                category = DocCategory.TXT,
+                title = "TXT",
+                subtitle = "${dedupedDocs.count { it.category == DocCategory.TXT.key }}",
+                cardBg = Color(0xFFF1F3F8),
+                badgeBg = Color(0xFFDCE1EE),
+                iconTint = Color(0xFF475569),
+                badgeLabel = "T",
+                icon = Icons.Rounded.TextSnippet
+            ),
+            OneReadAllFilesTile(
+                category = DocCategory.DIRECTORIES,
+                title = "Directories",
+                subtitle = freeStorageLabel,
+                cardBg = Color(0xFFEFF1FA),
+                badgeBg = Color(0xFFD9DDF3),
+                iconTint = Color(0xFF4338CA),
+                icon = Icons.Rounded.Folder
+            ),
+            OneReadAllFilesTile(
+                category = DocCategory.FAVORITES,
+                title = "Favorites",
+                subtitle = "${dedupedDocs.count { it.isFavorite }}",
+                cardBg = Color(0xFFFEF8EB),
+                badgeBg = Color(0xFFFBEAC7),
+                iconTint = Color(0xFFD97706),
+                icon = Icons.Rounded.Star
+            )
         )
     }
 
-    LazyColumn(
+    val createConvertItems = remember {
+        listOf(
+            OneReadToolGridItem("image_to_pdf", "Image to PDF", Icons.Rounded.AddPhotoAlternate, Color(0xFFE53935)) {
+                imagesToPdfLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            OneReadToolGridItem("scan_to_pdf", "Scan to PDF", Icons.Rounded.DocumentScanner, Color(0xFF1A73E8)) {
+                onOpenTool(CraftStudioTool.SCAN_CRAFT, null, PdfStudioInitialAction.NONE)
+            },
+            OneReadToolGridItem("create_pdf", "Create PDF", Icons.Rounded.PostAdd, Color(0xFFE53935)) {
+                showCreatePdfDialog = true
+            },
+            OneReadToolGridItem("pdf_to_word", "PDF to Word", Icons.Rounded.Description, Color(0xFF1A73E8)) {
+                pendingPickIntent = PdfPickIntent.PDF_TO_WORD
+            },
+            OneReadToolGridItem("word_to_pdf", "Word to PDF", Icons.Rounded.PictureAsPdf, Color(0xFF2563EB)) {
+                pendingPickIntent = PdfPickIntent.WORD_TO_PDF
+            },
+            OneReadToolGridItem("pdf_to_image", "PDF to Image", Icons.Rounded.Collections, Color(0xFFE65100)) {
+                pendingPickIntent = PdfPickIntent.PDF_TO_IMAGE
+            },
+            OneReadToolGridItem("ppt_to_pdf", "PPT to PDF", Icons.Rounded.Slideshow, Color(0xFFEA580C)) {
+                pendingPickIntent = PdfPickIntent.PPT_TO_PDF
+            },
+            OneReadToolGridItem("new_note", "New Note", Icons.Rounded.EditNote, Color(0xFF7C3AED)) {
+                onOpenTool(CraftStudioTool.NOTE_CRAFT, null, PdfStudioInitialAction.NONE)
+            }
+        )
+    }
+
+    val editManageItems = remember(dedupedTrashed.size) {
+        listOf(
+            OneReadToolGridItem("edit_text", "Edit text", Icons.Rounded.BorderColor, Color(0xFF1A73E8)) {
+                pendingPickIntent = PdfPickIntent.EDIT_TEXT
+            },
+            OneReadToolGridItem("annotate", "Annotate", Icons.Rounded.Draw, Color(0xFFE53935)) {
+                pendingPickIntent = PdfPickIntent.ANNOTATE
+            },
+            OneReadToolGridItem("add_text", "Add text", Icons.Rounded.TextFields, Color(0xFF475569)) {
+                pendingPickIntent = PdfPickIntent.ADD_TEXT
+            },
+            OneReadToolGridItem("fill_sign", "Fill & Sign", Icons.Rounded.EditNote, Color(0xFF7C3AED)) {
+                pendingPickIntent = PdfPickIntent.FILL_SIGN
+            },
+            OneReadToolGridItem("merge_pdf", "Merge PDF", Icons.Rounded.Merge, Color(0xFFE65100)) {
+                pendingPickIntent = PdfPickIntent.MERGE_PDF
+            },
+            OneReadToolGridItem("split_pdf", "Split PDF", Icons.Rounded.CallSplit, Color(0xFF2563EB)) {
+                pendingPickIntent = PdfPickIntent.SPLIT_PDF
+            },
+            OneReadToolGridItem("manage_pages", "Manage pages", Icons.Rounded.GridView, Color(0xFF188038)) {
+                pendingPickIntent = PdfPickIntent.MANAGE_PAGES
+            },
+            OneReadToolGridItem("compress_pdf", "Compress PDF", Icons.Rounded.Compress, Color(0xFF0F766E)) {
+                pendingPickIntent = PdfPickIntent.COMPRESS_PDF
+            },
+            OneReadToolGridItem(
+                id = "recycle_bin",
+                label = "Recycle bin",
+                icon = Icons.Rounded.DeleteOutline,
+                tint = Color(0xFF64748B),
+                badgeCount = dedupedTrashed.size
+            ) {
+                onOpenFileBrowser(DocCategory.RECYCLE_BIN, null)
+            },
+            OneReadToolGridItem("word_writer", "Word Writer", Icons.Rounded.Description, Color(0xFF1A73E8)) {
+                onOpenTool(CraftStudioTool.WORD_CRAFT, null, PdfStudioInitialAction.NONE)
+            },
+            OneReadToolGridItem("excel_sheet", "Excel Sheet", Icons.Rounded.GridOn, Color(0xFF188038)) {
+                onOpenTool(CraftStudioTool.GRID_CRAFT, null, PdfStudioInitialAction.NONE)
+            },
+            OneReadToolGridItem("ppt_slides", "PPT Slides", Icons.Rounded.Slideshow, Color(0xFFE65100)) {
+                onOpenTool(CraftStudioTool.DECK_CRAFT, null, PdfStudioInitialAction.NONE)
+            }
+        )
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag("docs_hub_screen"),
-        contentPadding = PaddingValues(bottom = 168.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(Color.White)
+            .testTag("docs_hub_screen")
     ) {
-        // Header
-        item(key = "docs_header") {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 1. One Read Top App Bar ("One Craft" + List/Filter + Search)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 2.dp),
+                    .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    OneCraftBrandEmblem(size = 32.dp)
-                    Column {
-                        Text(
-                            text = stringResource(R.string.docs_title),
-                            style = MaterialTheme.typography.titleLarge.copy(
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                color = OneReadInk,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.5).sp
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Offline PDF, Office, OneNote & ML Kit OCR",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                OneCraftGlassIconPill(
-                    icon = Icons.Rounded.FolderOpen,
-                    contentDescription = "Open local file",
-                    onClick = {
-                        openAnyFileLauncher.launch(
-                            arrayOf(
-                                "application/pdf",
-                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                                "text/*"
+                                fontStyle = FontStyle.Italic,
+                                fontSize = 24.sp
                             )
-                        )
+                        ) { append("One") }
+                        withStyle(
+                            SpanStyle(
+                                color = OneReadCoralDark,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontStyle = FontStyle.Italic,
+                                fontSize = 24.sp
+                            )
+                        ) { append(" Craft") }
                     },
-                    modifier = Modifier.testTag("docs_open_file_btn")
+                    modifier = Modifier.weight(1f)
                 )
-                OneCraftGlassIconPill(
-                    icon = Icons.Rounded.Refresh,
-                    contentDescription = "Rescan documents",
+                IconButton(
                     onClick = onRefreshScan,
                     modifier = Modifier.testTag("docs_rescan_btn")
-                )
-                OneCraftGlassIconPill(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = stringResource(R.string.action_settings),
-                    onClick = onOpenSettings,
-                    modifier = Modifier.testTag("docs_settings_btn")
-                )
-            }
-        }
-
-        // Search Bar
-        item(key = "docs_search") {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search documents, folders or templates…") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .testTag("docs_search_input")
-            )
-        }
-
-        // Segmented Tabs (All Tools, PDF, Office, OneNote, Scanner)
-        item(key = "docs_segments") {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(DocsHubSegment.entries) { seg ->
-                    FilterChip(
-                        selected = selectedSegment == seg,
-                        onClick = {
-                            haptics.play(GlassFeel.Tick)
-                            selectedSegment = seg
-                        },
-                        label = { Text(seg.label, fontWeight = FontWeight.SemiBold) },
-                        modifier = Modifier.testTag("docs_seg_${seg.name.lowercase()}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Rescan local documents",
+                        tint = OneReadInk
                     )
                 }
-            }
-        }
-
-        // Pastel Hero Action Cards (Quick Scan, Images to PDF, PDF to Word)
-        item(key = "docs_hero_cards") {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    PastelHeroCard(
-                        title = "Quick Scan",
-                        subtitle = "ML Kit scan, ID card & OCR",
-                        bgColor = Color(0xFFEDE9FE),
-                        accent = Color(0xFF6D28D9),
-                        icon = Icons.Rounded.DocumentScanner,
-                        testTag = "docs_hero_quick_scan",
-                        onClick = { onOpenTool(CraftStudioTool.SCAN_CRAFT, null) }
+                IconButton(
+                    onClick = { onOpenFileBrowser(DocCategory.ALL, null) },
+                    modifier = Modifier.testTag("docs_all_files_list_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                        contentDescription = "All files list",
+                        tint = OneReadInk
                     )
                 }
-                item {
-                    PastelHeroCard(
-                        title = "Images to PDF",
-                        subtitle = "Combine photos offline",
-                        bgColor = Color(0xFFFFE4E6),
-                        accent = Color(0xFFBE123C),
-                        icon = Icons.Rounded.Image,
-                        testTag = "docs_hero_images_to_pdf",
-                        onClick = {
-                            imagesToPdfLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        }
-                    )
-                }
-                item {
-                    PastelHeroCard(
-                        title = "PDF to Word",
-                        subtitle = "Extract text to .docx",
-                        bgColor = Color(0xFFDBEAFE),
-                        accent = Color(0xFF1D4ED8),
-                        icon = Icons.Rounded.AutoAwesome,
-                        testTag = "docs_hero_pdf_to_word",
-                        onClick = { pdfToWordLauncher.launch(arrayOf("application/pdf")) }
-                    )
-                }
-            }
-        }
-
-        // Context-Sensitive Workspace Launchers
-        item(key = "docs_segment_launchers") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = when (selectedSegment) {
-                        DocsHubSegment.ALL_TOOLS -> "Document & Office Suite"
-                        DocsHubSegment.PDF -> "PdfCraft Studio"
-                        DocsHubSegment.OFFICE -> "Office Productivity"
-                        DocsHubSegment.ONENOTE -> "NoteCraft Notebooks"
-                        DocsHubSegment.SCANNER -> "ScanCraft & ML Kit OCR"
+                IconButton(
+                    onClick = {
+                        showSearchBar = !showSearchBar
+                        if (!showSearchBar) searchQuery = ""
                     },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                when (selectedSegment) {
-                    DocsHubSegment.ALL_TOOLS -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            QuickToolTile("PdfCraft", "Read, OCR, Sign", Icons.Rounded.PictureAsPdf, Color(0xFFE11D48), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.PDF_CRAFT, null)
-                            }
-                            QuickToolTile("WordCraft", "WYSIWYG .docx", Icons.Rounded.Description, Color(0xFF2563EB), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.WORD_CRAFT, null)
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            QuickToolTile("GridCraft", "Sheets & Charts", Icons.Rounded.GridOn, Color(0xFF10B981), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.GRID_CRAFT, null)
-                            }
-                            QuickToolTile("DeckCraft", "PPTX Slides", Icons.Rounded.Slideshow, Color(0xFFEA580C), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.DECK_CRAFT, null)
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            QuickToolTile("NoteCraft", "$notePageCount pages • Ink & Audio", Icons.Rounded.EditNote, Color(0xFF9333EA), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.NOTE_CRAFT, null)
-                            }
-                            QuickToolTile("ScanCraft", "ID Card & OCR", Icons.Rounded.DocumentScanner, Color(0xFF7C3AED), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.SCAN_CRAFT, null)
-                            }
-                        }
-                    }
-                    DocsHubSegment.PDF -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            QuickToolTile("Open PdfCraft Studio", "OCR, Annotate, Fill & Sign, Watermark, Encrypt", Icons.Rounded.PictureAsPdf, Color(0xFFE11D48), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.PDF_CRAFT, null)
-                            }
-                            QuickToolTile("Browse PDFs", "${dedupedDocs.count { it.category == DocCategory.PDF.key }} local files", Icons.Rounded.Folder, Color(0xFFDC2626), Modifier.weight(1f)) {
-                                onOpenFileBrowser(DocCategory.PDF, null)
-                            }
-                        }
-                    }
-                    DocsHubSegment.OFFICE -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            QuickToolTile("New Word Doc", "WYSIWYG Rich Editor", Icons.Rounded.Description, Color(0xFF2563EB), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.WORD_CRAFT, null)
-                            }
-                            QuickToolTile("New Spreadsheet", "Formulas & Charts", Icons.Rounded.GridOn, Color(0xFF10B981), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.GRID_CRAFT, null)
-                            }
-                            QuickToolTile("New Deck", "PPTX & Presenter", Icons.Rounded.Slideshow, Color(0xFFEA580C), Modifier.weight(1f)) {
-                                onOpenTool(CraftStudioTool.DECK_CRAFT, null)
-                            }
-                        }
-                    }
-                    DocsHubSegment.ONENOTE -> {
-                        QuickToolTile(
-                            title = "Open NoteCraft OneNote Workspace",
-                            subtitle = "$notePageCount saved pages • Color Sections • Ink Canvas • Voice Memos • Math Solver",
-                            icon = Icons.Rounded.EditNote,
-                            accent = Color(0xFF9333EA),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            onOpenTool(CraftStudioTool.NOTE_CRAFT, null)
-                        }
-                    }
-                    DocsHubSegment.SCANNER -> {
-                        QuickToolTile(
-                            title = "Launch ScanCraft Document & ID Scanner",
-                            subtitle = "Bundled English & Devanagari ML Kit OCR • Book De-Shadow • Export PDF/DOCX/XLSX/TXT",
-                            icon = Icons.Rounded.DocumentScanner,
-                            accent = Color(0xFF7C3AED),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            onOpenTool(CraftStudioTool.SCAN_CRAFT, null)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2-Column File Type Dashboard
-        item(key = "docs_file_dashboard") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Local Document Vault",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                dashboardTiles.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        pair.forEach { tile ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable { onOpenFileBrowser(tile.category, null) }
-                                    .testTag("docs_tile_${tile.category.key.lowercase()}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(tile.accent.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(tile.icon, contentDescription = tile.title, tint = tile.accent, modifier = Modifier.size(18.dp))
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(tile.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${tile.count}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-
-        // Offline Templates Gallery
-        item(key = "docs_templates") {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Offline WYSIWYG Templates",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.testTag("docs_search_toggle_btn")
                 ) {
-                    item {
-                        FilterChip(
-                            selected = selectedTemplateCategory == null,
-                            onClick = { selectedTemplateCategory = null },
-                            label = { Text("All") }
-                        )
-                    }
-                    items(TemplateCategory.entries) { cat ->
-                        FilterChip(
-                            selected = selectedTemplateCategory == cat,
-                            onClick = { selectedTemplateCategory = cat },
-                            label = { Text(cat.label) }
-                        )
-                    }
-                }
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(filteredTemplates, key = { it.id }) { tpl ->
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
-                            modifier = Modifier
-                                .width(196.dp)
-                                .glassPressScale(pressedScale = 0.96f, feelOnPress = null)
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable {
-                                    haptics.play(GlassFeel.Tap)
-                                    onOpenTemplate(tpl)
-                                }
-                                .testTag("docs_template_${tpl.id}")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(tpl.accentColorHex).copy(alpha = 0.14f)
-                                ) {
-                                    Text(
-                                        text = tpl.category.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(tpl.accentColorHex),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                                Text(
-                                    text = tpl.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = tpl.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
+                    Icon(
+                        imageVector = if (showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = "Search documents",
+                        tint = OneReadInk
+                    )
                 }
             }
-        }
 
-        // Deduplicated Recent Documents
-        item(key = "docs_recent_header") {
+            // Expandable Search Input
+            AnimatedVisibility(visible = showSearchBar) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search PDFs, Word, Excel, PPT, folders…", color = OneReadMuted, fontSize = 14.sp) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = OneReadMuted) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = OneReadMuted)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = OneReadTileBg,
+                        unfocusedContainerColor = OneReadTileBg,
+                        focusedBorderColor = OneReadCoral,
+                        unfocusedBorderColor = Color.Transparent,
+                        focusedTextColor = OneReadInk,
+                        unfocusedTextColor = OneReadInk
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .testTag("docs_search_input")
+                )
+            }
+
+            // 2. One Read 3-Tab Sub-Navigation Strip: Home | Recent | Settings
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(28.dp)
             ) {
-                Text(
-                    text = "Recent Documents (${filteredRecent.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "See all",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onOpenFileBrowser(DocCategory.ALL, null) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+                OneReadSubTab.entries.forEach { tab ->
+                    val selected = activeSubTab == tab
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable { activeSubTab = tab }
+                            .padding(vertical = 8.dp)
+                            .testTag("docs_subtab_${tab.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = tab.label,
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) OneReadInk else OneReadMuted
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) OneReadCoralDark else Color.Transparent)
+                        )
+                    }
+                }
             }
-        }
+            HorizontalDivider(color = OneReadDivider)
 
-        if (filteredRecent.isEmpty()) {
-            item(key = "docs_recent_empty") {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Text(
-                        text = "No local documents indexed yet. Create a document, scan a page, or tap the folder icon above to open any PDF/Office file.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
+            // 3. Sub-Tab Content
+            when (activeSubTab) {
+                OneReadSubTab.HOME -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 168.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        // Inline filtered search results if user is typing on Home
+                        if (searchQuery.isNotBlank()) {
+                            item(key = "search_results_header") {
+                                Text(
+                                    text = "Matching files (${recentDocs.size})",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OneReadInk
+                                )
+                            }
+                            if (recentDocs.isEmpty()) {
+                                item(key = "search_results_empty") {
+                                    Text(
+                                        text = "No documents match \"$searchQuery\".",
+                                        fontSize = 13.sp,
+                                        color = OneReadMuted,
+                                        modifier = Modifier.padding(vertical = 8.dp)
+                                    )
+                                }
+                            } else {
+                                items(recentDocs.take(15), key = { "sr_${it.uriString}" }) { doc ->
+                                    OneReadDocumentRow(
+                                        doc = doc,
+                                        selectionMode = false,
+                                        isSelected = false,
+                                        onClick = { onOpenDocumentRecord(doc) },
+                                        onToggleFavorite = { onToggleFavorite(doc) },
+                                        onMoreClick = { actionDoc = doc }
+                                    )
+                                    HorizontalDivider(color = OneReadDivider)
+                                }
+                            }
+                        }
+
+                        // Default Reader Banner
+                        if (!settings.defaultReaderDismissed) {
+                            item(key = "default_reader_banner") {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = OneReadBannerBg,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("docs_default_reader_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                                            contentDescription = null,
+                                            tint = OneReadCoralDark,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Text(
+                                            text = "Set as default reader for instant reading.",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = OneReadInk,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = OneReadCoral,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .clickable { showDefaultReaderSheet = true }
+                                                .testTag("docs_default_reader_set_btn")
+                                        ) {
+                                            Text(
+                                                text = "Set",
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = onDismissDefaultReaderBanner,
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .testTag("docs_default_reader_dismiss_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Dismiss default reader prompt",
+                                                tint = OneReadMuted,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // All Files Section (2-column pastel cards)
+                        item(key = "all_files_section") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "All Files",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = OneReadInk
+                                    )
+                                    Text(
+                                        text = "See all",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = OneReadCoral,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { onOpenFileBrowser(DocCategory.ALL, null) }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                allFilesTiles.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        pair.forEach { tile ->
+                                            OneReadPastelCategoryCard(
+                                                tile = tile,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { onOpenFileBrowser(tile.category, null) }
+                                            )
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+
+                        // Create & Convert Section (4-column grid)
+                        item(key = "create_convert_section") {
+                            OneReadToolGridSection(
+                                title = "Create & Convert",
+                                items = createConvertItems
+                            )
+                        }
+
+                        // Edit & Manage Section (4-column grid, 3 rows)
+                        item(key = "edit_manage_section") {
+                            OneReadToolGridSection(
+                                title = "Edit & Manage",
+                                items = editManageItems
+                            )
+                        }
+                    }
+                }
+
+                OneReadSubTab.RECENT -> {
+                    if (recentDocs.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoStories,
+                                    contentDescription = null,
+                                    tint = OneReadMuted,
+                                    modifier = Modifier.size(46.dp)
+                                )
+                                Text(
+                                    text = "No recent files yet",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = OneReadInk
+                                )
+                                Text(
+                                    text = "Open or create a PDF, Word, Excel, or PowerPoint file and it will appear here for instant offline access.",
+                                    fontSize = 13.sp,
+                                    color = OneReadMuted,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 168.dp)
+                        ) {
+                            items(recentDocs, key = { "recent_${it.uriString}" }) { doc ->
+                                OneReadDocumentRow(
+                                    doc = doc,
+                                    selectionMode = false,
+                                    isSelected = false,
+                                    onClick = { onOpenDocumentRecord(doc) },
+                                    onToggleFavorite = { onToggleFavorite(doc) },
+                                    onMoreClick = { actionDoc = doc }
+                                )
+                                HorizontalDivider(color = OneReadDivider)
+                            }
+                        }
+                    }
+                }
+
+                OneReadSubTab.SETTINGS -> {
+                    OneReadSettingsSubPage(
+                        settings = settings,
+                        notePageCount = notePageCount,
+                        onOpenFileManager = { onOpenFileBrowser(DocCategory.ALL, null) },
+                        onToggleKeepScreenOn = onSetKeepScreenOn,
+                        onOpenScanCrop = { showScanCropDialog = true },
+                        onOpenDefaultReader = { showDefaultReaderSheet = true },
+                        onShareApp = {
+                            runCatching {
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "OneCraft — Offline Document & Media Suite")
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "Check out OneCraft (GPL-3.0) — 100% offline PDF editor, ML Kit OCR scanner, Office suite & media player: https://github.com/tanmaydatta-15/OneCraft-"
+                                    )
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Share OneCraft"))
+                            }
+                        },
+                        onOpenThemePicker = { showThemeDialog = true },
+                        onOpenLanguagePicker = { showLanguageDialog = true },
+                        onOpenFaq = { showFaqDialog = true },
+                        onOpenFullSettings = onOpenSettings
                     )
                 }
             }
-        } else {
-            items(filteredRecent, key = { it.uriString }) { doc ->
-                DocumentListRow(
-                    doc = doc,
-                    onClick = { onOpenDocumentRecord(doc) },
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
         }
-    }
-}
 
-@Composable
-private fun PastelHeroCard(
-    title: String,
-    subtitle: String,
-    bgColor: Color,
-    accent: Color,
-    icon: ImageVector,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = bgColor,
-        modifier = Modifier
-            .width(172.dp)
-            .height(112.dp)
-            .glassPressScale(pressedScale = 0.96f, feelOnPress = null)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
+        // Busy indicator overlay
+        if (busyMessage != null) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(alpha = 0.16f)),
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.4f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(20.dp))
-            }
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A))
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Color(0xFF334155), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Surface(shape = RoundedCornerShape(16.dp), color = Color.White, shadowElevation = 6.dp) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = OneReadCoral, strokeWidth = 2.5.dp)
+                        Text(busyMessage.orEmpty(), fontSize = 14.sp, color = OneReadInk, fontWeight = FontWeight.Medium)
+                    }
+                }
             }
         }
+    }
+
+    // Default Reader ModalBottomSheet
+    if (showDefaultReaderSheet) {
+        OneReadDefaultReaderSheet(
+            onDismiss = { showDefaultReaderSheet = false },
+            onConfigureMime = { mime, label ->
+                openSystemDefaultAppsForType(context, mime, label)
+            }
+        )
+    }
+
+    // Choose PDF / Word / PPT Sheet for Quick Tools
+    pendingPickIntent?.let { intentMode ->
+        val candidates = remember(dedupedDocs, intentMode) {
+            dedupedDocs.filter { it.category == intentMode.filterCategory.key }
+        }
+        OneReadChooseDocumentSheet(
+            title = intentMode.title,
+            candidates = candidates,
+            onDismiss = { pendingPickIntent = null },
+            onBrowseDevice = {
+                val mimes = when (intentMode.filterCategory) {
+                    DocCategory.PDF -> arrayOf("application/pdf")
+                    DocCategory.WORD -> arrayOf(
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/msword",
+                        "text/plain"
+                    )
+                    DocCategory.PPT -> arrayOf(
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                        "application/vnd.ms-powerpoint"
+                    )
+                    else -> arrayOf("*/*")
+                }
+                pickExternalFileForIntentLauncher.launch(mimes)
+            },
+            onSelectDocument = { doc ->
+                val activeIntent = intentMode
+                pendingPickIntent = null
+                when (activeIntent) {
+                    PdfPickIntent.EDIT_TEXT -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.EDIT_TEXT)
+                    PdfPickIntent.ANNOTATE -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.ANNOTATE)
+                    PdfPickIntent.ADD_TEXT -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.ADD_TEXT)
+                    PdfPickIntent.FILL_SIGN -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.FILL_SIGN)
+                    PdfPickIntent.MERGE_PDF -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.MERGE_PDF)
+                    PdfPickIntent.SPLIT_PDF -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.SPLIT_PDF)
+                    PdfPickIntent.MANAGE_PAGES -> onOpenDocumentWithAction(doc, PdfStudioInitialAction.MANAGE_PAGES)
+                    else -> {
+                        scope.launch {
+                            handlePickedUriForIntent(
+                                context = context,
+                                intentMode = activeIntent,
+                                uri = Uri.parse(doc.uriString),
+                                displayName = doc.displayName,
+                                onOpenTool = onOpenTool,
+                                onDocumentSaved = onDocumentSaved,
+                                onBusy = { busyMessage = it }
+                            )
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    // Create PDF Dialog
+    if (showCreatePdfDialog) {
+        var titleDraft by remember { mutableStateOf("Untitled Document") }
+        var bodyDraft by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreatePdfDialog = false },
+            containerColor = Color.White,
+            title = { Text("Create New PDF", fontWeight = FontWeight.Bold, color = OneReadInk) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = titleDraft,
+                        onValueChange = { titleDraft = it },
+                        label = { Text("Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = bodyDraft,
+                        onValueChange = { bodyDraft = it },
+                        label = { Text("Initial text (optional)") },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = OneReadCoral),
+                    onClick = {
+                        val title = titleDraft.trim().ifBlank { "Document" }
+                        val body = bodyDraft.trim()
+                        showCreatePdfDialog = false
+                        scope.launch {
+                            busyMessage = "Creating PDF…"
+                            val outName = "${title.replace(Regex("[^A-Za-z0-9._-]"), "_")}_${System.currentTimeMillis() % 10000}.pdf"
+                            val rich = RichDocDocument(
+                                title = title,
+                                blocks = buildList {
+                                    add(RichDocBlock(type = RichBlockType.H1, spans = listOf(RichDocSpan(title))))
+                                    if (body.isNotEmpty()) {
+                                        body.lines().forEach { line ->
+                                            add(RichDocBlock(type = RichBlockType.PARAGRAPH, spans = listOf(RichDocSpan(line))))
+                                        }
+                                    } else {
+                                        add(RichDocBlock(type = RichBlockType.PARAGRAPH, spans = listOf(RichDocSpan(""))))
+                                    }
+                                }
+                            )
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val bytes = OfficeDocumentEngine.renderRichDocToPdfBytes(rich)
+                                    OneCraftStorageExporter.saveBytesToDocuments(
+                                        context = context,
+                                        displayName = outName,
+                                        mimeType = "application/pdf",
+                                        bytes = bytes
+                                    ).getOrThrow()
+                                }
+                            }
+                            busyMessage = null
+                            result.onSuccess { pdfUri ->
+                                onDocumentSaved(pdfUri, outName)
+                                onOpenTool(CraftStudioTool.PDF_CRAFT, pdfUri, PdfStudioInitialAction.NONE)
+                            }.onFailure {
+                                Toast.makeText(context, "Could not create PDF: ${it.message}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text("Create", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePdfDialog = false }) {
+                    Text("Cancel", color = OneReadMuted)
+                }
+            }
+        )
+    }
+
+    // Recent / Search ⋮ File Action Sheet
+    actionDoc?.let { doc ->
+        OneReadFileActionSheet(
+            doc = doc,
+            onDismiss = { actionDoc = null },
+            onToggleFavorite = { onToggleFavorite(doc) },
+            onPrint = {
+                actionDoc = null
+                printDocumentViaSystem(context, doc, scope)
+            },
+            onRename = {
+                actionDoc = null
+                renameTargetDoc = doc
+            },
+            onManage = {
+                actionDoc = null
+                onOpenDocumentWithAction(doc, PdfStudioInitialAction.MANAGE_PAGES)
+            },
+            onShare = {
+                actionDoc = null
+                onShareDocument(doc)
+            },
+            onPdfToImage = {
+                actionDoc = null
+                scope.launch {
+                    busyMessage = "Exporting page images…"
+                    PdfToolsEngine.exportPdfAsImages(
+                        context = context,
+                        uri = Uri.parse(doc.uriString),
+                        baseName = doc.displayName.substringBeforeLast('.'),
+                        longImage = false
+                    ).onSuccess { uris ->
+                        Toast.makeText(context, "Exported ${uris.size} image(s) to Pictures/OneCraft", Toast.LENGTH_SHORT).show()
+                    }.onFailure { err ->
+                        Toast.makeText(context, "Export failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                    }
+                    busyMessage = null
+                }
+            },
+            onCompressPdf = {
+                actionDoc = null
+                scope.launch {
+                    busyMessage = "Compressing PDF…"
+                    val base = doc.displayName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val outName = "${base}_Compressed_${System.currentTimeMillis() % 10000}.pdf"
+                    PdfToolsEngine.reducePdfSize(context, Uri.parse(doc.uriString), outName)
+                        .onSuccess { outUri ->
+                            onDocumentSaved(outUri, outName)
+                            Toast.makeText(context, "Saved $outName", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, "Compress failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    busyMessage = null
+                }
+            },
+            onMergePdf = {
+                actionDoc = null
+                onOpenDocumentWithAction(doc, PdfStudioInitialAction.MERGE_PDF)
+            },
+            onSplitPdf = {
+                actionDoc = null
+                onOpenDocumentWithAction(doc, PdfStudioInitialAction.SPLIT_PDF)
+            },
+            onAddToHomeScreen = {
+                actionDoc = null
+                pinDocumentShortcutToHome(context, doc)
+            },
+            onInfo = {
+                actionDoc = null
+                infoTargetDoc = doc
+            },
+            onDelete = {
+                actionDoc = null
+                onMoveToTrash(listOf(doc.uriString))
+            },
+            onRestore = { actionDoc = null },
+            onDeleteForever = { actionDoc = null }
+        )
+    }
+
+    renameTargetDoc?.let { doc ->
+        OneReadRenameDialog(
+            doc = doc,
+            onDismiss = { renameTargetDoc = null },
+            onConfirmRename = { newName ->
+                onRenameDocument(doc, newName)
+                renameTargetDoc = null
+            }
+        )
+    }
+
+    infoTargetDoc?.let { doc ->
+        OneReadFileInfoDialog(
+            doc = doc,
+            onDismiss = { infoTargetDoc = null }
+        )
+    }
+
+    // Settings Dialogs
+    if (showScanCropDialog) {
+        OneReadOptionDialog(
+            title = "Scan crop settings",
+            options = ScanCropModePref.entries.map { it to it.label },
+            selected = settings.scanCropMode,
+            onSelect = { onSetScanCropMode(it); showScanCropDialog = false },
+            onDismiss = { showScanCropDialog = false }
+        )
+    }
+
+    if (showThemeDialog) {
+        OneReadOptionDialog(
+            title = "App theme",
+            options = ThemeModePref.entries.map { it to it.label },
+            selected = settings.themeMode,
+            onSelect = { onSetThemeMode(it); showThemeDialog = false },
+            onDismiss = { showThemeDialog = false }
+        )
+    }
+
+    if (showLanguageDialog) {
+        OneReadOptionDialog(
+            title = "Language Options",
+            options = DocsLanguagePref.entries.map { it to it.label },
+            selected = settings.docsLanguage,
+            onSelect = { onSetDocsLanguage(it); showLanguageDialog = false },
+            onDismiss = { showLanguageDialog = false }
+        )
+    }
+
+    if (showFaqDialog) {
+        AlertDialog(
+            onDismissRequest = { showFaqDialog = false },
+            containerColor = Color.White,
+            title = { Text("Offline Reader & Editor FAQ", fontWeight = FontWeight.Bold, color = OneReadInk) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "• 100% Offline: All PDF viewing, bounding-box text editing, annotation, OCR, and Office conversions run locally on your device.",
+                        fontSize = 13.sp,
+                        color = OneReadInk
+                    )
+                    Text(
+                        "• Edit Text: Open any PDF and tap 'Edit text' on the bottom bar. Dashed boxes highlight editable text blocks; tap any box to replace text.",
+                        fontSize = 13.sp,
+                        color = OneReadInk
+                    )
+                    Text(
+                        "• Set Default Reader: Tap 'Set' on the Default reader prompt or under Settings -> Default reader to open PDF/Office links directly in OneCraft.",
+                        fontSize = 13.sp,
+                        color = OneReadInk
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showFaqDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = OneReadCoral)
+                ) {
+                    Text("Got it", color = Color.White)
+                }
+            }
+        )
     }
 }
 
 @Composable
-private fun QuickToolTile(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    accent: Color,
+private fun OneReadPastelCategoryCard(
+    tile: OneReadAllFilesTile,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
+        shape = RoundedCornerShape(14.dp),
+        color = tile.cardBg,
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .glassPressScale(pressedScale = 0.97f, feelOnPress = null)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
+            .testTag("docs_tile_${tile.category.key.lowercase()}")
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accent.copy(alpha = 0.14f)),
+                    .clip(CircleShape)
+                    .background(tile.badgeBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(20.dp))
+                if (tile.badgeLabel != null) {
+                    Text(
+                        text = tile.badgeLabel,
+                        color = tile.iconTint,
+                        fontSize = if (tile.badgeLabel.length > 1) 10.sp else 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                } else {
+                    Icon(
+                        imageVector = tile.icon,
+                        contentDescription = tile.title,
+                        tint = tile.iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = tile.title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = OneReadInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = tile.subtitle,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = OneReadMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
 }
 
 @Composable
-internal fun DocumentListRow(
-    doc: DocumentRecordEntity,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun OneReadToolGridSection(
+    title: String,
+    items: List<OneReadToolGridItem>
 ) {
-    val (icon, tint) = when (doc.category) {
-        DocCategory.PDF.key -> Icons.Rounded.PictureAsPdf to Color(0xFFE11D48)
-        DocCategory.WORD.key -> Icons.Rounded.Description to Color(0xFF2563EB)
-        DocCategory.EXCEL.key -> Icons.Rounded.GridOn to Color(0xFF10B981)
-        DocCategory.PPT.key -> Icons.Rounded.Slideshow to Color(0xFFEA580C)
-        else -> Icons.Rounded.TextSnippet to Color(0xFF6366F1)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = title,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = OneReadInk
+        )
+        items.chunked(4).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowItems.forEach { item ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = item.onClick)
+                            .padding(vertical = 4.dp)
+                            .testTag("docs_tool_${item.id}"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Box(
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(OneReadTileBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.label,
+                                    tint = item.tint,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            if (item.badgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(4.dp)
+                                        .clip(CircleShape)
+                                        .background(OneReadCoralDark)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = "${item.badgeCount}",
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = item.label,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = OneReadInk,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                repeat(4 - rowItems.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
-    val dateText = remember(doc.modifiedAtMs) {
-        SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(doc.modifiedAtMs))
-    }
-    val sizeKb = (doc.sizeBytes / 1024L).coerceAtLeast(1L)
+}
 
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.glassBorderColor()),
-        modifier = modifier
+@Composable
+private fun OneReadSettingsSubPage(
+    settings: OneCraftSettings,
+    notePageCount: Int,
+    onOpenFileManager: () -> Unit,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
+    onOpenScanCrop: () -> Unit,
+    onOpenDefaultReader: () -> Unit,
+    onShareApp: () -> Unit,
+    onOpenThemePicker: () -> Unit,
+    onOpenLanguagePicker: () -> Unit,
+    onOpenFaq: () -> Unit,
+    onOpenFullSettings: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 168.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "sec_general") {
+            OneReadSettingsSectionTitle("General")
+        }
+        item(key = "row_file_manager") {
+            OneReadSettingsRow(
+                icon = Icons.Rounded.FolderOpen,
+                title = "File Manager",
+                subtitle = "Browse all local documents ($notePageCount notes saved)",
+                onClick = onOpenFileManager
+            )
+        }
+        item(key = "row_keep_screen") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable { onToggleKeepScreenOn(!settings.keepScreenOn) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Icon(Icons.Rounded.ScreenLockPortrait, contentDescription = null, tint = OneReadInk, modifier = Modifier.size(22.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Keep screen on", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = OneReadInk)
+                    Text("Prevent sleep while reading documents", fontSize = 12.sp, color = OneReadMuted)
+                }
+                Switch(
+                    checked = settings.keepScreenOn,
+                    onCheckedChange = onToggleKeepScreenOn,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = OneReadCoral
+                    )
+                )
+            }
+        }
+        item(key = "row_scan_crop") {
+            OneReadSettingsRow(
+                icon = Icons.Rounded.Crop,
+                title = "Scan crop settings",
+                subtitle = settings.scanCropMode.label,
+                onClick = onOpenScanCrop
+            )
+        }
+        item(key = "row_default_reader") {
+            OneReadSettingsRow(
+                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                title = "Default reader",
+                subtitle = "PDF, Word, Excel, PPT, TXT",
+                onClick = onOpenDefaultReader
+            )
+        }
+        item(key = "row_share_app") {
+            OneReadSettingsRow(
+                icon = Icons.Rounded.Share,
+                title = "Share App",
+                subtitle = "Share OneCraft offline reader",
+                onClick = onShareApp
+            )
+        }
+
+        item(key = "sec_display") {
+            HorizontalDivider(color = OneReadDivider, modifier = Modifier.padding(vertical = 4.dp))
+            OneReadSettingsSectionTitle("Display")
+        }
+        item(key = "row_theme") {
+            OneReadSettingsRow(
+                icon = Icons.Rounded.DarkMode,
+                title = "App theme",
+                subtitle = settings.themeMode.label,
+                onClick = onOpenThemePicker
+            )
+        }
+        item(key = "row_language") {
+            OneReadSettingsRow(
+                icon = Icons.Rounded.Language,
+                title = "Language Options",
+                subtitle = settings.docsLanguage.label,
+                onClick = onOpenLanguagePicker
+            )
+        }
+
+        item(key = "sec_help") {
+            HorizontalDivider(color = OneReadDivider, modifier = Modifier.padding(vertical = 4.dp))
+            OneReadSettingsSectionTitle("Help")
+        }
+        item(key = "row_faq") {
+            OneReadSettingsRow(
+                icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                title = "FAQ",
+                subtitle = "Offline PDF editing, OCR & file defaults",
+                onClick = onOpenFaq
+            )
+        }
+        item(key = "row_full_settings") {
+            OneReadSettingsRow(
+                icon = Icons.Rounded.Settings,
+                title = "Full OneCraft Settings",
+                subtitle = "Media player, yt-dlp downloader, theme & cache",
+                onClick = onOpenFullSettings
+            )
+        }
+    }
+}
+
+@Composable
+private fun OneReadSettingsSectionTitle(title: String) {
+    Text(
+        text = title,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        color = OneReadCoralDark,
+        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun OneReadSettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Icon(icon, contentDescription = null, tint = OneReadInk, modifier = Modifier.size(22.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = OneReadInk)
+            Text(subtitle, fontSize = 12.sp, color = OneReadMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = OneReadMuted, modifier = Modifier.size(18.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OneReadDefaultReaderSheet(
+    onDismiss: () -> Unit,
+    onConfigureMime: (mime: String, label: String) -> Unit
+) {
+    val formats = listOf(
+        Triple(DocCategory.PDF.key, "PDF", "application/pdf"),
+        Triple(DocCategory.WORD.key, "Word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        Triple(DocCategory.EXCEL.key, "Excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        Triple(DocCategory.PPT.key, "PPT", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+        Triple(DocCategory.TXT.key, "TXT", "text/plain")
+    )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tint.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
+            Text("Default reader", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OneReadInk)
+            Text(
+                "Choose a document type below to set OneCraft as your default offline reader in Android Settings.",
+                fontSize = 13.sp,
+                color = OneReadMuted
+            )
+            HorizontalDivider(color = OneReadDivider)
+            formats.forEach { (catKey, label, mime) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OneReadDocTypeBadge(category = catKey, ext = label.lowercase(Locale.US), size = 36.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = OneReadInk, modifier = Modifier.weight(1f))
+                    Surface(
+                        shape = CircleShape,
+                        color = OneReadCoral,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { onConfigureMime(mime, label) }
+                    ) {
+                        Text(
+                            text = "Set",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OneReadChooseDocumentSheet(
+    title: String,
+    candidates: List<DocumentRecordEntity>,
+    onDismiss: () -> Unit,
+    onBrowseDevice: () -> Unit,
+    onSelectDocument: (DocumentRecordEntity) -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(icon, contentDescription = doc.category, tint = tint, modifier = Modifier.size(22.dp))
+                Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OneReadInk, modifier = Modifier.weight(1f))
+                TextButton(onClick = onBrowseDevice) {
+                    Icon(Icons.Rounded.FindInPage, contentDescription = null, tint = OneReadCoral, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Browse Device", color = OneReadCoral, fontWeight = FontWeight.Bold)
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = doc.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${doc.extension.uppercase(Locale.US)} • ${sizeKb} KB • ${doc.parentFolder} • $dateText",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            HorizontalDivider(color = OneReadDivider)
+            if (candidates.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("No indexed files of this type yet.", fontSize = 14.sp, color = OneReadMuted)
+                    Button(
+                        onClick = onBrowseDevice,
+                        colors = ButtonDefaults.buttonColors(containerColor = OneReadCoral)
+                    ) {
+                        Text("Pick File from Storage", color = Color.White)
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.height((candidates.size.coerceAtMost(6) * 74).dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(candidates, key = { "pick_${it.uriString}" }) { doc ->
+                        OneReadDocumentRow(
+                            doc = doc,
+                            selectionMode = false,
+                            isSelected = false,
+                            onClick = { onSelectDocument(doc) },
+                            onToggleFavorite = {},
+                            onMoreClick = { onSelectDocument(doc) }
+                        )
+                        HorizontalDivider(color = OneReadDivider)
+                    }
+                }
             }
-            if (doc.isFavorite) {
-                Icon(Icons.Rounded.Favorite, contentDescription = "Favorite", tint = Color(0xFFEC4899), modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun <T> OneReadOptionDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        title = { Text(title, fontWeight = FontWeight.Bold, color = OneReadInk) },
+        text = {
+            Column {
+                options.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelect(value) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                            colors = RadioButtonDefaults.colors(selectedColor = OneReadCoral)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(label, fontSize = 14.sp, color = OneReadInk)
+                    }
+                }
             }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close", color = OneReadCoral, fontWeight = FontWeight.Bold) }
+        }
+    )
+}
+
+private suspend fun handlePickedUriForIntent(
+    context: android.content.Context,
+    intentMode: PdfPickIntent,
+    uri: Uri,
+    displayName: String,
+    onOpenTool: (CraftStudioTool, Uri?, PdfStudioInitialAction) -> Unit,
+    onDocumentSaved: (Uri, String) -> Unit,
+    onBusy: (String?) -> Unit
+) {
+    when (intentMode) {
+        PdfPickIntent.EDIT_TEXT -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.EDIT_TEXT)
+        PdfPickIntent.ANNOTATE -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.ANNOTATE)
+        PdfPickIntent.ADD_TEXT -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.ADD_TEXT)
+        PdfPickIntent.FILL_SIGN -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.FILL_SIGN)
+        PdfPickIntent.MERGE_PDF -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.MERGE_PDF)
+        PdfPickIntent.SPLIT_PDF -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.SPLIT_PDF)
+        PdfPickIntent.MANAGE_PAGES -> onOpenTool(CraftStudioTool.PDF_CRAFT, uri, PdfStudioInitialAction.MANAGE_PAGES)
+        PdfPickIntent.COMPRESS_PDF -> {
+            onBusy("Compressing PDF…")
+            val base = displayName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val outName = "${base}_Compressed_${System.currentTimeMillis() % 10000}.pdf"
+            PdfToolsEngine.reducePdfSize(context, uri, outName)
+                .onSuccess { outUri ->
+                    onDocumentSaved(outUri, outName)
+                    Toast.makeText(context, "Saved $outName", Toast.LENGTH_SHORT).show()
+                    onOpenTool(CraftStudioTool.PDF_CRAFT, outUri, PdfStudioInitialAction.NONE)
+                }
+                .onFailure { err ->
+                    Toast.makeText(context, "Compression failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            onBusy(null)
+        }
+        PdfPickIntent.PDF_TO_WORD -> {
+            onBusy("Converting PDF to Word…")
+            val base = displayName.substringBeforeLast('.')
+            PdfToolsEngine.convertPdfToOffice(context, uri, base, "docx")
+                .onSuccess { outUri ->
+                    val name = "$base.docx"
+                    onDocumentSaved(outUri, name)
+                    Toast.makeText(context, "Saved $name", Toast.LENGTH_SHORT).show()
+                    onOpenTool(CraftStudioTool.WORD_CRAFT, outUri, PdfStudioInitialAction.NONE)
+                }
+                .onFailure { err ->
+                    Toast.makeText(context, "Conversion failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            onBusy(null)
+        }
+        PdfPickIntent.PDF_TO_IMAGE -> {
+            onBusy("Exporting PDF pages as images…")
+            PdfToolsEngine.exportPdfAsImages(context, uri, displayName.substringBeforeLast('.'), false)
+                .onSuccess { outUris ->
+                    Toast.makeText(context, "Saved ${outUris.size} page image(s) to Pictures/OneCraft", Toast.LENGTH_SHORT).show()
+                }
+                .onFailure { err ->
+                    Toast.makeText(context, "Export failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                }
+            onBusy(null)
+        }
+        PdfPickIntent.WORD_TO_PDF -> {
+            onBusy("Converting Word to PDF…")
+            val base = displayName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "WordDoc" }
+            val outName = "${base}_${System.currentTimeMillis() % 10000}.pdf"
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val rich = OfficeDocumentEngine.readRichDocument(context, uri, displayName).getOrThrow()
+                    val pdfBytes = OfficeDocumentEngine.renderRichDocToPdfBytes(rich)
+                    OneCraftStorageExporter.saveBytesToDocuments(context, outName, "application/pdf", pdfBytes).getOrThrow()
+                }
+            }
+            onBusy(null)
+            res.onSuccess { pdfUri ->
+                onDocumentSaved(pdfUri, outName)
+                Toast.makeText(context, "Converted to $outName", Toast.LENGTH_SHORT).show()
+                onOpenTool(CraftStudioTool.PDF_CRAFT, pdfUri, PdfStudioInitialAction.NONE)
+            }.onFailure { err ->
+                Toast.makeText(context, "Word to PDF failed: ${err.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+        PdfPickIntent.PPT_TO_PDF -> {
+            onBusy("Converting PPT to PDF…")
+            val base = displayName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "Slides" }
+            val outName = "${base}_${System.currentTimeMillis() % 10000}.pdf"
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Cannot read presentation")
+                    val slides = OfficeDocumentEngine.readPptxBytes(raw)
+                    val pdfBytes = OfficeDocumentEngine.renderSlidesToPdfBytes(slides, PptThemePreset.IVORY)
+                    OneCraftStorageExporter.saveBytesToDocuments(context, outName, "application/pdf", pdfBytes).getOrThrow()
+                }
+            }
+            onBusy(null)
+            res.onSuccess { pdfUri ->
+                onDocumentSaved(pdfUri, outName)
+                Toast.makeText(context, "Converted to $outName", Toast.LENGTH_SHORT).show()
+                onOpenTool(CraftStudioTool.PDF_CRAFT, pdfUri, PdfStudioInitialAction.NONE)
+            }.onFailure { err ->
+                Toast.makeText(context, "PPT to PDF failed: ${err.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+private fun computeFreeStorageLabel(): String {
+    return runCatching {
+        val stat = StatFs(Environment.getDataDirectory().path)
+        val freeBytes = stat.availableBytes
+        val gb = freeBytes / (1024.0 * 1024.0 * 1024.0)
+        if (gb >= 1.0) String.format(Locale.US, "%.1f GB free", gb)
+        else "${(freeBytes / (1024L * 1024L)).coerceAtLeast(1)} MB free"
+    }.getOrDefault("Local storage")
+}
+
+private fun openSystemDefaultAppsForType(context: android.content.Context, mime: String, label: String) {
+    runCatching {
+        val intent = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        Toast.makeText(context, "Select Opening links / Default apps to assign $label", Toast.LENGTH_LONG).show()
+    }.onFailure {
+        runCatching {
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                type = mime
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(viewIntent, "Choose default $label reader"))
+        }.onFailure {
+            Toast.makeText(context, "Open Android Settings -> Apps -> Default apps", Toast.LENGTH_SHORT).show()
         }
     }
 }

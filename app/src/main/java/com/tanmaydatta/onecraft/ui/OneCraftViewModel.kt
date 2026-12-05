@@ -74,11 +74,14 @@ import com.tanmaydatta.onecraft.data.local.NoteStickyEntity
 import com.tanmaydatta.onecraft.data.local.YtDlpAutoUpdatePref
 import com.tanmaydatta.onecraft.data.local.YtDlpChannelPref
 import com.tanmaydatta.onecraft.data.model.MediaSource
+import com.tanmaydatta.onecraft.data.local.DocsLanguagePref
+import com.tanmaydatta.onecraft.data.local.ScanCropModePref
 import com.tanmaydatta.onecraft.docs.DocCategory
 import com.tanmaydatta.onecraft.docs.DocumentRepository
 import com.tanmaydatta.onecraft.docs.OfflineDocTemplate
 import com.tanmaydatta.onecraft.downloader.YtDlpAutoUpdateWorker
 import com.tanmaydatta.onecraft.ui.studio.CraftStudioTool
+import com.tanmaydatta.onecraft.ui.studio.PdfStudioInitialAction
 import com.tanmaydatta.onecraft.updater.AppReleaseInfo
 import com.tanmaydatta.onecraft.updater.AppUpdateManager
 import com.tanmaydatta.onecraft.updater.UpdateCheckOutcome
@@ -163,6 +166,7 @@ data class OneCraftAppUiState(
     val tempFilesBytes: Long = 0L,
     val activeStudioTool: CraftStudioTool? = null,
     val studioInitialUri: Uri? = null,
+    val initialPdfAction: PdfStudioInitialAction = PdfStudioInitialAction.NONE,
     val activeWordTemplate: OfflineDocTemplate? = null,
     val fileBrowserCategory: DocCategory? = null,
     val fileBrowserFolder: String? = null,
@@ -460,11 +464,16 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun openCraftStudio(tool: CraftStudioTool, initialUri: Uri? = null) {
+    fun openCraftStudio(
+        tool: CraftStudioTool,
+        initialUri: Uri? = null,
+        initialPdfAction: PdfStudioInitialAction = PdfStudioInitialAction.NONE
+    ) {
         _uiState.update {
             it.copy(
                 activeStudioTool = tool,
                 studioInitialUri = initialUri,
+                initialPdfAction = if (tool == CraftStudioTool.PDF_CRAFT) initialPdfAction else PdfStudioInitialAction.NONE,
                 activeWordTemplate = if (tool == CraftStudioTool.WORD_CRAFT) it.activeWordTemplate else null,
                 quickPreviewUri = null,
                 quickPreviewMime = null,
@@ -478,6 +487,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 activeStudioTool = CraftStudioTool.WORD_CRAFT,
                 studioInitialUri = null,
+                initialPdfAction = PdfStudioInitialAction.NONE,
                 activeWordTemplate = template,
                 quickPreviewUri = null,
                 quickPreviewMime = null,
@@ -491,6 +501,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 activeStudioTool = null,
                 studioInitialUri = null,
+                initialPdfAction = PdfStudioInitialAction.NONE,
                 activeWordTemplate = null
             )
         }
@@ -547,7 +558,57 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun renameDocument(doc: DocumentRecordEntity, newName: String) {
+        viewModelScope.launch {
+            documentRepository.renameDocument(doc, newName)
+                .onSuccess { updated -> showStatus("Renamed to ${updated.displayName}") }
+                .onFailure { err -> showStatus(err.message ?: "Unable to rename file") }
+        }
+    }
+
+    fun shareDocument(doc: DocumentRecordEntity) {
+        val app = getApplication<Application>()
+        runCatching {
+            val rawUri = Uri.parse(doc.uriString)
+            val shareUri = if (rawUri.scheme == "file" && !rawUri.path.isNullOrBlank()) {
+                androidx.core.content.FileProvider.getUriForFile(
+                    app,
+                    "${app.packageName}.fileprovider",
+                    File(rawUri.path!!)
+                )
+            } else rawUri
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = doc.mimeType.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                putExtra(Intent.EXTRA_SUBJECT, doc.displayName)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            app.startActivity(
+                Intent.createChooser(intent, "Share ${doc.displayName}")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure { err ->
+            showStatus("Unable to share file: ${err.message ?: "unsupported URI"}")
+        }
+    }
+
+    fun setScanCropMode(mode: ScanCropModePref) {
+        viewModelScope.launch { preferences.setScanCropMode(mode) }
+    }
+
+    fun setDocsLanguage(lang: DocsLanguagePref) {
+        viewModelScope.launch { preferences.setDocsLanguage(lang) }
+    }
+
+    fun dismissDefaultReaderBanner() {
+        viewModelScope.launch { preferences.setDefaultReaderDismissed(true) }
+    }
+
     fun openDocumentRecord(doc: DocumentRecordEntity) {
+        openDocumentWithAction(doc, PdfStudioInitialAction.NONE)
+    }
+
+    fun openDocumentWithAction(doc: DocumentRecordEntity, pdfAction: PdfStudioInitialAction) {
         viewModelScope.launch { documentRepository.markOpened(doc.uriString) }
         val uri = Uri.parse(doc.uriString)
         val tool = when (doc.category) {
@@ -557,7 +618,7 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
             else -> CraftStudioTool.WORD_CRAFT
         }
         openFileBrowser(null)
-        openCraftStudio(tool, uri)
+        openCraftStudio(tool, uri, if (tool == CraftStudioTool.PDF_CRAFT) pdfAction else PdfStudioInitialAction.NONE)
     }
 
     fun ensureDefaultNoteWorkspace() {
