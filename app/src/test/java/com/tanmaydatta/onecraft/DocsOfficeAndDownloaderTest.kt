@@ -1,126 +1,158 @@
 package com.tanmaydatta.onecraft
 
-import com.tanmaydatta.onecraft.docs.DocCategory
+import com.tanmaydatta.onecraft.data.local.DocumentRecordEntity
+import com.tanmaydatta.onecraft.data.local.FilenameTemplatePref
+import com.tanmaydatta.onecraft.docs.DocTextAlign
 import com.tanmaydatta.onecraft.docs.DocumentRepository
 import com.tanmaydatta.onecraft.docs.MathExpressionSolver
 import com.tanmaydatta.onecraft.docs.OfficeDocumentEngine
-import com.tanmaydatta.onecraft.docs.OfflineTemplatesCatalog
+import com.tanmaydatta.onecraft.docs.PptThemePreset
+import com.tanmaydatta.onecraft.docs.RichBlockType
+import com.tanmaydatta.onecraft.docs.RichDocBlock
+import com.tanmaydatta.onecraft.docs.RichDocDocument
+import com.tanmaydatta.onecraft.docs.RichDocSpan
+import com.tanmaydatta.onecraft.docs.RichSpanStyle
 import com.tanmaydatta.onecraft.docs.SlideModel
-import com.tanmaydatta.onecraft.docs.TemplateCategory
 import com.tanmaydatta.onecraft.downloader.MediaDownloadWorker
 import com.tanmaydatta.onecraft.metadata.SmartTitleCleaner
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DocsOfficeAndDownloaderTest {
 
     @Test
-    fun mathExpressionSolver_evaluatesArithmeticLinearAndQuadratic() {
-        val arith = MathExpressionSolver.solve("(15 + 5) * 3 - 10")
-        assertFalse(arith.isError)
-        assertEquals("50", arith.answer)
+    fun officeDocumentEngine_docxRoundTripPreservesFormattingAndTables() {
+        val doc = RichDocDocument(
+            title = "Quarterly Report",
+            blocks = listOf(
+                RichDocBlock(
+                    type = RichBlockType.H1,
+                    alignment = DocTextAlign.CENTER,
+                    spans = listOf(
+                        RichDocSpan(
+                            "Executive Summary",
+                            RichSpanStyle(bold = true, italic = true, underline = true, textColorHex = 0xFF2563EB, highlightColorHex = 0xFFFFF59D)
+                        )
+                    )
+                ),
+                RichDocBlock(
+                    type = RichBlockType.CHECKLIST,
+                    checked = true,
+                    spans = listOf(RichDocSpan("Offline build verified", RichSpanStyle(strikethrough = true)))
+                ),
+                RichDocBlock(
+                    type = RichBlockType.TABLE,
+                    tableRows = listOf(
+                        listOf("Metric", "Target"),
+                        listOf("APK Size", "75 MB")
+                    )
+                )
+            )
+        )
 
-        val linear = MathExpressionSolver.solve("2x + 6 = 14")
-        assertFalse(linear.isError)
-        assertEquals("x = 4", linear.answer)
-        assertTrue(linear.steps.size >= 3)
+        val bytes = OfficeDocumentEngine.writeRichDocxBytes(doc)
+        assertTrue(bytes.isNotEmpty())
 
-        val quad = MathExpressionSolver.solve("x^2 - 5x + 6 = 0")
-        assertFalse(quad.isError)
-        assertTrue("Expected roots 3 and 2, got ${quad.answer}", quad.answer.contains("3") && quad.answer.contains("2"))
+        val parsed = OfficeDocumentEngine.readDocxAsRichDoc(bytes, "Quarterly Report")
+        assertEquals(3, parsed.blocks.size)
+        assertEquals(RichBlockType.H1, parsed.blocks[0].type)
+        assertEquals(DocTextAlign.CENTER, parsed.blocks[0].alignment)
+        val style0 = parsed.blocks[0].spans.first().style
+        assertTrue(style0.bold)
+        assertTrue(style0.italic)
+        assertTrue(style0.underline)
+        assertEquals(0xFF2563EB, style0.textColorHex)
+        assertEquals(0xFFFFF59D, style0.highlightColorHex)
+
+        assertEquals(RichBlockType.CHECKLIST, parsed.blocks[1].type)
+        assertTrue(parsed.blocks[1].checked)
+
+        assertEquals(RichBlockType.TABLE, parsed.blocks[2].type)
+        assertEquals("75 MB", parsed.blocks[2].tableRows[1][1])
     }
 
     @Test
-    fun officeDocumentEngine_roundTripsDocxXlsxPptxAndCsv() {
-        val docxBytes = OfficeDocumentEngine.writeDocxBytes(
-            "Quarterly Report",
-            "# Quarterly Report\n\n## Highlights\nRevenue increased by 24% offline."
-        )
-        val readDocx = OfficeDocumentEngine.readDocxBytes(docxBytes)
-        assertTrue(readDocx.contains("# Quarterly Report"))
-        assertTrue(readDocx.contains("Revenue increased by 24% offline."))
-
+    fun officeDocumentEngine_xlsxAndPptxRoundTrip() {
         val rows = listOf(
-            listOf("Item", "Qty", "Total"),
-            listOf("Notebook", "4", "=B2*10")
+            listOf("Name", "Score"),
+            listOf("Alpha", "95.5"),
+            listOf("Beta", "88")
         )
-        val xlsxBytes = OfficeDocumentEngine.writeXlsxBytes(rows, "Budget")
-        val readRows = OfficeDocumentEngine.readSpreadsheetBytes(xlsxBytes, isXlsx = true)
-        assertEquals(2, readRows.size)
-        assertEquals("Notebook", readRows[1][0])
-        assertEquals("4", readRows[1][1])
-        assertEquals("=B2*10", readRows[1][2])
+        val xlsxBytes = OfficeDocumentEngine.writeXlsxBytes(rows)
+        val parsedSheet = OfficeDocumentEngine.readSpreadsheetBytes(xlsxBytes, isXlsx = true)
+        assertEquals(3, parsedSheet.size)
+        assertEquals("Alpha", parsedSheet[1][0])
+        assertEquals("95.5", parsedSheet[1][1])
 
         val slides = listOf(
-            SlideModel("s1", "OneCraft Deck", "Bullet one\nBullet two"),
-            SlideModel("s2", "Architecture", "Pure Kotlin OOXML")
+            SlideModel("OneCraft Deck", listOf("First point", "Second point"), "Speaker cue"),
+            SlideModel("Architecture", listOf("Offline first"))
         )
-        val pptxBytes = OfficeDocumentEngine.writePptxBytes(slides)
-        val readSlides = OfficeDocumentEngine.readPptxBytes(pptxBytes)
-        assertEquals(2, readSlides.size)
-        assertEquals("OneCraft Deck", readSlides[0].title)
-        assertTrue(readSlides[1].body.contains("Pure Kotlin OOXML"))
-
-        val csv = OfficeDocumentEngine.parseCsvText("\"Name, Full\",Score\n\"Ada, Lovelace\",99")
-        assertEquals("Name, Full", csv[0][0])
-        assertEquals("Ada, Lovelace", csv[1][0])
-        assertEquals("99", csv[1][1])
+        val pptxBytes = OfficeDocumentEngine.writePptxBytes(slides, PptThemePreset.MIDNIGHT)
+        val parsedSlides = OfficeDocumentEngine.readPptxBytes(pptxBytes)
+        assertEquals(2, parsedSlides.size)
+        assertEquals("OneCraft Deck", parsedSlides[0].title)
+        assertEquals(listOf("First point", "Second point"), parsedSlides[0].bullets)
     }
 
     @Test
-    fun smartTitleCleaner_skipsLocalPersonalRecordingsAndAllowsRealTitles() {
-        assertTrue(SmartTitleCleaner.shouldSkipWikipediaLookup("Record_2026-12-04_120000"))
-        assertTrue(SmartTitleCleaner.shouldSkipWikipediaLookup("Scan_0042.pdf"))
-        assertTrue(SmartTitleCleaner.shouldSkipWikipediaLookup("Doc_Resume.docx"))
-        assertTrue(SmartTitleCleaner.shouldSkipWikipediaLookup("VID_20260412_192210.mp4"))
-        assertFalse(SmartTitleCleaner.shouldSkipWikipediaLookup("(Movies4u.Foo) Avengers Endgame 1080p WEB-DL.mkv"))
-        assertFalse(SmartTitleCleaner.shouldSkipWikipediaLookup("Interstellar Official Soundtrack"))
-    }
+    fun documentRepository_deduplicateMergesCanonicalAndSizeNameDuplicates() {
+        val docs = listOf(
+            DocumentRecordEntity(
+                uriString = "file:///storage/emulated/0/Download/Invoice.pdf",
+                displayName = "Invoice.pdf",
+                extension = "pdf",
+                mimeType = "application/pdf",
+                sizeBytes = 4096L,
+                parentFolder = "Download",
+                modifiedAtMs = 1000L
+            ),
+            DocumentRecordEntity(
+                uriString = "content://media/external/file/42",
+                displayName = "invoice.pdf",
+                extension = "pdf",
+                mimeType = "application/pdf",
+                sizeBytes = 4096L,
+                parentFolder = "Download",
+                modifiedAtMs = 2000L,
+                isFavorite = true
+            ),
+            DocumentRecordEntity(
+                uriString = "file:///sdcard/Documents/Notes.docx",
+                displayName = "Notes.docx",
+                extension = "docx",
+                mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                sizeBytes = 2048L,
+                parentFolder = "Documents",
+                modifiedAtMs = 1500L
+            )
+        )
 
-    @Test
-    fun mediaDownloadWorker_formatsChannelAndTitleExportFilename() {
-        assertEquals(
-            "Veritasium - The Fastest Maze Solving Competition",
-            MediaDownloadWorker.formatExportFilenameBase(
-                base = "The Fastest Maze Solving Competition",
-                channelName = "Veritasium",
-                restrictFilenames = false,
-                template = com.tanmaydatta.onecraft.data.local.FilenameTemplatePref.ARTIST_TITLE
-            )
-        )
-        assertEquals(
-            "Veritasium - Why Gravity is Not a Force",
-            MediaDownloadWorker.formatExportFilenameBase(
-                base = "Veritasium - Why Gravity is Not a Force",
-                channelName = "Veritasium",
-                restrictFilenames = false,
-                template = com.tanmaydatta.onecraft.data.local.FilenameTemplatePref.ARTIST_TITLE
-            )
-        )
-        assertEquals(
-            "Solo Title",
-            MediaDownloadWorker.formatExportFilenameBase(
-                base = "Solo Title",
-                channelName = null,
-                restrictFilenames = false,
-                template = com.tanmaydatta.onecraft.data.local.FilenameTemplatePref.ARTIST_TITLE
-            )
-        )
-    }
-
-    @Test
-    fun offlineTemplatesAndClassifier_coverAllCategories() {
-        TemplateCategory.entries.forEach { cat ->
-            val list = OfflineTemplatesCatalog.byCategory(cat)
-            assertTrue("Category $cat should have offline templates", list.isNotEmpty())
-            assertTrue(list.all { it.starterMarkdown.isNotBlank() })
+        val deduped = DocumentRepository.deduplicateWithCanonicalPaths(docs) { uri ->
+            if (uri.contains("42")) "/storage/emulated/0/Download/Invoice.pdf" else null
         }
-        assertEquals(DocCategory.PDF.key, DocumentRepository.classifyExtension("pdf"))
-        assertEquals(DocCategory.WORD.key, DocumentRepository.classifyExtension("docx"))
-        assertEquals(DocCategory.EXCEL.key, DocumentRepository.classifyExtension("xlsx"))
-        assertEquals(DocCategory.PPT.key, DocumentRepository.classifyExtension("pptx"))
-        assertEquals(DocCategory.TXT.key, DocumentRepository.classifyExtension("txt"))
+
+        assertEquals(2, deduped.size)
+        val invoice = deduped.first { it.displayName.equals("Invoice.pdf", ignoreCase = true) }
+        assertTrue("Expected favorite flag preserved during deduplication", invoice.isFavorite)
+    }
+
+    @Test
+    fun mathSolver_titleCleaner_andDownloadFilenameFormattingWorkAccurately() {
+        val solved = MathExpressionSolver.solveAllLines("Cost = 45 * 12 =\nTotal: 100 + 25 =")
+        assertTrue(solved.contains("45 * 12 = 540"))
+        assertTrue(solved.contains("100 + 25 = 125"))
+
+        val cleanedTitle = SmartTitleCleaner.clean("(Movies4u.Foo).Avengers.Endgame.2019.1080p.10Bit.HEVC.WEB-DL.mkv")
+        assertEquals("Avengers Endgame", cleanedTitle)
+
+        val fileBase = MediaDownloadWorker.formatExportFilenameBase(
+            base = "My Tutorial Video",
+            channelName = "Marques Brownlee",
+            restrictFilenames = false,
+            template = FilenameTemplatePref.ARTIST_TITLE
+        )
+        assertEquals("Marques Brownlee - My Tutorial Video", fileBase)
     }
 }

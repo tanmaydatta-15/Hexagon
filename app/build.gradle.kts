@@ -75,7 +75,7 @@ android {
   }
   packaging {
     jniLibs {
-      useLegacyPackaging = true
+      useLegacyPackaging = false
       pickFirsts += listOf(
         "**/libc++_shared.so",
         "**/libffmpeg.so",
@@ -119,27 +119,7 @@ tasks.register<Delete>("cleanStaleRootApk") {
   delete(rootProject.layout.projectDirectory.file("app-debug.apk"))
 }
 
-// Conditional Rust native core build (gracefully skipped when cargo-ndk is unavailable locally)
-val buildRustCore = tasks.register<Exec>("buildRustCore") {
-  workingDir = rootProject.file("crates/onecraft-core")
-  val hasCargo = System.getenv("PATH")
-    ?.split(File.pathSeparator)
-    ?.any { File(it, "cargo").canExecute() || File(it, "cargo.exe").canExecute() } == true
-  onlyIf {
-    hasCargo && workingDir.resolve("Cargo.toml").exists() &&
-      System.getenv("ONECRAFT_BUILD_RUST") == "1"
-  }
-  commandLine(
-    "cargo", "ndk",
-    "-t", "arm64-v8a",
-    "-t", "armeabi-v7a",
-    "-o", project.file("src/main/jniLibs").absolutePath,
-    "build", "--release"
-  )
-}
-
 afterEvaluate {
-  tasks.findByName("preBuild")?.dependsOn(buildRustCore)
   tasks.findByName("assembleDebug")?.finalizedBy("cleanStaleRootApk")
 }
 
@@ -183,6 +163,7 @@ dependencies {
   implementation(libs.pdfbox.android)
   implementation(libs.mlkit.document.scanner)
   implementation(libs.mlkit.text.recognition)
+  implementation(libs.mlkit.text.recognition.devanagari)
   coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

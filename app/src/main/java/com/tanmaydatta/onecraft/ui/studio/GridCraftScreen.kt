@@ -361,6 +361,8 @@ fun GridCraftScreen(
     var showChart by remember { mutableStateOf(false) }
     var chartType by remember { mutableStateOf(GridChartType.BAR) }
     var chartColOverride by remember { mutableStateOf<Int?>(null) }
+    var freezeHeaderRow by remember { mutableStateOf(true) }
+    var cellAlignCenter by remember { mutableStateOf(false) }
     var pendingCsvBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     fun loadUri(uri: Uri) {
@@ -539,6 +541,21 @@ fun GridCraftScreen(
                         Text("Col")
                     }
                 }
+                item {
+                    FilterChip(
+                        selected = freezeHeaderRow,
+                        onClick = { freezeHeaderRow = !freezeHeaderRow },
+                        label = { Text(if (freezeHeaderRow) "Header Frozen" else "Freeze Header") },
+                        modifier = Modifier.testTag("gridcraft_freeze_header_chip")
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = cellAlignCenter,
+                        onClick = { cellAlignCenter = !cellAlignCenter },
+                        label = { Text(if (cellAlignCenter) "Align: Center" else "Align: Left") }
+                    )
+                }
             }
 
             // Formula Bar & Cell Search
@@ -676,58 +693,59 @@ fun GridCraftScreen(
                 }
             }
 
-            // 2D Spreadsheet Grid
-            LazyColumn(
+            // 2D Spreadsheet Grid with optional Frozen Header Row
+            val cellBoxAlign = if (cellAlignCenter) Alignment.Center else Alignment.CenterStart
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .padding(horizontal = 14.dp, vertical = 6.dp)
                     .horizontalScroll(hScroll)
             ) {
-                item {
-                    Row {
+                // Column Letters Header Row
+                Row {
+                    Box(
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(34.dp)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                        contentAlignment = Alignment.Center
+                    ) { Text("#", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                    for (c in 0 until colCount) {
                         Box(
                             modifier = Modifier
-                                .width(42.dp)
+                                .width(108.dp)
                                 .height(34.dp)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                .clickable {
+                                    selectedCol = c
+                                    if (c in numericCols) chartColOverride = c
+                                },
                             contentAlignment = Alignment.Center
-                        ) { Text("#", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
-                        for (c in 0 until colCount) {
-                            Box(
-                                modifier = Modifier
-                                    .width(108.dp)
-                                    .height(34.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-                                    .clickable {
-                                        selectedCol = c
-                                        if (c in numericCols) chartColOverride = c
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(GridCraftEngine.colLabel(c), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                            }
+                        ) {
+                            Text(GridCraftEngine.colLabel(c), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
 
-                itemsIndexed(rows) { rIdx, row ->
+                // Pinned Row 0 when freezeHeaderRow is enabled
+                if (freezeHeaderRow && rows.isNotEmpty()) {
+                    val headerRow = rows.first()
                     Row {
                         Box(
                             modifier = Modifier
                                 .width(42.dp)
                                 .height(42.dp)
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
                                 .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
                             contentAlignment = Alignment.Center
-                        ) { Text("${rIdx + 1}", style = TabularMonoTextStyle) }
-
+                        ) { Text("1", style = TabularMonoTextStyle, fontWeight = FontWeight.Bold) }
                         for (cIdx in 0 until colCount) {
-                            val rawVal = row.getOrElse(cIdx) { "" }
+                            val rawVal = headerRow.getOrElse(cIdx) { "" }
                             val shown = GridCraftEngine.formatValue(rawVal, numericMap)
-                            val isSelected = rIdx == selectedRow && cIdx == selectedCol
+                            val isSelected = selectedRow == 0 && cIdx == selectedCol
                             val isMatch = searchQuery.isNotBlank() && shown.contains(searchQuery, ignoreCase = true)
                             Box(
                                 modifier = Modifier
@@ -737,30 +755,86 @@ fun GridCraftScreen(
                                         when {
                                             isSelected -> MaterialTheme.colorScheme.primaryContainer
                                             isMatch -> Color(0x44F59E0B)
-                                            rIdx == 0 -> MaterialTheme.colorScheme.surfaceContainerLow
-                                            else -> MaterialTheme.colorScheme.surface
+                                            else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
                                         }
                                     )
                                     .border(
-                                        width = if (isSelected) 1.5.dp else 0.5.dp,
+                                        width = if (isSelected) 1.5.dp else 0.75.dp,
                                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                     )
                                     .clickable {
-                                        selectedRow = rIdx
+                                        selectedRow = 0
                                         selectedCol = cIdx
                                         formulaText = rawVal
                                         if (cIdx in numericCols) chartColOverride = cIdx
                                     }
                                     .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.CenterStart
+                                contentAlignment = cellBoxAlign
                             ) {
                                 Text(
                                     text = shown,
-                                    style = if (rIdx == 0) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
-                                    fontWeight = if (rIdx == 0 || rawVal.startsWith("=")) FontWeight.Bold else FontWeight.Normal,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                        }
+                    }
+                }
+
+                val bodyStartIndex = if (freezeHeaderRow && rows.isNotEmpty()) 1 else 0
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    itemsIndexed(rows.drop(bodyStartIndex)) { offsetIdx, row ->
+                        val rIdx = offsetIdx + bodyStartIndex
+                        Row {
+                            Box(
+                                modifier = Modifier
+                                    .width(42.dp)
+                                    .height(42.dp)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                                contentAlignment = Alignment.Center
+                            ) { Text("${rIdx + 1}", style = TabularMonoTextStyle) }
+
+                            for (cIdx in 0 until colCount) {
+                                val rawVal = row.getOrElse(cIdx) { "" }
+                                val shown = GridCraftEngine.formatValue(rawVal, numericMap)
+                                val isSelected = rIdx == selectedRow && cIdx == selectedCol
+                                val isMatch = searchQuery.isNotBlank() && shown.contains(searchQuery, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .width(108.dp)
+                                        .height(42.dp)
+                                        .background(
+                                            when {
+                                                isSelected -> MaterialTheme.colorScheme.primaryContainer
+                                                isMatch -> Color(0x44F59E0B)
+                                                rIdx == 0 -> MaterialTheme.colorScheme.surfaceContainerLow
+                                                else -> MaterialTheme.colorScheme.surface
+                                            }
+                                        )
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 0.5.dp,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                        .clickable {
+                                            selectedRow = rIdx
+                                            selectedCol = cIdx
+                                            formulaText = rawVal
+                                            if (cIdx in numericCols) chartColOverride = cIdx
+                                        }
+                                        .padding(horizontal = 8.dp),
+                                    contentAlignment = cellBoxAlign
+                                ) {
+                                    Text(
+                                        text = shown,
+                                        style = if (rIdx == 0) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (rIdx == 0 || rawVal.startsWith("=")) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

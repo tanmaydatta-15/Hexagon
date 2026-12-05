@@ -185,6 +185,9 @@ fun VideoPlayerScreen(
     onAudioMode: (MediaTrack) -> Unit = {},
     onDeleteTrack: (MediaTrack) -> Unit = {},
     smartMetadataMap: Map<String, SmartMetadataCacheEntity> = emptyMap(),
+    hiddenWikiTrackIds: Set<String> = emptySet(),
+    onHideWikipediaCard: (MediaTrack) -> Unit = {},
+    onUnhideWikipediaCard: (MediaTrack) -> Unit = {},
     onRequestResolveMetadata: (MediaTrack) -> Unit = {},
     onRefreshMetadataMatch: (MediaTrack, String) -> Unit = { _, _ -> },
     onFetchEmbedPoster: (MediaTrack) -> Unit = {}
@@ -1239,8 +1242,7 @@ fun VideoPlayerScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = currentSmartMetadata?.matchedTitle?.takeIf { it.isNotBlank() && currentSmartMetadata.source != "YOUTUBE" }
-                                            ?: cleanArtistLabel(track),
+                                        text = cleanArtistLabel(track),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color.White,
@@ -1326,6 +1328,12 @@ fun VideoPlayerScreen(
                         VideoWikipediaKnowledgeCard(
                             track = track,
                             metadata = currentSmartMetadata,
+                            isHidden = track.id in hiddenWikiTrackIds,
+                            onHideCard = {
+                                onHideWikipediaCard(track)
+                                statusHudLabel = "Wikipedia info hidden"
+                            },
+                            onUnhideCard = { onUnhideWikipediaCard(track) },
                             onReadFullArticle = { pageUrl ->
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)))
@@ -1639,9 +1647,44 @@ private tailrec fun Context.findVideoHostActivity(): Activity? = when (this) {
 private fun VideoWikipediaKnowledgeCard(
     track: MediaTrack,
     metadata: SmartMetadataCacheEntity?,
+    isHidden: Boolean,
+    onHideCard: () -> Unit,
+    onUnhideCard: () -> Unit,
     onReadFullArticle: (String) -> Unit,
     onRefreshMatch: (String) -> Unit
 ) {
+    if (isHidden) {
+        Surface(
+            onClick = onUnhideCard,
+            shape = CircleShape,
+            color = Color(0xFF161616),
+            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.08f)),
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .testTag("video_wikipedia_restore_pill")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Public,
+                    contentDescription = null,
+                    tint = Color(0xFF3EA6FF),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "Show Wikipedia & Info Card",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFCCCCCC),
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+        return
+    }
+
     var expanded by remember(track.id) { mutableStateOf(false) }
     var showChangeMatchDialog by remember(track.id) { mutableStateOf(false) }
     var customQuery by remember(track.id, metadata?.matchedTitle) {
@@ -1689,6 +1732,21 @@ private fun VideoWikipediaKnowledgeCard(
                     color = Color.White,
                     modifier = Modifier.weight(1f)
                 )
+                Surface(
+                    onClick = onHideCard,
+                    shape = CircleShape,
+                    color = Color(0xFF272727),
+                    modifier = Modifier.testTag("video_wiki_hide_card_btn")
+                ) {
+                    Text(
+                        text = "Hide Info Card",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFAAAAAA),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (expanded) "Show less" else "More",
                     style = MaterialTheme.typography.labelSmall,

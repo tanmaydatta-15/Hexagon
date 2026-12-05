@@ -1,3 +1,9 @@
+/*
+ * OneCraft — Offline Document Repository, MediaStore/App-Folder Scanner & NoteCraft Store
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Strictly 100% offline/local-first with canonical-path & (displayName, sizeBytes) deduplication.
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.tanmaydatta.onecraft.docs
 
 import android.content.Context
@@ -14,61 +20,36 @@ import com.tanmaydatta.onecraft.data.local.NoteStickyEntity
 import com.tanmaydatta.onecraft.data.local.OneCraftDao
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
-enum class DocCategory(val key: String, val label: String, val shortBadge: String) {
-    ALL("ALL", "All Files", "ALL"),
-    PDF("PDF", "PDF", "PDF"),
-    WORD("WORD", "Word", "W"),
-    EXCEL("EXCEL", "Excel", "X"),
-    PPT("PPT", "PPT", "P"),
-    TXT("TXT", "TXT", "T"),
-    DIRECTORIES("DIRECTORIES", "Directories", "DIR"),
-    FAVORITES("FAVORITES", "Favorites", "★"),
-    RECYCLE_BIN("RECYCLE_BIN", "Recycle Bin", "BIN")
+enum class DocCategory(val key: String, val label: String) {
+    ALL("ALL", "All Files"),
+    PDF("PDF", "PDF"),
+    WORD("WORD", "Word"),
+    EXCEL("EXCEL", "Excel"),
+    PPT("PPT", "PPT"),
+    TXT("TXT", "TXT"),
+    DIRECTORIES("DIRECTORIES", "Directories"),
+    FAVORITES("FAVORITES", "Favorites"),
+    RECYCLE_BIN("RECYCLE_BIN", "Recycle Bin");
+
+    companion object {
+        fun fromKey(key: String): DocCategory = entries.firstOrNull { it.key == key } ?: ALL
+    }
 }
-
-data class DocumentFolderSummary(
-    val folderName: String,
-    val fileCount: Int,
-    val totalSizeBytes: Long
-)
 
 class DocumentRepository(
     private val context: Context,
     private val dao: OneCraftDao
 ) {
-    companion object {
-        const val THIRTY_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
-
-        fun classifyExtension(extension: String): String = when (extension.lowercase().trimStart('.')) {
-            "pdf" -> DocCategory.PDF.key
-            "docx", "doc", "rtf", "md", "markdown" -> DocCategory.WORD.key
-            "xlsx", "xls", "csv", "tsv" -> DocCategory.EXCEL.key
-            "pptx", "ppt" -> DocCategory.PPT.key
-            "txt", "log", "json", "xml", "lrc" -> DocCategory.TXT.key
-            else -> "OTHER"
-        }
-
-        fun mimeForExtension(extension: String): String = when (extension.lowercase().trimStart('.')) {
-            "pdf" -> "application/pdf"
-            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            "doc" -> "application/msword"
-            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            "xls" -> "application/vnd.ms-excel"
-            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-            "ppt" -> "application/vnd.ms-powerpoint"
-            "csv" -> "text/csv"
-            "md", "markdown" -> "text/markdown"
-            "rtf" -> "application/rtf"
-            "txt" -> "text/plain"
-            else -> "application/octet-stream"
-        }
-    }
-
     val activeDocuments: Flow<List<DocumentRecordEntity>> = dao.observeActiveDocuments()
+        .map { deduplicateDocuments(it) }
+
     val trashedDocuments: Flow<List<DocumentRecordEntity>> = dao.observeTrashedDocuments()
+        .map { deduplicateDocuments(it) }
 
     val notebooks: Flow<List<NoteNotebookEntity>> = dao.observeNotebooks()
     val sections: Flow<List<NoteSectionEntity>> = dao.observeAllSections()
@@ -76,39 +57,36 @@ class DocumentRepository(
     val stickyNotes: Flow<List<NoteStickyEntity>> = dao.observeStickyNotes()
 
     suspend fun scanLocalDocuments(): Int = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        dao.purgeExpiredTrash(now - THIRTY_DAYS_MS)
+        val thirtyDaysAgo = System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L
+        runCatching { dao.purgeExpiredTrash(thirtyDaysAgo) }
 
-        val existingMap = dao.getAllDocumentsSnapshot().associateBy { it.uriString }
-        val discovered = LinkedHashMap<String, DocumentRecordEntity>()
-        val supportedExts = setOf("pdf", "docx", "doc", "rtf", "md", "xlsx", "xls", "csv", "pptx", "ppt", "txt")
+        val existing = runCatching { dao.getAllDocumentsSnapshot() }.getOrDefault(emptyList())
+        val existingByUri = existing.associateBy { it.uriString }
+        val discovered = mutableListOf<Pair<String?, DocumentRecordEntity>>()
 
-        // 1. Scan app-owned & OneCraft Documents directories
-        val dirsToScan = listOfNotNull(
+        // 1. Scan OneCraft app Documents directories (always readable without permissions)
+        val candidateDirs = listOfNotNull(
             File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "OneCraft"),
-            File(context.filesDir, "documents"),
-            runCatching {
-                File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "OneCraft")
-            }.getOrNull(),
-            runCatching {
-                File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "OneCraft")
-            }.getOrNull()
+            context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),
+            File(context.filesDir, "documents")
         )
-        dirsToScan.forEach { dir ->
-            if (dir.exists() && dir.isDirectory) {
-                dir.walkTopDown().maxDepth(3).filter { it.isFile }.forEach { file ->
-                    val ext = file.extension.lowercase()
-                    if (ext in supportedExts) {
+        candidateDirs.forEach { dir ->
+            if (dir.exists()) {
+                dir.walkTopDown()
+                    .filter { it.isFile && isSupportedExtension(it.extension) }
+                    .forEach { file ->
+                        val canonical = runCatching { file.canonicalPath }.getOrNull() ?: file.absolutePath
                         val uriStr = Uri.fromFile(file).toString()
-                        val prev = existingMap[uriStr]
-                        discovered[uriStr] = DocumentRecordEntity(
+                        val ext = file.extension.lowercase(Locale.US)
+                        val prev = existingByUri[uriStr]
+                        discovered += canonical to DocumentRecordEntity(
                             uriString = uriStr,
                             displayName = file.name,
                             extension = ext,
-                            category = classifyExtension(ext),
+                            category = categoryForExtension(ext),
                             mimeType = mimeForExtension(ext),
                             sizeBytes = file.length(),
-                            modifiedAtMs = file.lastModified().takeIf { it > 0L } ?: now,
+                            modifiedAtMs = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
                             parentFolder = file.parentFile?.name ?: "OneCraft",
                             isFavorite = prev?.isFavorite ?: false,
                             isTrashed = prev?.isTrashed ?: false,
@@ -116,206 +94,357 @@ class DocumentRepository(
                             lastOpenedAtMs = prev?.lastOpenedAtMs ?: 0L
                         )
                     }
-                }
             }
         }
 
-        // 2. Scan MediaStore.Files for Documents / Downloads (scoped storage compliant)
+        // 2. Scan MediaStore.Files for user documents
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Files.getContentUri("external")
+        }
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            MediaStore.Files.FileColumns.MIME_TYPE,
+            MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.DATE_MODIFIED,
+            MediaStore.Files.FileColumns.DATA
+        )
         runCatching {
-            val uri = MediaStore.Files.getContentUri("external")
-            val projection = buildList {
-                add(MediaStore.Files.FileColumns._ID)
-                add(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                add(MediaStore.Files.FileColumns.SIZE)
-                add(MediaStore.Files.FileColumns.DATE_MODIFIED)
-                add(MediaStore.Files.FileColumns.MIME_TYPE)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    add(MediaStore.Files.FileColumns.RELATIVE_PATH)
-                }
-            }.toTypedArray()
-
             context.contentResolver.query(
-                uri,
+                collection,
                 projection,
                 null,
                 null,
                 "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
             )?.use { cursor ->
-                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
-                val nameIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
-                val sizeIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE)
-                val modIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED)
-                val mimeIdx = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE)
-                val relIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    cursor.getColumnIndex(MediaStore.Files.FileColumns.RELATIVE_PATH)
-                } else -1
+                val idCol = cursor.getColumnIndex(MediaStore.Files.FileColumns._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                val modCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
+                val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
 
-                var scanned = 0
-                while (cursor.moveToNext() && scanned < 400) {
-                    val name = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: continue
-                    val ext = name.substringAfterLast('.', "").lowercase()
-                    if (ext !in supportedExts) continue
-                    val id = cursor.getLong(idIdx)
-                    val contentUri = Uri.withAppendedPath(uri, id.toString()).toString()
-                    val size = cursor.getLong(sizeIdx).coerceAtLeast(0L)
-                    val modSec = cursor.getLong(modIdx)
-                    val modMs = if (modSec > 10_000_000_000L) modSec else modSec * 1000L
-                    val mime = cursor.getString(mimeIdx)?.takeIf { it.isNotBlank() } ?: mimeForExtension(ext)
-                    val relPath = if (relIdx >= 0) cursor.getString(relIdx).orEmpty().trimEnd('/') else "Documents"
-                    val folder = relPath.substringAfterLast('/').ifBlank { "Documents" }
-                    val prev = existingMap[contentUri]
-                    discovered[contentUri] = DocumentRecordEntity(
-                        uriString = contentUri,
+                var safetyCount = 0
+                while (cursor.moveToNext() && safetyCount < 450) {
+                    val id = if (idCol >= 0) cursor.getLong(idCol) else continue
+                    val rawPath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
+                    val name = (if (nameCol >= 0) cursor.getString(nameCol) else null)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: File(rawPath).name
+                    val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
+                    if (!isSupportedExtension(ext)) continue
+
+                    val canonical = rawPath.takeIf { it.isNotBlank() }?.let { path ->
+                        runCatching { File(path).canonicalPath }.getOrDefault(path)
+                    }
+                    val size = if (sizeCol >= 0) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
+                    val modifiedSec = if (modCol >= 0) cursor.getLong(modCol) else 0L
+                    val modifiedMs = if (modifiedSec > 0L) modifiedSec * 1000L else System.currentTimeMillis()
+                    val mime = (if (mimeCol >= 0) cursor.getString(mimeCol) else null)
+                        ?.takeIf { it.isNotBlank() } ?: mimeForExtension(ext)
+                    val parentFolder = rawPath.takeIf { it.isNotBlank() }?.let { File(it).parentFile?.name }
+                        ?: "Documents"
+                    val uriStr = Uri.withAppendedPath(collection, id.toString()).toString()
+                    val prev = existingByUri[uriStr]
+
+                    discovered += canonical to DocumentRecordEntity(
+                        uriString = uriStr,
                         displayName = name,
                         extension = ext,
-                        category = classifyExtension(ext),
+                        category = categoryForExtension(ext),
                         mimeType = mime,
                         sizeBytes = size,
-                        modifiedAtMs = modMs.takeIf { it > 0L } ?: now,
-                        parentFolder = folder,
+                        modifiedAtMs = modifiedMs,
+                        parentFolder = parentFolder,
                         isFavorite = prev?.isFavorite ?: false,
                         isTrashed = prev?.isTrashed ?: false,
                         trashedAtMs = prev?.trashedAtMs ?: 0L,
                         lastOpenedAtMs = prev?.lastOpenedAtMs ?: 0L
                     )
-                    scanned++
+                    safetyCount++
                 }
             }
         }
 
-        discovered.values.forEach { dao.upsertDocument(it) }
-        discovered.size
+        // Merge with existing records that weren't re-scanned (e.g. SAF URIs) and deduplicate strictly
+        val mergedWithPaths = mutableListOf<Pair<String?, DocumentRecordEntity>>()
+        mergedWithPaths += discovered
+        val discoveredUris = discovered.map { it.second.uriString }.toSet()
+        existing.filter { it.uriString !in discoveredUris }.forEach { old ->
+            val pathFromUri = if (old.uriString.startsWith("file://")) {
+                Uri.parse(old.uriString).path?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+            } else null
+            mergedWithPaths += pathFromUri to old
+        }
+
+        val deduped = deduplicateWithCanonicalPaths(mergedWithPaths)
+        val keepUris = deduped.map { it.uriString }.toSet()
+
+        // Remove stale duplicates from Room and upsert deduplicated set
+        existing.filter { it.uriString !in keepUris }.forEach { duplicate ->
+            runCatching { dao.deleteDocumentRecord(duplicate.uriString) }
+        }
+        deduped.forEach { record ->
+            dao.upsertDocument(record)
+        }
+        deduped.size
     }
 
-    suspend fun registerSavedDocument(
-        uri: Uri,
-        displayName: String,
-        sizeBytes: Long = 0L,
-        parentFolder: String = "OneCraft"
-    ) = withContext(Dispatchers.IO) {
-        val ext = displayName.substringAfterLast('.', "pdf").lowercase()
-        val resolvedSize = if (sizeBytes > 0L) sizeBytes else queryUriSize(uri)
-        val existing = dao.getDocumentByUri(uri.toString())
-        dao.upsertDocument(
-            DocumentRecordEntity(
-                uriString = uri.toString(),
-                displayName = displayName,
-                extension = ext,
-                category = classifyExtension(ext),
-                mimeType = mimeForExtension(ext),
-                sizeBytes = resolvedSize,
-                modifiedAtMs = System.currentTimeMillis(),
-                parentFolder = parentFolder,
-                isFavorite = existing?.isFavorite ?: false,
-                isTrashed = false,
-                trashedAtMs = 0L,
-                lastOpenedAtMs = System.currentTimeMillis()
-            )
+    suspend fun registerSavedDocument(uri: Uri, displayName: String) = withContext(Dispatchers.IO) {
+        val ext = displayName.substringAfterLast('.', "").lowercase(Locale.US)
+        val existingList = runCatching { dao.getAllDocumentsSnapshot() }.getOrDefault(emptyList())
+        val sizeBytes = resolveUriSize(uri)
+        val canonical = resolveCanonicalPath(uri)
+
+        // Remove any prior duplicate record pointing to the same canonical path or same (displayName, sizeBytes)
+        val normalizedName = displayName.trim().lowercase(Locale.US)
+        existingList.filter { rec ->
+            rec.uriString != uri.toString() && (
+                (canonical != null && resolveCanonicalPath(Uri.parse(rec.uriString)) == canonical) ||
+                    (rec.displayName.trim().lowercase(Locale.US) == normalizedName &&
+                        (sizeBytes <= 0L || rec.sizeBytes <= 0L || rec.sizeBytes == sizeBytes))
+                )
+        }.forEach { dup ->
+            runCatching { dao.deleteDocumentRecord(dup.uriString) }
+        }
+
+        val prev = existingList.firstOrNull { it.uriString == uri.toString() }
+        val record = DocumentRecordEntity(
+            uriString = uri.toString(),
+            displayName = displayName,
+            extension = ext,
+            category = categoryForExtension(ext),
+            mimeType = mimeForExtension(ext),
+            sizeBytes = sizeBytes.takeIf { it > 0L } ?: prev?.sizeBytes ?: 0L,
+            modifiedAtMs = System.currentTimeMillis(),
+            parentFolder = canonical?.let { File(it).parentFile?.name } ?: prev?.parentFolder ?: "OneCraft",
+            isFavorite = prev?.isFavorite ?: false,
+            isTrashed = false,
+            trashedAtMs = 0L,
+            lastOpenedAtMs = System.currentTimeMillis()
         )
+        dao.upsertDocument(record)
     }
 
-    suspend fun toggleFavorite(uriString: String, currentlyFavorite: Boolean) = withContext(Dispatchers.IO) {
+    suspend fun toggleFavorite(uriString: String, currentlyFavorite: Boolean) {
         dao.setDocumentFavorite(uriString, !currentlyFavorite)
     }
 
-    suspend fun markOpened(uriString: String) = withContext(Dispatchers.IO) {
-        dao.markDocumentOpened(uriString, System.currentTimeMillis())
-    }
-
-    suspend fun moveToRecycleBin(uriStrings: List<String>) = withContext(Dispatchers.IO) {
+    suspend fun moveToRecycleBin(uriStrings: List<String>) {
         val now = System.currentTimeMillis()
         uriStrings.forEach { dao.moveDocumentToTrash(it, now) }
     }
 
-    suspend fun restoreFromRecycleBin(uriStrings: List<String>) = withContext(Dispatchers.IO) {
+    suspend fun restoreFromRecycleBin(uriStrings: List<String>) {
         uriStrings.forEach { dao.restoreDocumentFromTrash(it) }
     }
 
     suspend fun deletePermanently(uriStrings: List<String>) = withContext(Dispatchers.IO) {
         uriStrings.forEach { uriStr ->
+            dao.deleteDocumentRecord(uriStr)
             runCatching {
                 val uri = Uri.parse(uriStr)
                 if (uri.scheme == "file") {
-                    File(uri.path.orEmpty()).delete()
+                    uri.path?.let { File(it).delete() }
                 } else {
                     context.contentResolver.delete(uri, null, null)
                 }
             }
-            dao.deleteDocumentRecord(uriStr)
         }
     }
 
-    suspend fun ensureDefaultNoteWorkspace() = withContext(Dispatchers.IO) {
-        if (dao.countNotebooks() == 0) {
-            val nbId = dao.insertNotebook(
-                NoteNotebookEntity(title = "Personal Notebook", colorHex = 0xFF7C3AED)
-            )
-            val secQuick = dao.insertSection(
-                NoteSectionEntity(notebookId = nbId, title = "Quick Notes", colorHex = 0xFF2563EB, sortOrder = 0)
-            )
-            dao.insertSection(
-                NoteSectionEntity(notebookId = nbId, title = "Study & Math", colorHex = 0xFF10B981, sortOrder = 1)
-            )
-            dao.upsertNotePage(
-                NotePageEntity(
-                    sectionId = secQuick,
-                    title = "Welcome to NoteCraft",
-                    contentMarkdown = "# Welcome to NoteCraft\n\nEverything stays 100% offline in Room.\n\n- [ ] Tap **Draw** to sketch with Pen or Highlighter\n- [ ] Tap **Voice** to attach an inline audio memo\n- [ ] Tap **Math** to solve equations like `2x + 6 = 14` step-by-step",
-                    tagsCsv = "TODO,IMPORTANT"
-                )
-            )
-            dao.upsertStickyNote(
-                NoteStickyEntity(
-                    title = "Quick Sticky",
-                    body = "Jot fast reminders, checklists, or equations offline.",
-                    colorHex = 0xFFFFF3C4
-                )
-            )
-        }
+    suspend fun markOpened(uriString: String) {
+        dao.markDocumentOpened(uriString, System.currentTimeMillis())
     }
 
-    suspend fun createNotebook(title: String, colorHex: Long): Long = withContext(Dispatchers.IO) {
-        val id = dao.insertNotebook(NoteNotebookEntity(title = title.trim().ifBlank { "Untitled Notebook" }, colorHex = colorHex))
-        dao.insertSection(NoteSectionEntity(notebookId = id, title = "General", colorHex = colorHex))
-        id
-    }
-
-    suspend fun createSection(notebookId: Long, title: String, colorHex: Long): Long = withContext(Dispatchers.IO) {
-        dao.insertSection(
-            NoteSectionEntity(
-                notebookId = notebookId,
-                title = title.trim().ifBlank { "New Section" },
-                colorHex = colorHex
+    suspend fun ensureDefaultNoteWorkspace() {
+        if (dao.countNotebooks() > 0) return
+        val nbId = dao.insertNotebook(
+            NoteNotebookEntity(title = "Personal Notebook", colorHex = 0xFF7C3AED)
+        )
+        val sec1 = dao.insertSection(
+            NoteSectionEntity(notebookId = nbId, title = "Quick Notes", colorHex = 0xFF2563EB, sortOrder = 0)
+        )
+        val sec2 = dao.insertSection(
+            NoteSectionEntity(notebookId = nbId, title = "Study & Math", colorHex = 0xFF10B981, sortOrder = 1)
+        )
+        dao.upsertNotePage(
+            NotePageEntity(
+                sectionId = sec1,
+                title = "Welcome to NoteCraft",
+                contentMarkdown = "Your offline OneNote workspace.\nWrite rich pages, draw ink sketches, record voice memos, add tags, lock private sections, and solve math like (12 * 4) + sqrt(144) =",
+                tagsCsv = "IMPORTANT,TODO"
+            )
+        )
+        dao.upsertNotePage(
+            NotePageEntity(
+                sectionId = sec2,
+                title = "Math Scratchpad",
+                contentMarkdown = "25 * 14 =\nsqrt(256) + 18 =",
+                tagsCsv = "DEFINITION"
+            )
+        )
+        dao.upsertStickyNote(
+            NoteStickyEntity(
+                title = "Quick Sticky",
+                body = "100% offline sticky notes sync cleanly inside your local OneCraft vault.",
+                colorHex = 0xFFFFF3C4
             )
         )
     }
 
-    suspend fun setSectionLock(sectionId: Long, locked: Boolean, pinHash: String) = withContext(Dispatchers.IO) {
+    suspend fun createNotebook(title: String, colorHex: Long) {
+        val nbId = dao.insertNotebook(NoteNotebookEntity(title = title.trim().ifBlank { "Notebook" }, colorHex = colorHex))
+        dao.insertSection(NoteSectionEntity(notebookId = nbId, title = "General", colorHex = colorHex))
+    }
+
+    suspend fun createSection(notebookId: Long, title: String, colorHex: Long) {
+        dao.insertSection(
+            NoteSectionEntity(notebookId = notebookId, title = title.trim().ifBlank { "Section" }, colorHex = colorHex)
+        )
+    }
+
+    suspend fun setSectionLock(sectionId: Long, locked: Boolean, pinHash: String) {
         dao.updateSectionLock(sectionId, locked, pinHash)
     }
 
-    suspend fun saveNotePage(page: NotePageEntity): Long = withContext(Dispatchers.IO) {
+    suspend fun saveNotePage(page: NotePageEntity) {
         dao.upsertNotePage(page.copy(updatedAtMs = System.currentTimeMillis()))
     }
 
-    suspend fun deleteNotePage(pageId: Long) = withContext(Dispatchers.IO) {
+    suspend fun deleteNotePage(pageId: Long) {
         dao.deleteNotePage(pageId)
     }
 
-    suspend fun saveStickyNote(sticky: NoteStickyEntity): Long = withContext(Dispatchers.IO) {
+    suspend fun saveStickyNote(sticky: NoteStickyEntity) {
         dao.upsertStickyNote(sticky.copy(updatedAtMs = System.currentTimeMillis()))
     }
 
-    suspend fun deleteStickyNote(stickyId: Long) = withContext(Dispatchers.IO) {
+    suspend fun deleteStickyNote(stickyId: Long) {
         dao.deleteStickyNote(stickyId)
     }
 
-    private fun queryUriSize(uri: Uri): Long {
-        if (uri.scheme == "file") return File(uri.path.orEmpty()).length()
-        return runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getLong(0) else 0L
-            } ?: 0L
-        }.getOrDefault(0L)
+    private fun resolveUriSize(uri: Uri): Long = runCatching {
+        if (uri.scheme == "file") {
+            return@runCatching uri.path?.let { File(it).length() } ?: 0L
+        }
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            val idx = c.getColumnIndex(OpenableColumns.SIZE)
+            if (idx >= 0 && c.moveToFirst()) c.getLong(idx) else 0L
+        } ?: 0L
+    }.getOrDefault(0L)
+
+    private fun resolveCanonicalPath(uri: Uri): String? = runCatching {
+        if (uri.scheme == "file") {
+            return@runCatching uri.path?.let { File(it).canonicalPath }
+        }
+        if (uri.scheme == "content") {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.Files.FileColumns.DATA),
+                null,
+                null,
+                null
+            )?.use { c ->
+                val idx = c.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                if (idx >= 0 && c.moveToFirst()) {
+                    val path = c.getString(idx)
+                    if (!path.isNullOrBlank()) return@runCatching File(path).canonicalPath
+                }
+            }
+        }
+        null
+    }.getOrNull()
+
+    companion object {
+        private val SUPPORTED_EXTENSIONS = setOf(
+            "pdf", "docx", "doc", "rtf", "xlsx", "xls", "csv", "tsv", "pptx", "ppt", "txt", "md", "lrc"
+        )
+
+        fun isSupportedExtension(ext: String): Boolean =
+            ext.lowercase(Locale.US) in SUPPORTED_EXTENSIONS
+
+        fun categoryForExtension(ext: String): String = when (ext.lowercase(Locale.US)) {
+            "pdf" -> DocCategory.PDF.key
+            "docx", "doc", "rtf" -> DocCategory.WORD.key
+            "xlsx", "xls", "csv", "tsv" -> DocCategory.EXCEL.key
+            "pptx", "ppt" -> DocCategory.PPT.key
+            "txt", "md", "lrc" -> DocCategory.TXT.key
+            else -> "OTHER"
+        }
+
+        fun mimeForExtension(ext: String): String = when (ext.lowercase(Locale.US)) {
+            "pdf" -> "application/pdf"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "doc" -> "application/msword"
+            "rtf" -> "application/rtf"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "xls" -> "application/vnd.ms-excel"
+            "csv" -> "text/csv"
+            "tsv" -> "text/tab-separated-values"
+            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            "ppt" -> "application/vnd.ms-powerpoint"
+            "md" -> "text/markdown"
+            else -> "text/plain"
+        }
+
+        /**
+         * Pure Kotlin deduplicator: preserves the highest-priority / richest record per file by:
+         * 1. Canonical path (for `file://` URIs)
+         * 2. Normalized `(displayName.lowercase(), sizeBytes)` fallback for MediaStore / SAF duplicates.
+         */
+        fun deduplicateDocuments(items: List<DocumentRecordEntity>): List<DocumentRecordEntity> {
+            val pairs = items.map { doc ->
+                val canonical = if (doc.uriString.startsWith("file://")) {
+                    doc.uriString.removePrefix("file://").let { raw ->
+                        runCatching { File(raw).canonicalPath }.getOrDefault(raw)
+                    }
+                } else null
+                canonical to doc
+            }
+            return deduplicateWithCanonicalPaths(pairs)
+        }
+
+        fun deduplicateWithCanonicalPaths(
+            items: List<Pair<String?, DocumentRecordEntity>>
+        ): List<DocumentRecordEntity> {
+            val chosen = mutableListOf<Pair<String?, DocumentRecordEntity>>()
+            val seenUris = HashSet<String>()
+            val seenPaths = HashSet<String>()
+            val seenNameSize = HashMap<String, Int>()
+
+            // Prefer records with content:// URI or user-favorited/opened metadata first, or newest modified
+            val sorted = items.sortedWith(
+                compareByDescending<Pair<String?, DocumentRecordEntity>> { it.second.isFavorite }
+                    .thenByDescending { it.second.lastOpenedAtMs }
+                    .thenByDescending { it.second.modifiedAtMs }
+                    .thenByDescending { it.second.sizeBytes }
+            )
+
+            for ((canonicalPath, doc) in sorted) {
+                val uri = doc.uriString
+                if (!seenUris.add(uri)) continue
+
+                val normPath = canonicalPath?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
+                if (normPath != null && !seenPaths.add(normPath)) continue
+
+                val nameKey = "${doc.displayName.trim().lowercase(Locale.US)}|${doc.sizeBytes}"
+                if (doc.sizeBytes > 0L) {
+                    if (seenNameSize.containsKey(nameKey)) continue
+                    seenNameSize[nameKey] = chosen.size
+                } else {
+                    val zeroKey = "${doc.displayName.trim().lowercase(Locale.US)}|0"
+                    val anySizedMatch = chosen.any {
+                        it.second.displayName.trim().lowercase(Locale.US) == doc.displayName.trim().lowercase(Locale.US)
+                    }
+                    if (anySizedMatch) continue
+                    seenNameSize[zeroKey] = chosen.size
+                }
+                chosen += canonicalPath to doc
+            }
+            return chosen.map { it.second }.sortedByDescending { it.modifiedAtMs }
+        }
     }
 }

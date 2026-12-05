@@ -172,7 +172,8 @@ data class OneCraftAppUiState(
     val quickPreviewUri: Uri? = null,
     val quickPreviewMime: String? = null,
     val isAppLockUnlocked: Boolean = false,
-    val posterDialogTrack: MediaTrack? = null
+    val posterDialogTrack: MediaTrack? = null,
+    val hiddenWikiTrackIds: Set<String> = emptySet()
 )
 
 class OneCraftViewModel(application: Application) : AndroidViewModel(application) {
@@ -832,11 +833,22 @@ class OneCraftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun hideWikipediaInfoForTrack(trackId: String) {
+        _uiState.update { it.copy(hiddenWikiTrackIds = it.hiddenWikiTrackIds + trackId) }
+    }
+
+    fun unhideWikipediaInfoForTrack(trackId: String) {
+        _uiState.update { it.copy(hiddenWikiTrackIds = it.hiddenWikiTrackIds - trackId) }
+    }
+
     fun resolveSmartMetadataForTrack(
         track: MediaTrack,
         forceRefresh: Boolean = false,
         customQuery: String? = null
     ) {
+        if (forceRefresh || !customQuery.isNullOrBlank()) {
+            unhideWikipediaInfoForTrack(track.id)
+        }
         if (!forceRefresh && customQuery.isNullOrBlank() && !inFlightMetadataTrackIds.add(track.id)) return
         viewModelScope.launch {
             try {

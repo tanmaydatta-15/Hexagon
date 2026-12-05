@@ -548,11 +548,8 @@ fun SmartSourceAvatar(
     darkSurface: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val imageModel: Any? = remember(smartMetadata, track.artworkUriString) {
-        val avatarUrl = smartMetadata?.channelAvatarUrl?.takeIf { it.isNotBlank() }
-        val localPoster = smartMetadata?.localPosterPath?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
-        val remotePoster = smartMetadata?.posterUrl?.takeIf { it.isNotBlank() }
-        avatarUrl ?: localPoster ?: remotePoster
+    val imageModel: Any? = remember(smartMetadata?.channelAvatarUrl) {
+        smartMetadata?.channelAvatarUrl?.takeIf { it.isNotBlank() }
     }
 
     val avatarInitial = remember(track.artist, track.title, track.source) {
@@ -578,7 +575,7 @@ fun SmartSourceAvatar(
                 val req = rememberSizedImageRequest(data = imageModel, sizePx = 128)
                 SubcomposeAsyncImage(
                     model = req,
-                    contentDescription = smartMetadata?.matchedTitle ?: cleanArtistLabel(track),
+                    contentDescription = cleanArtistLabel(track),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                     error = {
@@ -731,7 +728,7 @@ fun YouTubeStyleVideoCard(
     }
     val titleColor = if (darkSurface) Color(0xFFF1F1F1) else MaterialTheme.colorScheme.onBackground
     val secondaryTextColor = if (darkSurface) Color(0xFFAAAAAA) else MaterialTheme.colorScheme.onSurfaceVariant
-    val metaLine = remember(track.source, track.artist, track.sizeBytes, track.dateAdded, codecBadge, smartMetadata?.matchedTitle) {
+    val metaLine = remember(track.source, track.artist, track.sizeBytes, track.dateAdded, codecBadge) {
         val rawChannel = track.artist.substringBefore(" • ").trim()
         val hasRealChannel = rawChannel.isNotBlank() &&
             !rawChannel.equals("Local Media", true) &&
@@ -740,7 +737,6 @@ fun YouTubeStyleVideoCard(
             !rawChannel.startsWith("Exported Video", true)
         val sourceName = when {
             hasRealChannel -> rawChannel
-            !smartMetadata?.matchedTitle.isNullOrBlank() && smartMetadata?.source != "YOUTUBE" -> smartMetadata!!.matchedTitle
             track.source == MediaSource.DOWNLOADED -> "Downloaded"
             track.source == MediaSource.EXPORTED -> "OneCraft Export"
             track.source == MediaSource.LOCAL -> "Local Device"

@@ -1,6 +1,7 @@
 /*
- * OneCraft — ScanCraft Document Scanner (ML Kit Scanner, ID Card 2-Up, Filters & OCR)
+ * OneCraft — ScanCraft Offline Document & ID Card Scanner Studio
  * Copyright (C) 2025-2026 Tanmay Datta
+ * Powered by ML Kit Document Scanner + Bundled Latin & Devanagari OCR + Scan Filters + A4/ID 2-Up PDF.
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package com.tanmaydatta.onecraft.ui.studio
@@ -8,7 +9,7 @@ package com.tanmaydatta.onecraft.ui.studio
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -17,13 +18,16 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,12 +46,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.Button
@@ -59,9 +61,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,12 +76,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -88,13 +93,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class ScanCaptureMode(val label: String, val defaultFilter: ScanFilterMode) {
-    DOCUMENT("Document", ScanFilterMode.MAGIC_COLOR),
-    ID_CARD("ID Card (2-Up A4)", ScanFilterMode.MAGIC_COLOR),
-    BOOK("Book / Notes", ScanFilterMode.SHADOW_REMOVE),
-    EXAM_PAPER("Exam Paper", ScanFilterMode.BW_DOC)
-}
-
 @Composable
 fun ScanCraftScreen(
     onBack: () -> Unit,
@@ -105,129 +103,70 @@ fun ScanCraftScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var scanMode by remember { mutableStateOf(ScanCaptureMode.DOCUMENT) }
-    var filterMode by remember { mutableStateOf(ScanFilterMode.MAGIC_COLOR) }
-    val pageImageUris = remember { mutableStateListOf<Uri>() }
+    val scannedUris = remember { mutableStateListOf<Uri>() }
+    var selectedPageIdx by remember { mutableIntStateOf(0) }
+    var filterMode by remember { mutableStateOf(ScanFilterMode.DOCUMENT_CRISP) }
+    var idCardTwoUp by remember { mutableStateOf(false) }
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var ocrResultText by remember { mutableStateOf("") }
-    var busyMessage by remember { mutableStateOf<String?>(null) }
+    var isBusy by remember { mutableStateOf(false) }
 
-    // ML Kit Document Scanner ActivityResult launcher
-    val mlKitScannerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-            val pages = scanResult?.pages.orEmpty()
-            if (pages.isNotEmpty()) {
-                pages.forEach { pageImageUris.add(it.imageUri) }
-                Toast.makeText(context, "Scanned ${pages.size} page(s)", Toast.LENGTH_SHORT).show()
-            }
-            // If ML Kit also produced a PDF directly and mode isn't ID card, register it optionally
-            val directPdf = scanResult?.pdf?.uri
-            if (directPdf != null && scanMode == ScanCaptureMode.DOCUMENT && pages.isEmpty()) {
-                scope.launch {
-                    busyMessage = "Saving scanned PDF…"
-                    val name = "Scan_${System.currentTimeMillis() % 100000}.pdf"
-                    val saved = withContext(Dispatchers.IO) {
-                        val bytes = context.contentResolver.openInputStream(directPdf)?.use { it.readBytes() }
-                            ?: return@withContext null
-                        OneCraftStorageExporter.saveBytesToDocuments(context, name, "application/pdf", bytes).getOrNull()
-                    }
-                    busyMessage = null
-                    if (saved != null) {
-                        onDocumentSaved(saved, name)
-                        onOpenToolWithUri(CraftStudioTool.PDF_CRAFT, saved)
-                    }
-                }
-            }
-        }
-    }
-
-    // Zero-permission Photo Picker fallback
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20)
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(24)
     ) { uris ->
         if (uris.isNotEmpty()) {
-            pageImageUris.addAll(uris)
+            scannedUris.addAll(uris)
+            selectedPageIdx = (scannedUris.size - uris.size).coerceAtLeast(0)
         }
     }
 
-    fun launchMlKitCameraScanner() {
+    val gmsScannerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(res.data)
+            val pages = scanResult?.pages?.map { it.imageUri }.orEmpty()
+            if (pages.isNotEmpty()) {
+                scannedUris.addAll(pages)
+                selectedPageIdx = (scannedUris.size - pages.size).coerceAtLeast(0)
+            }
+        }
+    }
+
+    fun launchDocumentScanner() {
         val activity = context.findActivity()
         if (activity == null) {
-            photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            galleryPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             return
         }
-        val limit = if (scanMode == ScanCaptureMode.ID_CARD) 2 else 15
         val options = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
-            .setPageLimit(limit)
-            .setResultFormats(
-                GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
-                GmsDocumentScannerOptions.RESULT_FORMAT_PDF
-            )
+            .setPageLimit(24)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG, GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .build()
-
         GmsDocumentScanning.getClient(options)
             .getStartScanIntent(activity)
             .addOnSuccessListener { intentSender ->
-                mlKitScannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+                gmsScannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
             }
             .addOnFailureListener {
-                Toast.makeText(
-                    context,
-                    "ML Kit camera scanner unavailable on this device — opening Photo Picker",
-                    Toast.LENGTH_SHORT
-                ).show()
-                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                Toast.makeText(context, "Camera scanner unavailable — using Photo Picker", Toast.LENGTH_SHORT).show()
+                galleryPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
     }
 
-    fun exportScannedPdf() {
-        if (pageImageUris.isEmpty()) return
-        scope.launch {
-            busyMessage = "Enhancing & exporting PDF…"
-            val prefix = if (scanMode == ScanCaptureMode.ID_CARD) "IDCard" else "Scan"
-            val name = "${prefix}_${System.currentTimeMillis() % 100000}.pdf"
-            PdfToolsEngine.imagesToPdf(
-                context = context,
-                imageUris = pageImageUris.toList(),
-                outputName = name,
-                filterMode = filterMode,
-                idCardDualOnSingleA4 = scanMode == ScanCaptureMode.ID_CARD
-            ).onSuccess { uri ->
-                onDocumentSaved(uri, name)
-                Toast.makeText(context, "Saved $name", Toast.LENGTH_SHORT).show()
-                onOpenToolWithUri(CraftStudioTool.PDF_CRAFT, uri)
-            }.onFailure {
-                Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_SHORT).show()
-            }
-            busyMessage = null
+    // Re-render active page with chosen ScanFilterMode
+    LaunchedEffect(scannedUris.size, selectedPageIdx, filterMode) {
+        val uri = scannedUris.getOrNull(selectedPageIdx)
+        if (uri == null) {
+            previewBitmap = null
+            return@LaunchedEffect
         }
-    }
-
-    fun runOcrOnScannedImages() {
-        if (pageImageUris.isEmpty()) return
-        scope.launch {
-            busyMessage = "Extracting text via on-device ML Kit OCR…"
-            val sb = StringBuilder()
-            withContext(Dispatchers.IO) {
-                pageImageUris.forEachIndexed { idx, uri ->
-                    val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                    if (bmp != null) {
-                        val filtered = PdfToolsEngine.applyScanFilter(bmp, filterMode)
-                        val text = PdfToolsEngine.recognizeBitmapOcr(filtered).getOrDefault("")
-                        if (filtered !== bmp) filtered.recycle()
-                        bmp.recycle()
-                        if (text.isNotBlank()) {
-                            sb.append("--- Page ${idx + 1} ---\n").append(text).append("\n\n")
-                        }
-                    }
-                }
-            }
-            ocrResultText = sb.toString().trim().ifBlank { "No text recognized in selected scan(s)." }
-            busyMessage = null
+        previewBitmap = withContext(Dispatchers.IO) {
+            val decoded = PdfToolsEngine.decodeSampledBitmap(context, uri, 1280) ?: return@withContext null
+            if (filterMode == ScanFilterMode.ORIGINAL) decoded
+            else PdfToolsEngine.applyScanFilter(decoded, filterMode).also { decoded.recycle() }
         }
     }
 
@@ -235,7 +174,8 @@ fun ScanCraftScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .testTag("scan_craft_screen"),
         topBar = {
             Row(
                 modifier = Modifier
@@ -243,324 +183,272 @@ fun ScanCraftScreen(
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("scan_back_button")) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("scan_back_btn")) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text("ScanCraft Studio", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                    Text(
-                        "ML Kit Document Scanner • ID Cards • Books • Offline OCR",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text("Camera Scanner • ID 2-Up • Bundled Offline OCR", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Capture Actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Mode Selection Chips
-                Text("Scan Mode", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScanCaptureMode.entries.forEach { m ->
-                        item {
-                            FilterChip(
-                                selected = scanMode == m,
-                                onClick = {
-                                    scanMode = m
-                                    filterMode = m.defaultFilter
-                                },
-                                label = { Text(m.label) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = when (m) {
-                                            ScanCaptureMode.DOCUMENT -> Icons.Rounded.DocumentScanner
-                                            ScanCaptureMode.ID_CARD -> Icons.Rounded.Badge
-                                            ScanCaptureMode.BOOK -> Icons.Rounded.Book
-                                            ScanCaptureMode.EXAM_PAPER -> Icons.Rounded.AutoAwesome
-                                        },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                Button(
+                    onClick = { launchDocumentScanner() },
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).testTag("scan_camera_btn")
+                ) {
+                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Scan Document")
+                }
+                OutlinedButton(
+                    onClick = {
+                        galleryPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).testTag("scan_gallery_btn")
+                ) {
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Import Photos")
+                }
+            }
+
+            if (scannedUris.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.DocumentScanner,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Text("Ready to Scan Offline", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                        Text(
+                            "Capture multi-page receipts, notes, books, or front/back ID cards. Apply crisp enhancement filters and extract English or Devanagari text offline.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                // Active Preview Canvas
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Black,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(0.78f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        val bmp = previewBitmap
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Scanned page ${selectedPageIdx + 1}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
                             )
+                        } else {
+                            CircularProgressIndicator()
                         }
                     }
                 }
 
-                // Primary Capture Actions
+                // Multi-page strip
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(scannedUris) { idx, _ ->
+                        val active = idx == selectedPageIdx
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = if (active) BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary) else null,
+                            modifier = Modifier.clickable { selectedPageIdx = idx }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("Page ${idx + 1}", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Remove page",
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable {
+                                            scannedUris.removeAt(idx)
+                                            selectedPageIdx = selectedPageIdx.coerceIn(0, (scannedUris.size - 1).coerceAtLeast(0))
+                                        }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Scan Filter Chips
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(ScanFilterMode.entries) { _, mode ->
+                        FilterChip(
+                            selected = filterMode == mode,
+                            onClick = { filterMode = mode },
+                            label = { Text(mode.label) }
+                        )
+                    }
+                }
+
+                // ID Card 2-Up Toggle
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Badge, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("ID Card Front + Back 2-Up", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                            Text("Combines first 2 captures onto 1 clean A4 page", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = idCardTwoUp, onCheckedChange = { idCardTwoUp = it })
+                    }
+                }
+
+                // Save PDF + Bundled OCR Actions
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
-                        onClick = { launchMlKitCameraScanner() },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .testTag("scan_mlkit_camera_btn")
-                    ) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Camera Scan")
-                    }
-                    OutlinedButton(
+                        enabled = !isBusy,
                         onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .testTag("scan_import_photos_btn")
-                    ) {
-                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Pick Photos")
-                    }
-                }
-
-                // Filter Enhancement Selector
-                Text("Image Filter", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScanFilterMode.entries.forEach { f ->
-                        item {
-                            FilterChip(
-                                selected = filterMode == f,
-                                onClick = { filterMode = f },
-                                label = { Text(f.label) }
-                            )
-                        }
-                    }
-                }
-
-                // Scanned Pages Strip
-                if (pageImageUris.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            "Scanned Pages (${pageImageUris.size})",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                        if (scanMode == ScanCaptureMode.ID_CARD) {
-                            Text(
-                                "Front + Back will merge onto 1 A4 PDF",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        itemsIndexed(pageImageUris) { idx, uri ->
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 124.dp, height = 166.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            ) {
-                                AsyncImage(
-                                    model = uri,
-                                    contentDescription = "Scanned page ${idx + 1}",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                IconButton(
-                                    onClick = { pageImageUris.removeAt(idx) },
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.6f))
-                                ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(16.dp))
-                                }
-                                Surface(
-                                    color = Color.Black.copy(alpha = 0.65f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(6.dp)
-                                ) {
-                                    Text(
-                                        text = if (scanMode == ScanCaptureMode.ID_CARD) {
-                                            if (idx == 0) "Front" else "Back"
-                                        } else "Page ${idx + 1}",
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
+                            scope.launch {
+                                isBusy = true
+                                val name = "Scan_${System.currentTimeMillis() % 100000}.pdf"
+                                PdfToolsEngine.imagesToPdf(context, scannedUris.toList(), name, idCardTwoUp)
+                                    .onSuccess { outUri ->
+                                        onDocumentSaved(outUri, name)
+                                        Toast.makeText(context, "Saved $name", Toast.LENGTH_SHORT).show()
+                                        onOpenToolWithUri(CraftStudioTool.PDF_CRAFT, outUri)
+                                    }
+                                    .onFailure { Toast.makeText(context, "PDF failed: ${it.message}", Toast.LENGTH_SHORT).show() }
+                                isBusy = false
                             }
-                        }
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).testTag("scan_save_pdf_btn")
+                    ) {
+                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Save PDF")
                     }
 
-                    // Export & OCR Action Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    OutlinedButton(
+                        enabled = !isBusy,
+                        onClick = {
+                            scope.launch {
+                                isBusy = true
+                                val text = withContext(Dispatchers.IO) {
+                                    val sb = StringBuilder()
+                                    scannedUris.forEachIndexed { idx, uri ->
+                                        val bmp = PdfToolsEngine.decodeSampledBitmap(context, uri, 1400) ?: return@forEachIndexed
+                                        val filtered = if (filterMode == ScanFilterMode.ORIGINAL) bmp else PdfToolsEngine.applyScanFilter(bmp, filterMode).also { bmp.recycle() }
+                                        val recognized = PdfToolsEngine.recognizeBitmapText(filtered)
+                                        filtered.recycle()
+                                        if (recognized.isNotBlank()) {
+                                            if (sb.isNotEmpty()) sb.append("\n\n")
+                                            sb.append(recognized)
+                                        }
+                                    }
+                                    sb.toString()
+                                }
+                                ocrResultText = text.ifBlank { "No recognizable text detected in scan." }
+                                isBusy = false
+                            }
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f).testTag("scan_run_ocr_btn")
                     ) {
-                        Button(
-                            onClick = { exportScannedPdf() },
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f).testTag("scan_export_pdf_btn")
-                        ) {
-                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Save PDF")
-                        }
-                        OutlinedButton(
-                            onClick = { runOcrOnScannedImages() },
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f).testTag("scan_run_ocr_btn")
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Extract OCR")
-                        }
-                    }
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.DocumentScanner,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(40.dp)
-                            )
-                            Text(
-                                "Ready to Scan Offline",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                            Text(
-                                "Capture documents, front & back ID cards, books, or exam sheets with auto edge detection, shadow removal, and on-device ML Kit OCR.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Extract OCR")
                     }
                 }
 
-                // Extracted OCR Text Panel + Export to Word (.docx) / Excel (.xlsx)
+                if (isBusy) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Processing offline scan…", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
                 if (ocrResultText.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                "Extracted OCR Text",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Text("Extracted Text (Latin + Devanagari Offline OCR)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                             Text(ocrResultText, style = MaterialTheme.typography.bodySmall)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        val fileName = "OCR_Scan_${System.currentTimeMillis() % 10000}.docx"
+                                        val rich = OfficeDocumentEngine.parsePlainOrLegacyToRichDoc("Scanned Document", ocrResultText)
+                                        val bytes = OfficeDocumentEngine.writeRichDocxBytes(rich)
+                                        OneCraftStorageExporter.saveBytesToDocuments(
+                                            context, fileName, DocumentRepository.mimeForExtension("docx"), bytes
+                                        ).onSuccess { uri ->
+                                            onDocumentSaved(uri, fileName)
+                                            onOpenToolWithUri(CraftStudioTool.WORD_CRAFT, uri)
+                                        }
+                                    }
+                                },
+                                shape = CircleShape
                             ) {
-                                Button(
-                                    onClick = {
-                                        scope.launch {
-                                            val name = "ScanOCR_${System.currentTimeMillis() % 10000}.docx"
-                                            val res = withContext(Dispatchers.IO) {
-                                                val bytes = OfficeDocumentEngine.writeDocxBytes("Scanned Document", ocrResultText)
-                                                OneCraftStorageExporter.saveBytesToDocuments(
-                                                    context, name, DocumentRepository.mimeForExtension("docx"), bytes
-                                                )
-                                            }
-                                            res.onSuccess { uri ->
-                                                onDocumentSaved(uri, name)
-                                                Toast.makeText(context, "Saved $name", Toast.LENGTH_SHORT).show()
-                                                onOpenToolWithUri(CraftStudioTool.WORD_CRAFT, uri)
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("To Word")
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            val name = "ScanTable_${System.currentTimeMillis() % 10000}.xlsx"
-                                            val res = withContext(Dispatchers.IO) {
-                                                val rows = ocrResultText.split('\n').filter { it.isNotBlank() }.map { line ->
-                                                    line.split(Regex("""\s{2,}|\t|,""")).map { it.trim() }
-                                                }
-                                                val bytes = OfficeDocumentEngine.writeXlsxBytes(rows)
-                                                OneCraftStorageExporter.saveBytesToDocuments(
-                                                    context, name, DocumentRepository.mimeForExtension("xlsx"), bytes
-                                                )
-                                            }
-                                            res.onSuccess { uri ->
-                                                onDocumentSaved(uri, name)
-                                                Toast.makeText(context, "Saved $name", Toast.LENGTH_SHORT).show()
-                                                onOpenToolWithUri(CraftStudioTool.GRID_CRAFT, uri)
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.GridOn, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("To Excel")
-                                }
+                                Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Export & Open in WordCraft (.docx)")
                             }
                         }
                     }
                 }
-
-                Spacer(Modifier.height(20.dp))
             }
-
-            if (busyMessage != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(shape = RoundedCornerShape(18.dp), tonalElevation = 8.dp) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                            Text(busyMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

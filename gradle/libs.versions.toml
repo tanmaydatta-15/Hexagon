@@ -39,7 +39,8 @@ paletteKtx = "1.0.0"
 biometric = "1.1.0"
 pdfboxAndroid = "2.0.27.0"
 mlkitDocumentScanner = "16.0.0"
-mlkitTextRecognition = "19.0.1"
+mlkitTextRecognition = "16.0.1"
+mlkitTextRecognitionDevanagari = "16.0.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -89,7 +90,8 @@ androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", versi
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "mlkitDocumentScanner" }
-mlkit-text-recognition = { group = "com.google.android.gms", name = "play-services-mlkit-text-recognition", version.ref = "mlkitTextRecognition" }
+mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
+mlkit-text-recognition-devanagari = { group = "com.google.mlkit", name = "text-recognition-devanagari", version.ref = "mlkitTextRecognitionDevanagari" }
 desugar-jdk-libs-nio = { group = "com.android.tools", name = "desugar_jdk_libs_nio", version.ref = "desugarJdkLibs" }
 
 [plugins]

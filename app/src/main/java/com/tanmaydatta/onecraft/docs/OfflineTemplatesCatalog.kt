@@ -1,3 +1,9 @@
+/*
+ * OneCraft — Offline Document Templates Gallery (100% Structured WYSIWYG Rich Documents)
+ * Copyright (C) 2025-2026 Tanmay Datta
+ * Categories: Resume, Education, Business, Letter — ZERO raw Markdown syntax.
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package com.tanmaydatta.onecraft.docs
 
 enum class TemplateCategory(val label: String) {
@@ -10,264 +16,318 @@ enum class TemplateCategory(val label: String) {
 data class OfflineDocTemplate(
     val id: String,
     val title: String,
-    val subtitle: String,
     val category: TemplateCategory,
+    val subtitle: String,
     val accentColorHex: Long,
-    val previewLines: List<String>,
     val starterDocumentTitle: String,
-    val starterMarkdown: String
+    val starterDocument: RichDocDocument
 )
 
 object OfflineTemplatesCatalog {
 
     val allTemplates: List<OfflineDocTemplate> = listOf(
-        // RESUME
         OfflineDocTemplate(
-            id = "res_modern_eng",
-            title = "Modern Software Engineer",
-            subtitle = "Clean ATS-ready 1-page resume",
+            id = "modern_resume",
+            title = "Modern Resume",
             category = TemplateCategory.RESUME,
+            subtitle = "Clean ATS-ready layout with highlighted skills table",
             accentColorHex = 0xFF2563EB,
-            previewLines = listOf("YOUR NAME", "Android & Systems Engineer", "• Built offline-first Compose apps", "• Reduced APK footprint by 68%"),
             starterDocumentTitle = "Modern_Resume",
-            starterMarkdown = """
-# YOUR FULL NAME
-**Senior Software Engineer** • City, Country • email@example.com • github.com/username
-
-## Summary
-Results-driven engineer with 5+ years of experience building fast, offline-first mobile and backend software. Passionate about clean architecture, performance profiling, and privacy-respecting UX.
-
-## Experience
-### Lead Mobile Engineer — Studio Labs (2023 – Present)
-- Architected Jetpack Compose + Room offline workspace serving 100k+ local documents
-- Cut release binary size from 110 MB to 34 MB through ABI targeting and R8 optimization
-- Designed hardware-accelerated media pipelines with zero runtime crashes
-
-### Software Engineer — Core Systems (2020 – 2023)
-- Delivered cross-platform document parsers and automated test suites with 95% pass reliability
-- Mentored 4 engineers on Kotlin Coroutines, Compose state management, and CI automation
-
-## Education
-**B.Tech in Computer Science** — State Institute of Technology (2016 – 2020)
-
-## Skills
-Kotlin • Jetpack Compose • Android Media3 • SQL/Room • PDF/OOXML • Git • Rust
-            """.trimIndent()
+            starterDocument = RichDocDocument(
+                title = "Modern Resume",
+                blocks = listOf(
+                    RichDocBlock(
+                        type = RichBlockType.TITLE,
+                        spans = listOf(RichDocSpan("Tanmay Datta", RichSpanStyle(bold = true, textColorHex = 0xFF0F172A)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(
+                            RichDocSpan("Android & Systems Engineer", RichSpanStyle(bold = true, textColorHex = 0xFF2563EB)),
+                            RichDocSpan("  •  Bengaluru, India  •  github.com/tanmaydatta-15")
+                        )
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Professional Summary", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(
+                            RichDocSpan("Engineer focused on offline-first mobile architecture, Jetpack Compose UI systems, hardware media pipelines, and local document engines.")
+                        )
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Core Technical Matrix", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.TABLE,
+                        tableRows = listOf(
+                            listOf("Domain", "Stack & Tools", "Experience"),
+                            listOf("Mobile UI", "Kotlin, Jetpack Compose, Material 3", "5+ Years"),
+                            listOf("Media & Docs", "Media3, FFmpeg, PDFBox, ML Kit OCR", "4+ Years")
+                        )
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Key Highlights", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.BULLET,
+                        spans = listOf(RichDocSpan("Architected unified offline media & document workstation with zero telemetry."))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.BULLET,
+                        spans = listOf(RichDocSpan("Built multi-format OOXML (.docx, .xlsx, .pptx) and PDF annotation suite."))
+                    )
+                )
+            )
         ),
         OfflineDocTemplate(
-            id = "res_minimal_cv",
-            title = "Executive Minimal CV",
-            subtitle = "Structured leadership & product profile",
+            id = "executive_cv",
+            title = "Executive CV",
             category = TemplateCategory.RESUME,
-            accentColorHex = 0xFF0F766E,
-            previewLines = listOf("ALEX JORDAN", "Product & Operations Lead", "• Scaled regional operations 3x", "• MBA, Strategy & Finance"),
+            subtitle = "Two-section leadership CV with verified deliverables",
+            accentColorHex = 0xFF1D4ED8,
             starterDocumentTitle = "Executive_CV",
-            starterMarkdown = """
-# ALEX JORDAN
-**Product & Operations Leader** • +1 (555) 010-2040 • alex@example.com
-
-## Core Competencies
-Product Strategy • Roadmap Execution • Cross-Functional Leadership • P&L Ownership • Vendor Operations
-
-## Leadership Experience
-### Head of Product Operations — Horizon Group (2022 – Present)
-- Directed quarterly delivery across 6 engineering and design squads
-- Standardized sprint reviews and reduced launch cycle time by 35%
-
-### Senior Product Manager — Northstar Inc. (2019 – 2022)
-- Launched offline productivity suite adopted by 45,000+ monthly active professionals
-
-## Education & Certifications
-- **MBA, Business Strategy** — Metro Business School
-- Certified Scrum Product Owner (CSPO)
-            """.trimIndent()
+            starterDocument = RichDocDocument(
+                title = "Executive CV",
+                blocks = listOf(
+                    RichDocBlock(
+                        type = RichBlockType.TITLE,
+                        spans = listOf(RichDocSpan("Executive Curriculum Vitae", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Leadership & Impact", RichSpanStyle(bold = true, textColorHex = 0xFF1D4ED8)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.BULLET,
+                        spans = listOf(RichDocSpan("Led cross-functional mobile platform initiatives serving offline users."))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.CHECKLIST,
+                        checked = true,
+                        spans = listOf(RichDocSpan("Published open-source GPL-3.0 Android workspace suite"))
+                    )
+                )
+            )
         ),
-
-        // EDUCATION
         OfflineDocTemplate(
-            id = "edu_cornell_notes",
-            title = "Cornell Lecture Notes",
-            subtitle = "Cues, structured notes & key summary",
+            id = "cornell_notes",
+            title = "Cornell Study Notes",
             category = TemplateCategory.EDUCATION,
+            subtitle = "Structured cues, class summary & revision checklist",
             accentColorHex = 0xFF7C3AED,
-            previewLines = listOf("COURSE: CS-301", "Topic: Operating Systems", "• Scheduling algorithms", "• Summary & exam cues"),
-            starterDocumentTitle = "Lecture_Notes",
-            starterMarkdown = """
-# Lecture Notes — Course Name
-**Date:** Today • **Instructor:** Prof. Name • **Topic:** Chapter 4 Core Concepts
-
-## Key Questions & Cues
-- What problem does this architecture solve?
-- How do time and space complexity scale with input size?
-- Which edge cases are tested on exams?
-
-## Detailed Notes
-### 1. Core Definitions
-Write key principles, formulas, and theorems cleanly here.
-
-### 2. Worked Examples
-1. Step one: identify known variables and constraints.
-2. Step two: apply the primary rule and simplify.
-3. Step three: verify units and boundary conditions.
-
-## 3-Line Summary
-Summarize the entire lecture in three clear sentences for rapid pre-exam revision.
-            """.trimIndent()
+            starterDocumentTitle = "Cornell_Notes",
+            starterDocument = RichDocDocument(
+                title = "Cornell Study Notes",
+                blocks = listOf(
+                    RichDocBlock(
+                        type = RichBlockType.TITLE,
+                        spans = listOf(RichDocSpan("Lecture Topic & Date", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Key Concepts & Definitions", RichSpanStyle(bold = true, textColorHex = 0xFF7C3AED)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.TABLE,
+                        tableRows = listOf(
+                            listOf("Cue / Question", "Detailed Explanation"),
+                            listOf("Primary Principle", "Core concept summary in clear visual words."),
+                            listOf("Real Application", "Example problem and step-by-step verification.")
+                        )
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Revision Checklist", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.CHECKLIST,
+                        checked = false,
+                        spans = listOf(RichDocSpan("Review summary within 24 hours"))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.CHECKLIST,
+                        checked = false,
+                        spans = listOf(RichDocSpan("Solve practice problem set"))
+                    )
+                )
+            )
         ),
         OfflineDocTemplate(
-            id = "edu_lab_report",
+            id = "lab_report",
             title = "Science Lab Report",
-            subtitle = "Hypothesis, apparatus, data table & conclusion",
             category = TemplateCategory.EDUCATION,
-            accentColorHex = 0xFF059669,
-            previewLines = listOf("LAB REPORT #04", "Objective & Hypothesis", "| Trial | Reading | Delta |", "Conclusion & Error Analysis"),
+            subtitle = "Hypothesis, observations table & verified conclusion",
+            accentColorHex = 0xFF9333EA,
             starterDocumentTitle = "Lab_Report",
-            starterMarkdown = """
-# Laboratory Experiment Report
-**Student:** Your Name • **Course:** Physics / Chemistry Lab • **Experiment #:** 04
-
-## 1. Objective
-Measure and verify the physical relationship under controlled laboratory conditions.
-
-## 2. Apparatus & Materials
-- Precision measuring gauge
-- Calibration weights & timer
-- Data recording sheet
-
-## 3. Observations Table
-| Trial | Input (x) | Measured (y) | Deviation |
-| --- | --- | --- | --- |
-| 1 | 10.0 | 19.8 | -0.2 |
-| 2 | 20.0 | 40.1 | +0.1 |
-| 3 | 30.0 | 59.9 | -0.1 |
-
-## 4. Conclusion & Sources of Error
-Experimental readings align closely with theoretical predictions within 1% tolerance.
-            """.trimIndent()
+            starterDocument = RichDocDocument(
+                title = "Science Lab Report",
+                blocks = listOf(
+                    RichDocBlock(
+                        type = RichBlockType.TITLE,
+                        spans = listOf(RichDocSpan("Experiment Report", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Objective & Hypothesis", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(RichDocSpan("State the measurable hypothesis and controlled variables for this experiment."))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Measurements", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.TABLE,
+                        tableRows = listOf(
+                            listOf("Trial", "Input Value", "Measured Output"),
+                            listOf("Trial 1", "10.0 units", "24.5 units"),
+                            listOf("Trial 2", "20.0 units", "49.1 units")
+                        )
+                    )
+                )
+            )
         ),
-
-        // BUSINESS
         OfflineDocTemplate(
-            id = "biz_project_proposal",
+            id = "project_proposal",
             title = "Project Proposal",
-            subtitle = "Executive brief, milestones & budget table",
             category = TemplateCategory.BUSINESS,
-            accentColorHex = 0xFFD97706,
-            previewLines = listOf("PROJECT PROPOSAL", "Executive Summary", "Timeline & Deliverables", "| Phase | Cost | Target |"),
+            subtitle = "Scope, milestone timeline table & deliverables",
+            accentColorHex = 0xFF059669,
             starterDocumentTitle = "Project_Proposal",
-            starterMarkdown = """
-# Project Proposal: Initiative Title
-**Prepared For:** Client / Leadership Team • **Prepared By:** Your Name • **Status:** Draft
-
-## Executive Summary
-A concise overview of the business opportunity, proposed offline solution, and expected measurable impact within 90 days.
-
-## Scope & Deliverables
-1. **Phase 1 — Discovery & Architecture:** Requirements sign-off and technical blueprint
-2. **Phase 2 — Core Implementation:** Production build, QA testing, and security audit
-3. **Phase 3 — Rollout & Handover:** Documentation, training, and post-launch review
-
-## Budget & Timeline
-| Phase | Duration | Deliverable | Estimate |
-| --- | --- | --- | --- |
-| Phase 1 | 2 Weeks | Blueprint | $2,500 |
-| Phase 2 | 4 Weeks | Release Build | $6,500 |
-| Phase 3 | 1 Week | Handover | $1,000 |
-
-## Next Steps
-Approve Phase 1 milestones and confirm kickoff date.
-            """.trimIndent()
+            starterDocument = RichDocDocument(
+                title = "Project Proposal",
+                blocks = listOf(
+                    RichDocBlock(
+                        type = RichBlockType.TITLE,
+                        spans = listOf(RichDocSpan("Quarterly Project Proposal", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Executive Scope", RichSpanStyle(bold = true, textColorHex = 0xFF059669)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(RichDocSpan("Outline deliverables, technical constraints, and offline launch milestones."))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.TABLE,
+                        tableRows = listOf(
+                            listOf("Phase", "Owner", "Target Status"),
+                            listOf("Phase 1: Core Engine", "Engineering", "Completed"),
+                            listOf("Phase 2: QA & Release", "Product QA", "Scheduled")
+                        )
+                    )
+                )
+            )
         ),
         OfflineDocTemplate(
-            id = "biz_meeting_minutes",
+            id = "meeting_minutes",
             title = "Meeting Minutes",
-            subtitle = "Agenda, decisions & action owner checklist",
             category = TemplateCategory.BUSINESS,
-            accentColorHex = 0xFFDC2626,
-            previewLines = listOf("MEETING MINUTES", "Attendees & Agenda", "• Decisions Agreed", "- [ ] Action Item Owners"),
+            subtitle = "Attendees, decisions & interactive action items",
+            accentColorHex = 0xFF0D9488,
             starterDocumentTitle = "Meeting_Minutes",
-            starterMarkdown = """
-# Team Meeting Minutes
-**Date:** Today • **Facilitator:** Name • **Attendees:** Team Members
-
-## Agenda
-1. Review previous sprint milestones
-2. Discuss blockers and dependency handoffs
-3. Confirm release readiness checklist
-
-## Key Decisions
-- Approved finalized release scope for upcoming milestone
-- Agreed on weekly Wednesday checkpoint for QA verification
-
-## Action Items
-- [ ] Finalize design specs — Owner: Design Lead
-- [ ] Complete regression suite — Owner: Engineering
-- [ ] Publish release notes — Owner: Product Manager
-            """.trimIndent()
+            starterDocument = RichDocDocument(
+                title = "Meeting Minutes",
+                blocks = listOf(
+                    RichDocBlock(
+                        type = RichBlockType.TITLE,
+                        spans = listOf(RichDocSpan("Weekly Sync Minutes", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Key Decisions", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.BULLET,
+                        spans = listOf(RichDocSpan("Finalized offline milestone release criteria."))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Action Items", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.CHECKLIST,
+                        checked = false,
+                        spans = listOf(RichDocSpan("Publish verified release notes and APK build"))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.CHECKLIST,
+                        checked = false,
+                        spans = listOf(RichDocSpan("Share architecture summary with team"))
+                    )
+                )
+            )
         ),
-
-        // LETTER
         OfflineDocTemplate(
-            id = "let_cover_letter",
-            title = "Job Cover Letter",
-            subtitle = "Polished role-tailored application letter",
+            id = "cover_letter",
+            title = "Cover Letter",
             category = TemplateCategory.LETTER,
-            accentColorHex = 0xFF4F46E5,
-            previewLines = listOf("Dear Hiring Manager,", "Re: Application for Role", "Key impact highlights", "Sincerely, Your Name"),
+            subtitle = "Polished application letter ready for PDF export",
+            accentColorHex = 0xFFE11D48,
             starterDocumentTitle = "Cover_Letter",
-            starterMarkdown = """
-**Your Full Name**
-City, State • email@example.com • +1 (555) 012-3456
-
-**Hiring Manager**
-Company Name
-
-Dear Hiring Manager,
-
-I am writing to express my strong interest in the **Role Title** position at **Company Name**. With hands-on experience shipping reliable, user-centered software, I am excited about the opportunity to contribute to your team's upcoming roadmap.
-
-In my most recent role, I led the end-to-end delivery of core product workflows, improved runtime efficiency, and collaborated closely with designers and stakeholders to raise overall product quality.
-
-Thank you for your time and consideration. I welcome the opportunity to discuss how my background aligns with your team's goals.
-
-Sincerely,
-**Your Full Name**
-            """.trimIndent()
+            starterDocument = RichDocDocument(
+                title = "Cover Letter",
+                blocks = listOf(
+                    RichDocBlock(
+                        type = RichBlockType.H2,
+                        spans = listOf(RichDocSpan("Dear Hiring Committee,", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(RichDocSpan("I am writing to express my strong interest in joining your engineering team. Over the past several years, I have delivered reliable, offline-capable Android software engineered for speed and clarity."))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(RichDocSpan("Thank you for your time and consideration. I look forward to discussing how my experience aligns with your goals."))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(RichDocSpan("Sincerely,\nTanmay Datta", RichSpanStyle(bold = true)))
+                    )
+                )
+            )
         ),
         OfflineDocTemplate(
-            id = "let_formal_notice",
-            title = "Formal Business Letter",
-            subtitle = "Official request, leave, or confirmation letter",
+            id = "formal_letter",
+            title = "Formal Letter",
             category = TemplateCategory.LETTER,
-            accentColorHex = 0xFF0284C7,
-            previewLines = listOf("OFFICIAL CORRESPONDENCE", "Subject: Formal Request", "Clear statement & dates", "Kind regards,"),
+            subtitle = "Official correspondence header, body & sign-off",
+            accentColorHex = 0xFFEA580C,
             starterDocumentTitle = "Formal_Letter",
-            starterMarkdown = """
-**Your Name / Department**
-Organization Name
-Date: Today
-
-**Recipient Name**
-Title, Organization
-
-**Subject:** Formal Notice / Request
-
-Dear Recipient Name,
-
-I am writing to formally notify you regarding the matter detailed below and to request your confirmation at your earliest convenience.
-
-- **Reference:** #2026-001
-- **Effective Date:** Upcoming Date
-- **Details:** Provide clear, factual context and any supporting attachments.
-
-Please let me know if you require any additional documentation.
-
-Kind regards,
-**Your Full Name**
-            """.trimIndent()
+            starterDocument = RichDocDocument(
+                title = "Formal Letter",
+                blocks = listOf(
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        alignment = DocTextAlign.RIGHT,
+                        spans = listOf(RichDocSpan("Date: December 4, 2026", RichSpanStyle(italic = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.H3,
+                        spans = listOf(RichDocSpan("Subject: Official Correspondence", RichSpanStyle(bold = true)))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(RichDocSpan("To Whom It May Concern,"))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(RichDocSpan("Please find the enclosed details regarding our request. Do not hesitate to reach out if any additional documentation is required."))
+                    ),
+                    RichDocBlock(
+                        type = RichBlockType.PARAGRAPH,
+                        spans = listOf(RichDocSpan("Best regards,\nAuthor Name", RichSpanStyle(bold = true)))
+                    )
+                )
+            )
         )
     )
-
-    fun byCategory(category: TemplateCategory): List<OfflineDocTemplate> =
-        allTemplates.filter { it.category == category }
 }

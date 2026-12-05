@@ -1,6 +1,5 @@
 /*
- * OneCraft — NoteCraft (Offline Microsoft OneNote Alternative)
- * Notebooks → Color-Coded Sections → Pages • Sticky Notes • Ink Canvas • Voice Memos • Biometric/PIN Lock • Math Solver
+ * OneCraft — NoteCraft Offline Hierarchical Notebook, Stickies, Ink, Voice Memos & Math Solver
  * Copyright (C) 2025-2026 Tanmay Datta
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
@@ -15,7 +14,6 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -23,7 +21,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,11 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -50,47 +43,37 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.Book
-import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Calculate
-import androidx.compose.material.icons.rounded.CheckBox
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material.icons.rounded.Help
-import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,61 +87,29 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import coil.compose.AsyncImage
 import com.tanmaydatta.onecraft.data.local.NoteNotebookEntity
 import com.tanmaydatta.onecraft.data.local.NotePageEntity
 import com.tanmaydatta.onecraft.data.local.NoteSectionEntity
 import com.tanmaydatta.onecraft.data.local.NoteStickyEntity
 import com.tanmaydatta.onecraft.docs.MathExpressionSolver
-import com.tanmaydatta.onecraft.docs.MathSolutionResult
 import com.tanmaydatta.onecraft.docs.OfficeDocumentEngine
+import com.tanmaydatta.onecraft.nativecore.OneCraftCoreBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import java.io.File
-import java.security.MessageDigest
 
-private enum class NoteCraftViewMode(val label: String) {
-    NOTEBOOKS("Notebooks"),
-    STICKIES("Sticky Notes"),
-    TAGS("Tag Filter")
-}
-
-private enum class NoteInkTool(val label: String) {
-    PEN("Pen"),
-    HIGHLIGHTER("Highlighter"),
-    ERASER("Eraser")
-}
-
-private data class NoteStrokeData(
-    val colorArgb: Int,
-    val widthPx: Float,
-    val points: List<Pair<Float, Float>>
-)
-
-private val SectionColors = listOf(
-    0xFF7C3AEDL, 0xFF2563EBL, 0xFF10B981L, 0xFFD97706L, 0xFFDC2626L, 0xFF0891B2L
-)
-
-private val StickyColors = listOf(
-    0xFFFFF3C4L, 0xFFDCFCE7L, 0xFFDBEAFEL, 0xFFFCE7F3L, 0xFFEDE9FEL
-)
-
-private val OneNoteTags = listOf(
-    "TODO" to "To-Do [ ]",
-    "IMPORTANT" to "Important ★",
-    "QUESTION" to "Question ?",
-    "DEFINITION" to "Definition"
-)
+private val NOTE_TAGS = listOf("IMPORTANT", "TODO", "QUESTION", "DEFINITION", "IDEA")
+private val STICKY_COLORS = listOf(0xFFFFF3C4L, 0xFFD1FAE5L, 0xFFDBEAFEL, 0xFFFCE7F3L)
 
 @Composable
 fun NoteCraftScreen(
@@ -174,421 +125,547 @@ fun NoteCraftScreen(
     onDeletePage: (Long) -> Unit,
     onSaveSticky: (NoteStickyEntity) -> Unit,
     onDeleteSticky: (Long) -> Unit,
-    onDocumentSaved: (Uri, String) -> Unit = { _, _ -> },
+    onDocumentSaved: (Uri, String) -> Unit,
     onBack: () -> Unit
 ) {
-    LaunchedEffect(Unit) { onEnsureDefaults() }
-
+    BackHandler { onBack() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var viewMode by remember { mutableStateOf(NoteCraftViewMode.NOTEBOOKS) }
-    var selectedNotebookId by remember { mutableStateOf<Long?>(null) }
-    var selectedSectionId by remember { mutableStateOf<Long?>(null) }
-    var editingPage by remember { mutableStateOf<NotePageEntity?>(null) }
-    var unlockedSectionIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    LaunchedEffect(Unit) { onEnsureDefaults() }
 
-    // Tag filter state
-    var selectedTagFilter by remember { mutableStateOf("TODO") }
+    var activeMainTab by remember { mutableStateOf(0) } // 0 = Notebooks, 1 = Stickies
+    var selectedNotebookId by remember { mutableLongStateOf(0L) }
+    var selectedSectionId by remember { mutableLongStateOf(0L) }
+    var selectedPageId by remember { mutableLongStateOf(0L) }
+    var unlockedSectionIds by remember { mutableStateOf(setOf<Long>()) }
+    var tagFilter by remember { mutableStateOf<String?>(null) }
 
-    // Dialog states
-    var showNewNotebookDialog by remember { mutableStateOf(false) }
-    var showNewSectionDialog by remember { mutableStateOf(false) }
-    var showNewStickyDialog by remember { mutableStateOf(false) }
-    var lockPromptSection by remember { mutableStateOf<NoteSectionEntity?>(null) }
-    var setLockSection by remember { mutableStateOf<NoteSectionEntity?>(null) }
-    var pinInput by remember { mutableStateOf("") }
-    var newTitleDraft by remember { mutableStateOf("") }
-    var newBodyDraft by remember { mutableStateOf("") }
-    var pickedColorHex by remember { mutableStateOf(SectionColors.first()) }
-
-    // Auto-select first notebook & section when loaded
-    LaunchedEffect(notebooks, sections) {
-        if (selectedNotebookId == null && notebooks.isNotEmpty()) {
+    // Ensure valid selections as Room streams update
+    LaunchedEffect(notebooks) {
+        if (notebooks.isNotEmpty() && notebooks.none { it.id == selectedNotebookId }) {
             selectedNotebookId = notebooks.first().id
         }
-        val nbSections = sections.filter { it.notebookId == selectedNotebookId }
-        if (selectedSectionId == null && nbSections.isNotEmpty()) {
-            selectedSectionId = nbSections.first().id
-        }
     }
-
-    BackHandler {
-        if (editingPage != null) {
-            editingPage = null
-        } else {
-            onBack()
-        }
-    }
-
-    // Full-screen Rich Note Page Editor (with Ink Canvas, Voice Memos, Math Solver, Tags & PDF Export)
-    val pageToEdit = editingPage
-    if (pageToEdit != null) {
-        NotePageEditorScreen(
-            page = pageToEdit,
-            onSave = { updated ->
-                onSavePage(updated)
-                editingPage = updated
-                Toast.makeText(context, "Note saved offline", Toast.LENGTH_SHORT).show()
-            },
-            onDelete = {
-                onDeletePage(pageToEdit.id)
-                editingPage = null
-            },
-            onDocumentSaved = onDocumentSaved,
-            onBack = { editingPage = null }
-        )
-        return
-    }
-
-    val activeSections = remember(sections, selectedNotebookId) {
+    val sectionsInNotebook = remember(sections, selectedNotebookId) {
         sections.filter { it.notebookId == selectedNotebookId }
     }
-    val activeSection = activeSections.firstOrNull { it.id == selectedSectionId } ?: activeSections.firstOrNull()
-    val isSectionLockedAndHidden = activeSection != null && activeSection.isLocked && activeSection.id !in unlockedSectionIds
-    val sectionPages = remember(pages, activeSection) {
-        if (activeSection == null) emptyList() else pages.filter { it.sectionId == activeSection.id }
+    LaunchedEffect(sectionsInNotebook) {
+        if (sectionsInNotebook.isNotEmpty() && sectionsInNotebook.none { it.id == selectedSectionId }) {
+            selectedSectionId = sectionsInNotebook.first().id
+        }
+    }
+    val pagesInSection = remember(pages, selectedSectionId, tagFilter) {
+        pages.filter { p ->
+            p.sectionId == selectedSectionId &&
+                (tagFilter == null || p.tagsCsv.split(",").map { it.trim() }.contains(tagFilter))
+        }
+    }
+    LaunchedEffect(pagesInSection) {
+        if (pagesInSection.isNotEmpty() && pagesInSection.none { it.id == selectedPageId }) {
+            selectedPageId = pagesInSection.first().id
+        }
+    }
+
+    val activeSection = sectionsInNotebook.firstOrNull { it.id == selectedSectionId }
+    val activePage = pagesInSection.firstOrNull { it.id == selectedPageId }
+
+    var draftTitle by remember(activePage?.id) { mutableStateOf(activePage?.title ?: "Untitled Page") }
+    var draftBody by remember(activePage?.id) { mutableStateOf(activePage?.contentMarkdown ?: "") }
+    var draftTags by remember(activePage?.id) {
+        mutableStateOf(
+            activePage?.tagsCsv?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+        )
+    }
+    val inkStrokes = remember(activePage?.id) {
+        mutableStateListOf<List<Pair<Float, Float>>>().apply {
+            addAll(decodeInkStrokes(activePage?.inkStrokesJson.orEmpty()))
+        }
+    }
+    var currentInk by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
+    var showInkPad by remember { mutableStateOf(false) }
+
+    // Voice memo state
+    val memoPaths = remember(activePage?.id) {
+        mutableStateListOf<String>().apply {
+            addAll(decodeStringList(activePage?.voiceMemoPathsJson.orEmpty()))
+        }
+    }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var isRecording by remember { mutableStateOf(false) }
+    var activeRecordingPath by remember { mutableStateOf<String?>(null) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { recorder?.release() }
+            runCatching { mediaPlayer?.release() }
+        }
+    }
+
+    fun startVoiceRecording() {
+        val dir = File(context.filesDir, "notecraft_memos").apply { mkdirs() }
+        val file = File(dir, "memo_${System.currentTimeMillis()}.m4a")
+        runCatching {
+            val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(context)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            mr.setAudioSource(MediaRecorder.AudioSource.MIC)
+            mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            mr.setOutputFile(file.absolutePath)
+            mr.prepare()
+            mr.start()
+            recorder = mr
+            activeRecordingPath = file.absolutePath
+            isRecording = true
+        }.onFailure {
+            Toast.makeText(context, "Mic error: ${it.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVoiceRecording()
+        else Toast.makeText(context, "Microphone permission denied", Toast.LENGTH_SHORT).show()
+    }
+
+    // Dialogs
+    var showNewNotebookDialog by remember { mutableStateOf(false) }
+    var showNewSectionDialog by remember { mutableStateOf(false) }
+    var showLockDialog by remember { mutableStateOf(false) }
+    var showUnlockDialog by remember { mutableStateOf<NoteSectionEntity?>(null) }
+    var dialogTextInput by remember { mutableStateOf("") }
+    var showNewStickyDialog by remember { mutableStateOf(false) }
+    var stickyTitleDraft by remember { mutableStateOf("") }
+    var stickyBodyDraft by remember { mutableStateOf("") }
+    var stickyColorDraft by remember { mutableLongStateOf(STICKY_COLORS.first()) }
+
+    fun saveCurrentPage() {
+        val target = activePage ?: NotePageEntity(sectionId = selectedSectionId, title = draftTitle)
+        onSavePage(
+            target.copy(
+                title = draftTitle.ifBlank { "Untitled Page" },
+                contentMarkdown = draftBody,
+                tagsCsv = draftTags.joinToString(","),
+                inkStrokesJson = encodeInkStrokes(inkStrokes),
+                voiceMemoPathsJson = encodeStringList(memoPaths),
+                updatedAtMs = System.currentTimeMillis()
+            )
+        )
+        Toast.makeText(context, "Saved note offline", Toast.LENGTH_SHORT).show()
     }
 
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .testTag("note_craft_screen"),
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("note_back_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("NoteCraft", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold))
-                        Text(
-                            "Offline Notebooks • Ink • Voice Memos • Math Solver",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    NoteCraftViewMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = viewMode == mode,
-                            onClick = { viewMode = mode },
-                            label = { Text(mode.label) },
-                            modifier = Modifier.testTag("note_mode_${mode.name.lowercase()}")
-                        )
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("note_back_btn")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("NoteCraft Studio", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                        Text("Notebooks • Sticky Notes • Ink • Voice • Math", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (activeMainTab == 0 && activePage != null) {
+                        IconButton(onClick = { saveCurrentPage() }) {
+                            Icon(Icons.Rounded.Save, contentDescription = "Save Note")
+                        }
+                        IconButton(onClick = {
+                            scope.launch {
+                                val safe = OneCraftCoreBridge.sanitizeFilename(draftTitle).ifBlank { "Note" }
+                                val fileName = "$safe.pdf"
+                                val rich = OfficeDocumentEngine.parsePlainOrLegacyToRichDoc(draftTitle, draftBody)
+                                val bytes = OfficeDocumentEngine.renderRichDocToPdfBytes(rich)
+                                withContext(Dispatchers.IO) {
+                                    OneCraftStorageExporter.saveBytesToDocuments(context, fileName, "application/pdf", bytes)
+                                }.onSuccess { uri ->
+                                    onDocumentSaved(uri, fileName)
+                                    Toast.makeText(context, "Exported $fileName", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }) {
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Export Note PDF")
+                        }
                     }
                 }
-            }
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    when (viewMode) {
-                        NoteCraftViewMode.STICKIES -> {
-                            newTitleDraft = ""
-                            newBodyDraft = ""
-                            pickedColorHex = StickyColors.first()
-                            showNewStickyDialog = true
-                        }
-                        else -> {
-                            val sec = activeSection
-                            if (sec != null && (!sec.isLocked || sec.id in unlockedSectionIds)) {
-                                editingPage = NotePageEntity(
-                                    sectionId = sec.id,
-                                    title = "Untitled Note",
-                                    contentMarkdown = ""
-                                )
-                            } else {
-                                Toast.makeText(context, "Unlock or select a section first", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                },
-                modifier = Modifier.testTag("note_fab_add")
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Create note")
+                PrimaryTabRow(selectedTabIndex = activeMainTab) {
+                    Tab(selected = activeMainTab == 0, onClick = { activeMainTab = 0 }, text = { Text("Notebooks") })
+                    Tab(selected = activeMainTab == 1, onClick = { activeMainTab = 1 }, text = { Text("Sticky Notes (${stickies.size})") })
+                }
             }
         }
     ) { innerPadding ->
-        when (viewMode) {
-            NoteCraftViewMode.NOTEBOOKS -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(horizontal = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+        if (activeMainTab == 1) {
+            // Sticky Notes Wall
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = {
+                        stickyTitleDraft = ""
+                        stickyBodyDraft = ""
+                        showNewStickyDialog = true
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Notebooks Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Icon(Icons.Rounded.StickyNote2, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("New Quick Sticky Note")
+                }
+
+                stickies.forEach { st ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(st.colorHex),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Notebooks", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                        TextButton(onClick = {
-                            newTitleDraft = ""
-                            pickedColorHex = SectionColors.first()
-                            showNewNotebookDialog = true
-                        }) { Text("+ Notebook") }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(notebooks, key = { it.id }) { nb ->
-                            val selected = nb.id == selectedNotebookId
-                            Surface(
-                                onClick = {
-                                    selectedNotebookId = nb.id
-                                    selectedSectionId = sections.firstOrNull { it.notebookId == nb.id }?.id
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) Color(nb.colorHex).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(
-                                    if (selected) 1.5.dp else 1.dp,
-                                    if (selected) Color(nb.colorHex) else MaterialTheme.colorScheme.outlineVariant
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    st.title.ifBlank { "Sticky" },
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color(0xFF0F172A),
+                                    modifier = Modifier.weight(1f)
                                 )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Book, contentDescription = null, tint = Color(nb.colorHex), modifier = Modifier.size(18.dp))
-                                    Text(nb.title, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                                IconButton(onClick = { onDeleteSticky(st.id) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete Sticky", tint = Color(0xFF334155), modifier = Modifier.size(18.dp))
                                 }
                             }
-                        }
-                    }
-
-                    // Color-Coded Sections Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Sections", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                        Row {
-                            if (activeSection != null) {
-                                TextButton(onClick = {
-                                    pinInput = ""
-                                    setLockSection = activeSection
-                                }) {
-                                    Text(if (activeSection.isLocked) "Unlock/PIN" else "Lock Section")
-                                }
-                            }
-                            TextButton(onClick = {
-                                newTitleDraft = ""
-                                pickedColorHex = SectionColors[1]
-                                showNewSectionDialog = true
-                            }) { Text("+ Section") }
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(activeSections, key = { it.id }) { sec ->
-                            val selected = sec.id == activeSection?.id
-                            Surface(
-                                onClick = { selectedSectionId = sec.id },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) Color(sec.colorHex) else Color(sec.colorHex).copy(alpha = 0.14f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    if (sec.isLocked) {
-                                        Icon(
-                                            if (sec.id in unlockedSectionIds) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                                            contentDescription = null,
-                                            tint = if (selected) Color.White else Color(sec.colorHex),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
-                                    Text(
-                                        sec.title,
-                                        color = if (selected) Color.White else Color(sec.colorHex),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalDivider()
-
-                    // Pages List or Locked Gate
-                    if (isSectionLockedAndHidden && activeSection != null) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
-                                Text("Protected Section", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                                Text("Enter your section PIN to view and edit notes.", style = MaterialTheme.typography.bodySmall)
-                                Button(onClick = {
-                                    pinInput = ""
-                                    lockPromptSection = activeSection
-                                }) { Text("Unlock Section") }
-                            }
-                        }
-                    } else if (sectionPages.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("No pages in this section yet. Tap + to create a note.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 84.dp)
-                        ) {
-                            items(sectionPages, key = { it.id }) { pg ->
-                                NotePageListCard(page = pg, onClick = { editingPage = pg })
-                            }
+                            Text(st.body, style = MaterialTheme.typography.bodySmall, color = Color(0xFF1E293B))
                         }
                     }
                 }
             }
+        } else {
+            // Notebooks + Sections + Rich Page Canvas
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Notebooks Strip
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(notebooks) { nb ->
+                        FilterChip(
+                            selected = nb.id == selectedNotebookId,
+                            onClick = { selectedNotebookId = nb.id },
+                            label = { Text(nb.title) }
+                        )
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = { dialogTextInput = ""; showNewNotebookDialog = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text("Notebook")
+                        }
+                    }
+                }
 
-            NoteCraftViewMode.STICKIES -> {
-                if (stickies.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                        Text("Tap + to pin a Quick Sticky Note.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Color-Coded Sections Strip
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(sectionsInNotebook) { sec ->
+                        val lockedOut = sec.isLocked && sec.id !in unlockedSectionIds
+                        FilterChip(
+                            selected = sec.id == selectedSectionId,
+                            onClick = {
+                                if (lockedOut) showUnlockDialog = sec else selectedSectionId = sec.id
+                            },
+                            leadingIcon = {
+                                if (sec.isLocked) {
+                                    Icon(
+                                        if (lockedOut) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                } else {
+                                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(sec.colorHex)))
+                                }
+                            },
+                            label = { Text(sec.title) }
+                        )
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = { dialogTextInput = ""; showNewSectionDialog = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text("Section")
+                        }
+                    }
+                    activeSection?.let { sec ->
+                        item {
+                            IconButton(onClick = {
+                                if (sec.isLocked) onSetSectionLock(sec.id, false, "")
+                                else { dialogTextInput = ""; showLockDialog = true }
+                            }) {
+                                Icon(
+                                    if (sec.isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                    contentDescription = "Lock/Unlock Section"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val isLockedOut = activeSection?.let { it.isLocked && it.id !in unlockedSectionIds } == true
+                if (isLockedOut) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(40.dp))
+                            Text("This section is PIN-protected.", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                            Button(onClick = { showUnlockDialog = activeSection }) { Text("Enter PIN to Unlock") }
+                        }
                     }
                 } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 84.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(stickies, key = { it.id }) { st ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = Color(st.colorHex),
-                                shadowElevation = 2.dp,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            st.title,
-                                            color = Color(0xFF0F172A),
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
+                    // Tag Filter Strip
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            FilterChip(selected = tagFilter == null, onClick = { tagFilter = null }, label = { Text("All Pages") })
+                        }
+                        items(NOTE_TAGS) { tag ->
+                            FilterChip(selected = tagFilter == tag, onClick = { tagFilter = if (tagFilter == tag) null else tag }, label = { Text(tag) })
+                        }
+                    }
+
+                    // Pages Selector Row
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(pagesInSection) { p ->
+                            FilterChip(
+                                selected = p.id == selectedPageId,
+                                onClick = { selectedPageId = p.id },
+                                label = { Text(p.title.take(18), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            )
+                        }
+                        item {
+                            OutlinedButton(
+                                onClick = {
+                                    onSavePage(
+                                        NotePageEntity(
+                                            sectionId = selectedSectionId,
+                                            title = "Page ${pagesInSection.size + 1}",
+                                            contentMarkdown = ""
                                         )
-                                        IconButton(
-                                            onClick = { onDeleteSticky(st.id) },
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Delete sticky", tint = Color(0xFF475569), modifier = Modifier.size(16.dp))
-                                        }
-                                    }
-                                    Text(
-                                        st.body,
-                                        color = Color(0xFF334155),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 6,
-                                        overflow = TextOverflow.Ellipsis
                                     )
-                                }
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text("Page")
                             }
                         }
                     }
-                }
-            }
 
-            NoteCraftViewMode.TAGS -> {
-                val lockedIds = sections.filter { it.isLocked && it.id !in unlockedSectionIds }.map { it.id }.toSet()
-                val taggedPages = pages.filter { p ->
-                    p.sectionId !in lockedIds &&
-                        p.tagsCsv.split(',').any { it.trim().equals(selectedTagFilter, ignoreCase = true) }
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(horizontal = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(OneNoteTags) { (key, label) ->
+                    // Active Note Editor
+                    OutlinedTextField(
+                        value = draftTitle,
+                        onValueChange = { draftTitle = it },
+                        label = { Text("Page Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Note Tags on Active Page
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(NOTE_TAGS) { tag ->
+                            val hasTag = tag in draftTags
                             FilterChip(
-                                selected = selectedTagFilter == key,
-                                onClick = { selectedTagFilter = key },
-                                label = { Text(label) }
+                                selected = hasTag,
+                                onClick = { draftTags = if (hasTag) draftTags - tag else draftTags + tag },
+                                label = { Text(tag) }
                             )
                         }
                     }
-                    if (taggedPages.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("No notes tagged with $selectedTagFilter yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 84.dp)
+
+                    // Tools: Math Solver, Ink Pad, Voice Memo
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { draftBody = MathExpressionSolver.solveAllLines(draftBody) },
+                            modifier = Modifier.weight(1f)
                         ) {
-                            items(taggedPages, key = { it.id }) { pg ->
-                                NotePageListCard(page = pg, onClick = { editingPage = pg })
+                            Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Solve Math", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { showInkPad = !showInkPad },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (showInkPad) "Hide Ink" else "Ink Pad", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (isRecording) {
+                                    runCatching { recorder?.stop() }
+                                    runCatching { recorder?.release() }
+                                    recorder = null
+                                    isRecording = false
+                                    activeRecordingPath?.let { memoPaths.add(it) }
+                                    activeRecordingPath = null
+                                } else {
+                                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) startVoiceRecording()
+                                    else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isRecording) "Stop" else "Voice", maxLines = 1)
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = draftBody,
+                        onValueChange = { draftBody = it },
+                        label = { Text("Notes & Equations (try 45 * 12 = then tap Solve Math)") },
+                        minLines = 7,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (showInkPad) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Freehand Ink Sketch", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                                TextButton(onClick = { inkStrokes.clear(); currentInk = emptyList() }) { Text("Clear Ink") }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White)
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                                    .pointerInput(Unit) {
+                                        detectDragGestures(
+                                            onDragStart = { offset ->
+                                                currentInk = listOf((offset.x / size.width) to (offset.y / size.height))
+                                            },
+                                            onDrag = { change, _ ->
+                                                currentInk = currentInk + ((change.position.x / size.width) to (change.position.y / size.height))
+                                            },
+                                            onDragEnd = {
+                                                if (currentInk.size >= 2) inkStrokes.add(currentInk)
+                                                currentInk = emptyList()
+                                            }
+                                        )
+                                    }
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    (inkStrokes + listOf(currentInk)).forEach { pts ->
+                                        if (pts.size >= 2) {
+                                            val path = Path().apply {
+                                                moveTo(pts.first().first * size.width, pts.first().second * size.height)
+                                                pts.drop(1).forEach { (x, y) -> lineTo(x * size.width, y * size.height) }
+                                            }
+                                            drawPath(path, Color(0xFF1E293B), style = Stroke(5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+
+                    if (memoPaths.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Voice Memos (${memoPaths.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                memoPaths.forEachIndexed { idx, path ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = {
+                                            runCatching {
+                                                mediaPlayer?.release()
+                                                mediaPlayer = MediaPlayer().apply {
+                                                    setDataSource(path)
+                                                    prepare()
+                                                    start()
+                                                }
+                                            }.onFailure { Toast.makeText(context, "Unable to play memo", Toast.LENGTH_SHORT).show() }
+                                        }) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Play voice memo")
+                                        }
+                                        Text("Voice Memo ${idx + 1}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        IconButton(onClick = { memoPaths.removeAt(idx) }) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete memo")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(onClick = { saveCurrentPage() }, shape = CircleShape, modifier = Modifier.weight(1f)) {
+                            Text("Save Note Page")
+                        }
+                        if (activePage != null && pagesInSection.size > 1) {
+                            OutlinedButton(
+                                onClick = { onDeletePage(activePage.id) },
+                                shape = CircleShape
+                            ) { Text("Delete Page") }
+                        }
+                    }
                 }
+                Spacer(Modifier.height(14.dp))
             }
         }
     }
 
-    // Dialogs
     if (showNewNotebookDialog) {
         AlertDialog(
             onDismissRequest = { showNewNotebookDialog = false },
             title = { Text("New Notebook") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = newTitleDraft,
-                        onValueChange = { newTitleDraft = it },
-                        label = { Text("Notebook name") },
-                        singleLine = true
-                    )
-                    ColorSwatchPicker(SectionColors, pickedColorHex) { pickedColorHex = it }
-                }
-            },
+            text = { OutlinedTextField(value = dialogTextInput, onValueChange = { dialogTextInput = it }, label = { Text("Notebook title") }) },
             confirmButton = {
                 Button(onClick = {
-                    onCreateNotebook(newTitleDraft.ifBlank { "My Notebook" }, pickedColorHex)
+                    onCreateNotebook(dialogTextInput.ifBlank { "Notebook" }, 0xFF7C3AED)
                     showNewNotebookDialog = false
                 }) { Text("Create") }
             },
@@ -596,24 +673,14 @@ fun NoteCraftScreen(
         )
     }
 
-    if (showNewSectionDialog && selectedNotebookId != null) {
+    if (showNewSectionDialog) {
         AlertDialog(
             onDismissRequest = { showNewSectionDialog = false },
             title = { Text("New Section") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = newTitleDraft,
-                        onValueChange = { newTitleDraft = it },
-                        label = { Text("Section name") },
-                        singleLine = true
-                    )
-                    ColorSwatchPicker(SectionColors, pickedColorHex) { pickedColorHex = it }
-                }
-            },
+            text = { OutlinedTextField(value = dialogTextInput, onValueChange = { dialogTextInput = it }, label = { Text("Section title") }) },
             confirmButton = {
                 Button(onClick = {
-                    onCreateSection(selectedNotebookId!!, newTitleDraft.ifBlank { "New Section" }, pickedColorHex)
+                    onCreateSection(selectedNotebookId, dialogTextInput.ifBlank { "Section" }, 0xFF2563EB)
                     showNewSectionDialog = false
                 }) { Text("Create") }
             },
@@ -621,648 +688,122 @@ fun NoteCraftScreen(
         )
     }
 
-    if (showNewStickyDialog) {
+    if (showLockDialog && activeSection != null) {
         AlertDialog(
-            onDismissRequest = { showNewStickyDialog = false },
-            title = { Text("Quick Sticky Note") },
+            onDismissRequest = { showLockDialog = false },
+            title = { Text("Lock Section with PIN") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = newTitleDraft,
-                        onValueChange = { newTitleDraft = it },
-                        label = { Text("Title") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = newBodyDraft,
-                        onValueChange = { newBodyDraft = it },
-                        label = { Text("Note") },
-                        minLines = 3
-                    )
-                    ColorSwatchPicker(StickyColors, pickedColorHex) { pickedColorHex = it }
-                }
+                OutlinedTextField(
+                    value = dialogTextInput,
+                    onValueChange = { dialogTextInput = it },
+                    label = { Text("4+ char PIN") },
+                    visualTransformation = PasswordVisualTransformation()
+                )
             },
             confirmButton = {
-                Button(onClick = {
-                    onSaveSticky(
-                        NoteStickyEntity(
-                            title = newTitleDraft.ifBlank { "Sticky" },
-                            body = newBodyDraft,
-                            colorHex = pickedColorHex
-                        )
-                    )
-                    showNewStickyDialog = false
-                }) { Text("Pin") }
+                Button(enabled = dialogTextInput.length >= 4, onClick = {
+                    onSetSectionLock(activeSection.id, true, dialogTextInput.hashCode().toString())
+                    showLockDialog = false
+                }) { Text("Lock") }
             },
-            dismissButton = { TextButton(onClick = { showNewStickyDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showLockDialog = false }) { Text("Cancel") } }
         )
     }
 
-    // Unlock Section PIN prompt
-    lockPromptSection?.let { sec ->
+    showUnlockDialog?.let { sec ->
+        var pinAttempt by remember(sec.id) { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { lockPromptSection = null },
-            title = { Text("Unlock '${sec.title}'") },
+            onDismissRequest = { showUnlockDialog = null },
+            title = { Text("Unlock \"${sec.title}\"") },
             text = {
                 OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = { pinInput = it },
-                    label = { Text("Enter Section PIN") },
-                    singleLine = true
+                    value = pinAttempt,
+                    onValueChange = { pinAttempt = it },
+                    label = { Text("Enter PIN") },
+                    visualTransformation = PasswordVisualTransformation()
                 )
             },
             confirmButton = {
                 Button(onClick = {
-                    if (sha256Hex(pinInput) == sec.pinHash || sec.pinHash.isBlank()) {
+                    if (pinAttempt.hashCode().toString() == sec.pinHash || sec.pinHash.isBlank()) {
                         unlockedSectionIds = unlockedSectionIds + sec.id
-                        lockPromptSection = null
+                        selectedSectionId = sec.id
+                        showUnlockDialog = null
                     } else {
                         Toast.makeText(context, "Incorrect PIN", Toast.LENGTH_SHORT).show()
                     }
                 }) { Text("Unlock") }
             },
-            dismissButton = { TextButton(onClick = { lockPromptSection = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showUnlockDialog = null }) { Text("Cancel") } }
         )
     }
 
-    // Configure Section Lock PIN
-    setLockSection?.let { sec ->
+    if (showNewStickyDialog) {
         AlertDialog(
-            onDismissRequest = { setLockSection = null },
-            title = { Text(if (sec.isLocked) "Remove Section Lock" else "Lock Section with PIN") },
+            onDismissRequest = { showNewStickyDialog = false },
+            title = { Text("New Sticky Note") },
             text = {
-                if (sec.isLocked) {
-                    Text("Remove password protection from '${sec.title}'?")
-                } else {
-                    OutlinedTextField(
-                        value = pinInput,
-                        onValueChange = { pinInput = it },
-                        label = { Text("Create 4+ char PIN") },
-                        singleLine = true
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = sec.isLocked || pinInput.length >= 4,
-                    onClick = {
-                        if (sec.isLocked) {
-                            onSetSectionLock(sec.id, false, "")
-                            unlockedSectionIds = unlockedSectionIds + sec.id
-                        } else {
-                            onSetSectionLock(sec.id, true, sha256Hex(pinInput))
-                            unlockedSectionIds = unlockedSectionIds - sec.id
-                        }
-                        setLockSection = null
-                    }
-                ) { Text(if (sec.isLocked) "Remove Lock" else "Lock") }
-            },
-            dismissButton = { TextButton(onClick = { setLockSection = null }) { Text("Cancel") } }
-        )
-    }
-}
-
-@Composable
-private fun NotePageEditorScreen(
-    page: NotePageEntity,
-    onSave: (NotePageEntity) -> Unit,
-    onDelete: () -> Unit,
-    onDocumentSaved: (Uri, String) -> Unit,
-    onBack: () -> Unit
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var title by remember(page.id) { mutableStateOf(page.title) }
-    var body by remember(page.id) { mutableStateOf(page.contentMarkdown) }
-    var activeTags by remember(page.id) {
-        mutableStateOf(page.tagsCsv.split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet())
-    }
-    val attachedImages = remember(page.id) {
-        mutableStateListOf<String>().apply {
-            addAll(page.imageUrisJson.split('|').filter { it.isNotBlank() })
-        }
-    }
-    val voiceMemos = remember(page.id) {
-        mutableStateListOf<String>().apply {
-            addAll(page.voiceMemoPathsJson.split('|').filter { it.isNotBlank() })
-        }
-    }
-    val inkStrokes = remember(page.id) { mutableStateListOf<NoteStrokeData>() }
-    var activeDragStroke by remember { mutableStateOf<List<Pair<Float, Float>>>(emptyList()) }
-    var showInkCanvas by remember { mutableStateOf(false) }
-    var inkTool by remember { mutableStateOf(NoteInkTool.PEN) }
-    var inkColor by remember { mutableStateOf(Color(0xFF2563EB)) }
-
-    // Math Solver Dialog
-    var showMathDialog by remember { mutableStateOf(false) }
-    var mathQuery by remember { mutableStateOf("2x + 6 = 14") }
-    var mathResult by remember { mutableStateOf<MathSolutionResult?>(null) }
-
-    // Voice Recorder & Player
-    var isRecording by remember { mutableStateOf(false) }
-    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
-    var currentRecordingPath by remember { mutableStateOf<String?>(null) }
-    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    var playingMemoPath by remember { mutableStateOf<String?>(null) }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching { recorder?.stop(); recorder?.release() }
-            runCatching { mediaPlayer?.stop(); mediaPlayer?.release() }
-        }
-    }
-
-    fun startRecordingAudio() {
-        runCatching {
-            val dir = File(context.filesDir, "voice_memos").apply { mkdirs() }
-            val outFile = File(dir, "memo_${System.currentTimeMillis()}.m4a")
-            val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                MediaRecorder(context)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
-            }
-            r.setAudioSource(MediaRecorder.AudioSource.MIC)
-            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            r.setOutputFile(outFile.absolutePath)
-            r.prepare()
-            r.start()
-            recorder = r
-            currentRecordingPath = outFile.absolutePath
-            isRecording = true
-            Toast.makeText(context, "Recording voice memo…", Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            Toast.makeText(context, "Voice recording failed: ${it.message}", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    fun stopRecordingAudio() {
-        runCatching {
-            recorder?.stop()
-            recorder?.release()
-            recorder = null
-            isRecording = false
-            currentRecordingPath?.let { path ->
-                if (File(path).exists()) {
-                    voiceMemos.add(path)
-                    Toast.makeText(context, "Voice memo attached", Toast.LENGTH_SHORT).show()
-                }
-            }
-            currentRecordingPath = null
-        }
-    }
-
-    val recordAudioPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) startRecordingAudio()
-        else Toast.makeText(context, "Microphone permission denied", Toast.LENGTH_SHORT).show()
-    }
-
-    val imagePickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) attachedImages.add(uri.toString())
-    }
-
-    fun buildCurrentEntity(): NotePageEntity = page.copy(
-        title = title.ifBlank { "Untitled Note" },
-        contentMarkdown = body,
-        tagsCsv = activeTags.joinToString(","),
-        imageUrisJson = attachedImages.joinToString("|"),
-        voiceMemoPathsJson = voiceMemos.joinToString("|")
-    )
-
-    Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { onSave(buildCurrentEntity()); onBack() }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Save & Back")
-                }
-                Text(
-                    "Note Editor",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = { onSave(buildCurrentEntity()) }) {
-                    Icon(Icons.Rounded.Save, contentDescription = "Save note")
-                }
-                IconButton(onClick = {
-                    scope.launch {
-                        val safe = title.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "NoteCraft" }
-                        val fileName = "$safe.pdf"
-                        val res = withContext(Dispatchers.IO) {
-                            val bytes = OfficeDocumentEngine.renderMarkdownToPdfBytes(title, body)
-                            OneCraftStorageExporter.saveBytesToDocuments(context, fileName, "application/pdf", bytes)
-                        }
-                        res.onSuccess { uri ->
-                            onDocumentSaved(uri, fileName)
-                            Toast.makeText(context, "Exported $fileName", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }) {
-                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Export PDF")
-                }
-                if (page.id > 0L) {
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete note", tint = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Page Title") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // OneNote Action Ribbon: Draw, Voice Memo, Photo, Math Solver, Checklist
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = showInkCanvas,
-                    onClick = { showInkCanvas = !showInkCanvas },
-                    label = { Text("Ink Canvas") },
-                    leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                )
-                FilterChip(
-                    selected = isRecording,
-                    onClick = {
-                        if (isRecording) {
-                            stopRecordingAudio()
-                        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            startRecordingAudio()
-                        } else {
-                            recordAudioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    label = { Text(if (isRecording) "Stop Rec" else "Voice Memo") },
-                    leadingIcon = { Icon(if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                )
-                OutlinedButton(onClick = {
-                    imagePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }) {
-                    Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Photo")
-                }
-                OutlinedButton(
-                    onClick = {
-                        mathResult = MathExpressionSolver.solve(mathQuery)
-                        showMathDialog = true
-                    },
-                    modifier = Modifier.testTag("note_math_solver_btn")
-                ) {
-                    Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Math")
-                }
-                OutlinedButton(onClick = { body = body + "\n- [ ] " }) {
-                    Icon(Icons.Rounded.CheckBox, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("To-Do")
-                }
-            }
-
-            // OneNote Tags Row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                OneNoteTags.forEach { (key, label) ->
-                    val selected = key in activeTags
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            activeTags = if (selected) activeTags - key else activeTags + key
-                        },
-                        label = { Text(label) }
-                    )
-                }
-            }
-
-            // Toggleable Freehand Ink & Highlighter Canvas
-            if (showInkCanvas) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    color = Color(0xFFFFFDF7),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            NoteInkTool.entries.forEach { t ->
-                                FilterChip(
-                                    selected = inkTool == t,
-                                    onClick = { inkTool = t },
-                                    label = { Text(t.label) }
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            IconButton(
-                                enabled = inkStrokes.isNotEmpty(),
-                                onClick = { inkStrokes.removeAt(inkStrokes.lastIndex) }
-                            ) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo stroke") }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(Color(0xFF0F172A), Color(0xFF2563EB), Color(0xFFDC2626), Color(0xFF16A34A), Color(0xFFEAB308)).forEach { c ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(CircleShape)
-                                        .background(c)
-                                        .border(if (inkColor == c) 2.dp else 0.dp, Color.Gray, CircleShape)
-                                        .clickable { inkColor = c }
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White)
-                                .pointerInput(inkTool, inkColor) {
-                                    detectDragGestures(
-                                        onDragStart = { pos ->
-                                            if (inkTool == NoteInkTool.ERASER) {
-                                                if (inkStrokes.isNotEmpty()) inkStrokes.removeAt(inkStrokes.lastIndex)
-                                            } else {
-                                                activeDragStroke = listOf(pos.x to pos.y)
-                                            }
-                                        },
-                                        onDrag = { change, _ ->
-                                            if (inkTool != NoteInkTool.ERASER) {
-                                                activeDragStroke = activeDragStroke + (change.position.x to change.position.y)
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            if (inkTool != NoteInkTool.ERASER && activeDragStroke.size >= 2) {
-                                                val isHl = inkTool == NoteInkTool.HIGHLIGHTER
-                                                val argb = if (isHl) Color(0x66FFEB3B).toArgb() else inkColor.toArgb()
-                                                inkStrokes.add(NoteStrokeData(argb, if (isHl) 24f else 5f, activeDragStroke))
-                                            }
-                                            activeDragStroke = emptyList()
-                                        }
-                                    )
-                                }
-                        ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                inkStrokes.forEach { st ->
-                                    if (st.points.size >= 2) {
-                                        val p = Path().apply {
-                                            moveTo(st.points.first().first, st.points.first().second)
-                                            st.points.drop(1).forEach { (x, y) -> lineTo(x, y) }
-                                        }
-                                        drawPath(p, Color(st.colorArgb), style = Stroke(st.widthPx, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                                    }
-                                }
-                                if (activeDragStroke.size >= 2) {
-                                    val p = Path().apply {
-                                        moveTo(activeDragStroke.first().first, activeDragStroke.first().second)
-                                        activeDragStroke.drop(1).forEach { (x, y) -> lineTo(x, y) }
-                                    }
-                                    val isHl = inkTool == NoteInkTool.HIGHLIGHTER
-                                    drawPath(
-                                        p,
-                                        if (isHl) Color(0x66FFEB3B) else inkColor,
-                                        style = Stroke(if (isHl) 24f else 5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Rich Note Body Editor
-            OutlinedTextField(
-                value = body,
-                onValueChange = { body = it },
-                label = { Text("Notes, Checklists & Equations") },
-                minLines = 8,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Attached Voice Memos
-            if (voiceMemos.isNotEmpty()) {
-                Text("Voice Memos (${voiceMemos.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                voiceMemos.forEachIndexed { idx, path ->
-                    val isPlayingThis = playingMemoPath == path
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            IconButton(onClick = {
-                                if (isPlayingThis) {
-                                    runCatching { mediaPlayer?.stop(); mediaPlayer?.release() }
-                                    mediaPlayer = null
-                                    playingMemoPath = null
-                                } else {
-                                    runCatching {
-                                        mediaPlayer?.stop(); mediaPlayer?.release()
-                                        val mp = MediaPlayer().apply {
-                                            setDataSource(path)
-                                            prepare()
-                                            start()
-                                            setOnCompletionListener { playingMemoPath = null }
-                                        }
-                                        mediaPlayer = mp
-                                        playingMemoPath = path
-                                    }.onFailure {
-                                        Toast.makeText(context, "Unable to play audio memo", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }) {
-                                Icon(if (isPlayingThis) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, contentDescription = "Play voice memo")
-                            }
-                            Text("Voice Memo #${idx + 1}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { voiceMemos.removeAt(idx) }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Remove memo", modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Attached Photos / Scans
-            if (attachedImages.isNotEmpty()) {
-                Text("Embedded Images (${attachedImages.size})", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(attachedImages) { uriStr ->
-                        AsyncImage(
-                            model = Uri.parse(uriStr),
-                            contentDescription = "Note attachment",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(110.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-
-    // Offline Math Expression & Algebra Solver Dialog
-    if (showMathDialog) {
-        AlertDialog(
-            onDismissRequest = { showMathDialog = false },
-            title = { Text("Offline Math Solver", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = mathQuery,
-                        onValueChange = {
-                            mathQuery = it
-                            mathResult = MathExpressionSolver.solve(it)
-                        },
-                        label = { Text("Expression or Equation (e.g. x^2 - 5x + 6 = 0)") },
-                        singleLine = true
-                    )
-                    mathResult?.let { res ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = res.answer.ifBlank { "—" },
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = if (res.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                                )
-                                res.steps.forEach { step ->
-                                    Text("• $step", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = mathResult != null && !mathResult!!.isError,
-                    onClick = {
-                        val res = mathResult!!
-                        val block = buildString {
-                            append("\n\n### Math: `${res.input}`\n")
-                            append("**Answer:** ${res.answer}\n")
-                            res.steps.forEach { append("- $it\n") }
-                        }
-                        body += block
-                        showMathDialog = false
-                    }
-                ) { Text("Insert in Note") }
-            },
-            dismissButton = { TextButton(onClick = { showMathDialog = false }) { Text("Close") } }
-        )
-    }
-}
-
-@Composable
-private fun NotePageListCard(page: NotePageEntity, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                page.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (page.contentMarkdown.isNotBlank()) {
-                Text(
-                    page.contentMarkdown.replace("\n", " "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            val tags = page.tagsCsv.split(',').filter { it.isNotBlank() }
-            if (tags.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    tags.forEach { t ->
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                        ) {
-                            Text(
-                                "#$t",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = stickyTitleDraft, onValueChange = { stickyTitleDraft = it }, label = { Text("Title") })
+                    OutlinedTextField(value = stickyBodyDraft, onValueChange = { stickyBodyDraft = it }, label = { Text("Note body") }, minLines = 3)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        STICKY_COLORS.forEach { hex ->
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(hex))
+                                    .border(if (stickyColorDraft == hex) 2.dp else 0.5.dp, Color(0xFF0F172A), CircleShape)
+                                    .clickable { stickyColorDraft = hex }
                             )
                         }
                     }
                 }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onSaveSticky(NoteStickyEntity(title = stickyTitleDraft, body = stickyBodyDraft, colorHex = stickyColorDraft))
+                    showNewStickyDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showNewStickyDialog = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+private fun encodeInkStrokes(strokes: List<List<Pair<Float, Float>>>): String {
+    val root = JSONArray()
+    strokes.forEach { st ->
+        val arr = JSONArray()
+        st.forEach { (x, y) ->
+            arr.put(JSONArray().put(x.toDouble()).put(y.toDouble()))
+        }
+        root.put(arr)
+    }
+    return root.toString()
+}
+
+private fun decodeInkStrokes(json: String): List<List<Pair<Float, Float>>> = runCatching {
+    if (json.isBlank()) return emptyList()
+    val root = JSONArray(json)
+    buildList {
+        for (i in 0 until root.length()) {
+            val stArr = root.getJSONArray(i)
+            val pts = buildList {
+                for (j in 0 until stArr.length()) {
+                    val p = stArr.getJSONArray(j)
+                    add(p.getDouble(0).toFloat() to p.getDouble(1).toFloat())
+                }
             }
+            if (pts.isNotEmpty()) add(pts)
         }
     }
-}
+}.getOrDefault(emptyList())
 
-@Composable
-private fun ColorSwatchPicker(colors: List<Long>, selected: Long, onSelect: (Long) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        colors.forEach { hex ->
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(Color(hex))
-                    .border(if (selected == hex) 2.5.dp else 1.dp, Color.Gray, CircleShape)
-                    .clickable { onSelect(hex) }
-            )
-        }
-    }
-}
+private fun encodeStringList(items: List<String>): String = JSONArray().apply { items.forEach { put(it) } }.toString()
 
-private fun sha256Hex(input: String): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-    return digest.joinToString("") { "%02x".format(it) }
-}
+private fun decodeStringList(json: String): List<String> = runCatching {
+    if (json.isBlank()) return emptyList()
+    val arr = JSONArray(json)
+    buildList { for (i in 0 until arr.length()) add(arr.getString(i)) }
+}.getOrDefault(emptyList())

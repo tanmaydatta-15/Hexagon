@@ -1590,14 +1590,14 @@ private fun MoreVideoCard(
             text = video.title,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            color = Color(0xFFF1F1F1),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = video.artist.takeIf { it.isNotBlank() && it != "Unknown Artist" } ?: "OneCraft",
+            text = video.artist.substringBefore(" • ").takeIf { it.isNotBlank() && it != "Unknown Artist" } ?: "OneCraft",
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.65f),
+            color = Color(0xFFAAAAAA),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

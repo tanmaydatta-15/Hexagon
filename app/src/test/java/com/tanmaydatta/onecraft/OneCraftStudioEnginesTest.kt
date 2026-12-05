@@ -1,10 +1,14 @@
 package com.tanmaydatta.onecraft
 
 import com.tanmaydatta.onecraft.converter.FfmpegKitEngine
+import com.tanmaydatta.onecraft.docs.DocTextAlign
+import com.tanmaydatta.onecraft.docs.OfflineTemplatesCatalog
+import com.tanmaydatta.onecraft.docs.RichBlockType
+import com.tanmaydatta.onecraft.docs.RichDocBlock
+import com.tanmaydatta.onecraft.docs.RichDocSpan
 import com.tanmaydatta.onecraft.ui.screens.buildChaptersForVideo
 import com.tanmaydatta.onecraft.ui.studio.GridCraftEngine
-import com.tanmaydatta.onecraft.ui.studio.WordCraftFormatAction
-import com.tanmaydatta.onecraft.ui.studio.WordCraftMarkdownHelper
+import com.tanmaydatta.onecraft.ui.studio.WordCraftRichEditorHelper
 import com.tanmaydatta.onecraft.ui.studio.parsePageRange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,41 +36,48 @@ class OneCraftStudioEnginesTest {
         assertEquals(100.0, GridCraftEngine.evaluateFormula("=MIN(B2:B4)", numericMap) ?: -1.0, 0.001)
         assertEquals(300.0, GridCraftEngine.evaluateFormula("=MAX(B2:B4)", numericMap) ?: -1.0, 0.001)
 
-        // Columns B (1), C (2), and D (3) all evaluate to numeric values and must auto-detect for charts
         val numericCols = GridCraftEngine.detectNumericColumns(rows, numericMap)
         assertEquals(listOf(1, 2, 3), numericCols)
     }
 
     @Test
-    fun wordCraftMarkdownHelper_italicNeverEmitsHeadingPrefix() {
-        val (wrappedItalic, cursor1) = WordCraftMarkdownHelper.applyAction(
-            text = "Hello world",
-            selectionStart = 6,
-            selectionEnd = 11,
-            action = WordCraftFormatAction.ITALIC
-        )
-        assertEquals("Hello *world*", wrappedItalic)
-        assertFalse("Italic must never emit '##'", wrappedItalic.contains("##"))
-        assertEquals(13, cursor1)
+    fun wordCraftRichEditorHelper_formatsWysiwygBlocksWithZeroRawMarkdown() {
+        val base = WordCraftRichEditorHelper.defaultDocument()
+        val firstId = base.blocks.first().id
 
-        val (placeholderItalic, _) = WordCraftMarkdownHelper.applyAction(
-            text = "Note: ",
-            selectionStart = 6,
-            selectionEnd = 6,
-            action = WordCraftFormatAction.ITALIC
-        )
-        assertEquals("Note: *italic text*", placeholderItalic)
-        assertFalse(placeholderItalic.contains("##"))
+        val styled = WordCraftRichEditorHelper.toggleStyleOnBlock(base, firstId) {
+            it.copy(italic = true, underline = true, textColorHex = 0xFF2563EB)
+        }
+        val firstStyle = styled.blocks.first().spans.first().style
+        assertTrue(firstStyle.italic)
+        assertTrue(firstStyle.underline)
+        assertEquals(0xFF2563EB, firstStyle.textColorHex)
 
-        val (boldText, _) = WordCraftMarkdownHelper.applyAction(
-            text = "OneCraft",
-            selectionStart = 0,
-            selectionEnd = 8,
-            action = WordCraftFormatAction.BOLD
-        )
-        assertEquals("**OneCraft**", boldText)
+        val aligned = WordCraftRichEditorHelper.setAlignment(styled, firstId, DocTextAlign.CENTER)
+        assertEquals(DocTextAlign.CENTER, aligned.blocks.first().alignment)
 
-        assertEquals("[01:05.25]", WordCraftMarkdownHelper.formatLrcTimestamp(65_250L))
+        val checkBlock = aligned.blocks.first { it.type == RichBlockType.CHECKLIST }
+        assertFalse(checkBlock.checked)
+        val toggled = WordCraftRichEditorHelper.toggleChecklist(aligned, checkBlock.id)
+        assertTrue(toggled.blocks.first { it.id == checkBlock.id }.checked)
+
+        val tableInserted = WordCraftRichEditorHelper.insertBlockAfter(
+            toggled,
+            firstId,
+            RichDocBlock(type = RichBlockType.TABLE, tableRows = listOf(listOf("A", "B"), listOf("1", "2")))
+        )
+        val tableId = tableInserted.blocks[1].id
+        val cellUpdated = WordCraftRichEditorHelper.updateTableCell(tableInserted, tableId, 1, 1, "Updated")
+        assertEquals("Updated", cellUpdated.blocks[1].tableRows[1][1])
+
+        // Ensure zero raw Markdown prefixes (#, ##, **, - [ ]) appear in any starter template or default text
+        val allPlainTexts = listOf(base.toPlainReadableText()) +
+            OfflineTemplatesCatalog.allTemplates.map { it.starterDocument.toPlainReadableText() }
+        allPlainTexts.forEach { text ->
+            assertFalse("Raw Markdown '**' leaked: $text", text.contains("**"))
+            assertFalse("Raw Markdown '- [ ]' leaked: $text", text.contains("- [ ]"))
+            assertFalse("Raw Markdown '## ' leaked: $text", text.contains("## "))
+        }
     }
 
     @Test

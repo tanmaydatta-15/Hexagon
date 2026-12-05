@@ -24,8 +24,10 @@
 -dontwarn com.tom_roush.pdfbox.**
 -dontwarn com.tom_roush.fontbox.**
 
-# Unbundled Google Play Services ML Kit (Document Scanner + Text Recognition OCR)
+# Bundled ML Kit Text Recognition (Latin + Devanagari) & Document Scanner
 -keep class com.google.mlkit.** { *; }
+-keep class com.google.mlkit.vision.text.** { *; }
+-keep class com.google.mlkit.vision.text.devanagari.** { *; }
 -keep class com.google.android.gms.mlkit.** { *; }
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.mlkit.**

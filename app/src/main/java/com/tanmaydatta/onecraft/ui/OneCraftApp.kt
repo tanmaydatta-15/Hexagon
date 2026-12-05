@@ -1016,6 +1016,7 @@ private fun ExpandedPlayerOverlayHost(
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
     val smartMetadataMap by viewModel.smartMetadataMap.collectAsStateWithLifecycle()
+    val appUiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     if (isVideo) {
         val videoLibrary = remember(tracks) {
@@ -1054,6 +1055,9 @@ private fun ExpandedPlayerOverlayHost(
             },
             onDeleteTrack = viewModel::deleteTrack,
             smartMetadataMap = smartMetadataMap,
+            hiddenWikiTrackIds = appUiState.hiddenWikiTrackIds,
+            onHideWikipediaCard = { video -> viewModel.hideWikipediaInfoForTrack(video.id) },
+            onUnhideWikipediaCard = { video -> viewModel.unhideWikipediaInfoForTrack(video.id) },
             onRequestResolveMetadata = { video ->
                 viewModel.resolveSmartMetadataForTrack(video)
             },
@@ -1066,7 +1070,6 @@ private fun ExpandedPlayerOverlayHost(
             }
         )
     } else {
-        val appUiState by viewModel.uiState.collectAsStateWithLifecycle()
         NowPlayingScreen(
             playbackState = playbackState,
             lyricsState = lyricsState,

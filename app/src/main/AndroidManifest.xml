@@ -26,7 +26,8 @@
         android:name=".OneCraftApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:extractNativeLibs="true"
+        android:extractNativeLibs="false"
+        tools:replace="android:extractNativeLibs"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -34,9 +35,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.OneCraft"
         android:usesCleartextTraffic="true">
-        <meta-data
-            android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="ocr" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
